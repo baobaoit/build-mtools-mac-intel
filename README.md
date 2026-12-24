@@ -104,7 +104,7 @@ Dry run không biết được EFI trên SSD có thay đổi kể từ lúc `pul
 ## Phát hành
 
 1. Chạy `tests/all.sh` trên Linux. GitHub không chạy test, nên bước này là bắt buộc.
-2. Push tag dạng `v*`. GitHub Actions build mtools và app BaoEFI, mở thử app, rồi tạo một bản nháp trong Releases.
+2. Push tag dạng `v0.1.0` (cách đánh số: [PLAN.md](docs/PLAN.md), mục 9). GitHub Actions build mtools và app BaoEFI, mở thử app, rồi tạo một bản nháp trong Releases.
 3. Tải bản nháp về thử, rồi bấm **Publish**.
 
 Test cần máy Mac không tự chạy. Sau khi sửa phần đọc hoặc ghi EFI, nên chạy lại `tests/e2e.sh` và `tests/app.sh` trên một máy Mac không dùng cho việc khác.

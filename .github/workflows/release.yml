@@ -1,13 +1,14 @@
-# Makes the finished product. Runs only for a tag such as v0.2.0.
+# Makes the finished product. Runs only for a tag such as v0.2.0. Numbers only, because
+# macOS wants the version of an app that way.
 # It does not run the tests: tests/all.sh has to pass before the tag is made.
-name: package
+name: release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 permissions:
   contents: read
 jobs:
-  package:
+  build:
     runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
@@ -30,7 +31,7 @@ jobs:
           if-no-files-found: error
   # A draft is visible only to those who may change this repository, until one of them publishes it.
   draft:
-    needs: package
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
