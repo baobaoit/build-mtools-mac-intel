@@ -101,12 +101,16 @@ Dry run không biết được EFI trên SSD có thay đổi kể từ lúc `pul
 - Nếu macOS báo `Operation not permitted`, quyền ghi thẳng vào ổ đang bị chặn. `efi-safe` không tìm cách vượt qua.
 - Mới kiểm thử trên ổ ảo của macOS 26 Intel, chưa kiểm thử trên SSD trong của máy thật.
 
+## Đóng gói app để thử
+
+Mở [workflow `app`](https://github.com/baobaoit/build-mtools-mac-intel/actions/workflows/app.yml), bấm **Run workflow**, rồi tải app trong mục **Artifacts** của lượt chạy. Không cần tag. Chi tiết: [HUONG_DAN_APP.md](docs/HUONG_DAN_APP.md).
+
 ## Phát hành
 
 1. Chạy `tests/all.sh` trên Linux. GitHub không chạy test, nên bước này là bắt buộc.
-2. Push tag dạng `v0.1.0` (cách đánh số: [PLAN.md](docs/PLAN.md), mục 9). GitHub Actions build mtools và app BaoEFI, mở thử app, rồi tạo một bản nháp trong Releases.
+2. Push tag dạng `v0.1.0` (cách đánh số: [PLAN.md](docs/PLAN.md), mục 9). GitHub Actions build mtools và app BaoEFI giống hệt workflow `app`, rồi tạo một bản nháp trong Releases.
 3. Tải bản nháp về thử, rồi bấm **Publish**.
 
-Test cần máy Mac không tự chạy. Sau khi sửa phần đọc hoặc ghi EFI, nên chạy lại `tests/e2e.sh` và `tests/app.sh` trên một máy Mac không dùng cho việc khác.
+Test cần máy Mac không tự chạy. Sau khi sửa phần đọc hoặc ghi EFI, hãy chạy workflow `app` với ô thử ghi được bật: nó chạy `tests/app.sh` trên một ổ ảo. `tests/e2e.sh` thử kỹ hơn, cần chạy trên một máy Mac không dùng cho việc khác.
 
 mtools dùng giấy phép GPL-3.0-or-later, xem `COPYING` trong gói tải về.

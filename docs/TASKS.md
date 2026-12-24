@@ -22,7 +22,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 3. Infrastructure | 12 | 12 |
 | 4. Presentation | 9 | 8 |
 | Sửa sau khi rà soát | 15 | 15 |
-| 5. Đóng gói, thử thật | 5 | 1 |
+| 5. Đóng gói, thử thật | 6 | 1 |
 
 ## Điều phát hiện khi chia task
 
@@ -187,6 +187,7 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | | ID | Việc | Cách kiểm tra | Chạy ở |
 |---|---|---|---|---|
 | 🟩 | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
+| 🟨 | T5.6 | Workflow `app`: đóng gói để thử, tải từ Artifacts, không cần tag | Tải được app chạy được. Ô thử ghi chạy hết luồng trên ổ ảo | **CI** |
 | 🟨 | T5.2 | [Hướng dẫn](HUONG_DAN_APP.md) cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
 | ⬜ | T5.3 | Thử trọn luồng trên USB cứu hộ, gồm cả Restore, theo quy tắc của T0.8 | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
 | ⬜ | T5.4 | Thử trên SSD, chỉ thay đổi nhỏ | Máy boot được | Bạn |
@@ -241,3 +242,4 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | Lượt đầu tiên của workflow `screens` (51583818724): đạt, 1 máy Mac, 3 phút 39 giây. Đã xem đủ 34 ảnh, F35 đã hết. Còn một điểm chưa rõ: ảnh "Getting ready" ở Dark Mode có một chấm tròn tối, trống ở góc phải thanh tiêu đề, 16 ảnh Dark Mode khác không có. App không đặt nút nào ở đó. Theo dõi ở lượt sau |
 | 2026-12-24 | Review PR 1 thấy 5 lỗi (F36 đến F40), đã ghi trong PR. Đã sửa, test viết trước và đã thấy fail trước khi sửa (trừ R14, là cấu hình). Cố ý phá 7 chỗ sửa thì test bắt được cả 7. Chưa thử: ổ hỏng thật, và `efi-safe` mới trên máy Mac |
 | 2026-12-24 | Workflow `screens` cho các bản sửa của PR 1 (51591391152): đạt, 1 máy Mac, 3 phút. Đã xem đủ 34 ảnh, giống lượt trước. Chấm tròn tối ở "Getting ready" không còn, nên nhiều khả năng chỉ do lúc chụp |
+| 2026-12-24 | PR 1 đã merge vào `main` (31dc548). Lượt `screens` trên `main` (51593993009) đạt, 34 ảnh khớp với lượt đã xem. Môi trường cloud không cho push tag, nên bạn tự tạo tag khi cần. Theo ý bạn, thêm workflow `app` để lấy app thử từ Artifacts, `release` dùng lại phần build của nó. `v0.1.0` chỉ tạo sau khi thử USB đạt |
