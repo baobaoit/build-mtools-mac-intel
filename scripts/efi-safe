@@ -27,9 +27,11 @@ as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# Read the properties of a partition (identifier or partition UUID).
-load_partition() {
-  diskutil info -plist "$1" > "$TMP/info.plist" || die "partition not found: $1"
+# Fetch the properties of a partition (identifier or partition UUID).
+fetch_partition() { diskutil info -plist "$1" > "$TMP/info.plist" 2>/dev/null; }
+
+# Read the fetched properties into variables and validate them.
+parse_partition() {
   DEV=$(prop DeviceIdentifier); TYPE=$(prop Content)
   SIZE=$(prop TotalSize);       UUID=$(prop DiskUUID)
   [ "$TYPE" = EFI ] || die "$1 is not an EFI partition (type: ${TYPE:-unknown})"
@@ -94,10 +96,15 @@ confirm() {
 
 load_dir() {
   [ -f "$1/partition.txt" ] && [ -f "$1/original.img" ] || die "$1 was not made by 'efi-safe pull'"
-  local uuid size hash
-  read -r uuid size hash < "$1/partition.txt"
+  local uuid size hash dev
+  read -r uuid size hash dev < "$1/partition.txt"
   [ "$(sha "$1/original.img")" = "$hash" ] || die "original.img has changed since pull"
-  load_partition "$uuid"
+  # The identifier can change between boots. Try it first because it is fast,
+  # but trust it only if the partition UUID matches; otherwise look up the UUID.
+  if ! fetch_partition "$dev" || [ "$(prop DiskUUID)" != "$uuid" ]; then
+    fetch_partition "$uuid" || die "partition $uuid not found"
+  fi
+  parse_partition "$uuid"
   [ "$UUID" = "$uuid" ] || die "partition UUID mismatch"
   [ "$SIZE" = "$size" ] || die "partition size changed since pull"
   ORIGINAL_SHA=$hash
@@ -109,7 +116,8 @@ cmd_list() { diskutil list | grep -E '^/dev/| EFI ' || true; }
 
 cmd_pull() {
   local dir=$2 first second
-  load_partition "$1"
+  fetch_partition "$1" || die "partition not found: $1"
+  parse_partition "$1"
   [ ! -e "$dir" ] || die "$dir already exists; choose a new directory"
   unmount_partition
   mkdir -p "$dir"
@@ -120,7 +128,7 @@ cmd_pull() {
   [ "$first" = "$second" ] || die "two reads of $DEV differ; do not use $dir"
   cp "$dir/original.img" "$dir/work.img"
   chmod 444 "$dir/original.img"
-  echo "$UUID $SIZE $first" > "$dir/partition.txt"
+  echo "$UUID $SIZE $first $DEV" > "$dir/partition.txt"
   ( check_image "$dir/work.img" ) || echo "WARNING: the EFI partition already has the problem above; fix it in work.img." >&2
   echo "Copied $DEV to $dir. Edit $dir/work.img, then run: efi-safe push $dir"
 }

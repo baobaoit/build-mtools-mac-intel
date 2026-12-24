@@ -13,16 +13,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/build.sh
-      - name: End-to-end test on a virtual disk
-        run: tests/e2e.sh "$(echo "$PWD"/dist/mtools-*/bin)"
       - uses: actions/upload-artifact@v4
         with:
           name: mtools-macos-x86_64
           path: dist/*.tar.gz*
           if-no-files-found: error
+  test:
+    needs: build
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, guards, faults]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mtools-macos-x86_64
+      - run: shasum -a 256 -c mtools-*.sha256 && tar -xzf mtools-*.tar.gz
+      - name: End-to-end test on a virtual disk
+        run: tests/e2e.sh "$(echo "$PWD"/mtools-*-x86_64/bin)" ${{ matrix.group }}
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     permissions:
       contents: write

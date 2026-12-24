@@ -1,6 +1,7 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
-# Never touches a physical disk. Usage: tests/e2e.sh <dir containing the binaries>
+# Never touches a physical disk.
+# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
 W=$(mktemp -d); DISK=
@@ -21,19 +22,25 @@ EFI=$(basename "$DISK")s1
 diskutil list "$DISK"
 hash_dev() { sudo dd if="/dev/r$EFI" bs=1m 2>/dev/null | shasum -a 256; }
 
+add_files() { # put a kext, a config.plist and a large file into <dir>/work.img
+  head -c 3000000 /dev/urandom > "$W/payload"
+  mdir -i "$1/work.img" ::/EFI >/dev/null 2>&1 || mmd -i "$1/work.img" ::/EFI
+  K="$W/OC/Kexts/Test.kext/Contents"; mkdir -p "$K/MacOS"
+  plutil -create xml1 "$K/Info.plist"; cp "$K/Info.plist" "$W/OC/config.plist"
+  head -c 500000 /dev/urandom > "$K/MacOS/Test"
+  mcopy -s -i "$1/work.img" "$W/OC" ::/EFI/
+  mcopy -i "$1/work.img" "$W/payload" "::/EFI/OC/a long file name.bin"
+}
+
+case "$2" in
+core)
 echo "== refuses a non-EFI partition"
 refuses "not an EFI partition" efi-safe pull "$(basename "$DISK")s2" "$W/no"
 
 echo "== pull, edit, push"
 efi-safe pull "$EFI" "$W/a"
 before=$(hash_dev)
-head -c 3000000 /dev/urandom > "$W/payload"
-mdir -i "$W/a/work.img" ::/EFI >/dev/null 2>&1 || mmd -i "$W/a/work.img" ::/EFI
-K="$W/OC/Kexts/Test.kext/Contents"; mkdir -p "$K/MacOS"
-plutil -create xml1 "$K/Info.plist"; cp "$K/Info.plist" "$W/OC/config.plist"
-head -c 500000 /dev/urandom > "$K/MacOS/Test"
-mcopy -s -i "$W/a/work.img" "$W/OC" ::/EFI/
-mcopy -i "$W/a/work.img" "$W/payload" "::/EFI/OC/a long file name.bin"
+add_files "$W/a"
 efi-safe check "$W/a"
 efi-safe push "$W/a"
 
@@ -48,15 +55,21 @@ diskutil unmount "$EFI"
 echo "== refuses when the partition changed since pull"
 refuses "changed since pull" efi-safe push "$W/a"
 
-echo "== refuses a corrupt image"
+echo "== restore brings back the first backup"
+efi-safe restore "$W/a"
+[ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
+;;
+guards)
 efi-safe pull "$EFI" "$W/b"
 good=$(hash_dev)
+add_files "$W/b"
+cp "$W/b/work.img" "$W/b/good.img"
+echo "== refuses a corrupt image"
 dd if=/dev/urandom of="$W/b/work.img" bs=1m count=4 conv=notrunc 2>/dev/null
 refuses "check failed" efi-safe push "$W/b"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
 
 echo "== refuses an empty kext binary and a broken config.plist"
-cp "$W/b/original.img" "$W/b/good.img"; chmod 644 "$W/b/good.img"
 : > "$W/empty"; echo '<plist><dict>' > "$W/broken"
 cp "$W/b/good.img" "$W/b/work.img"
 mcopy -o -i "$W/b/work.img" "$W/empty" ::/EFI/OC/Kexts/Test.kext/Contents/MacOS/Test
@@ -65,10 +78,12 @@ cp "$W/b/good.img" "$W/b/work.img"
 mcopy -o -i "$W/b/work.img" "$W/broken" ::/EFI/OC/config.plist
 refuses "Invalid plist: .*config.plist" efi-safe push "$W/b"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
-
-echo "== rolls back when a write goes wrong"
+;;
+faults)
 efi-safe pull "$EFI" "$W/c"
-mcopy -i "$W/c/work.img" "$W/payload" ::/second.bin
+good=$(hash_dev)
+add_files "$W/c"
+echo "== rolls back when a write goes wrong"
 mkdir "$W/fake"
 # A dd that cuts the first write to a device short and reports an error.
 cat > "$W/fake/dd" <<F
@@ -89,8 +104,7 @@ echo "== reports a blocked write without alarm"
 rm "$W/failed"; printf '#!/bin/bash\ncase "$*" in *of=/dev/r*) exit 1 ;; esac\nexec /bin/dd "$@"\n' > "$W/fake/dd"
 PATH="$W/fake:$PATH" refuses "did not allow the write" efi-safe push "$W/c"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
-
-echo "== restore brings back the first backup"
-efi-safe restore "$W/a"
-[ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
-echo "ALL TESTS PASSED"
+;;
+*) fail "unknown group: $2" ;;
+esac
+echo "ALL TESTS PASSED: $2"
