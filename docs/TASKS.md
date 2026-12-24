@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đang làm giai đoạn 0 và 1 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 3 chờ CI, đang chuẩn bị giai đoạn 4 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -19,7 +19,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 0. Gỡ rủi ro | 8 | 7 |
 | 1. Domain | 11 | 11 |
 | 2. Application | 9 | 9 |
-| 3. Infrastructure | 12 | 0 |
+| 3. Infrastructure | 12 | 10 |
 | 4. Presentation | 9 | 0 |
 | 5. Đóng gói, thử thật | 5 | 0 |
 
@@ -42,6 +42,10 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F11 | EFI đang hỏng thì không cần, và có thể không đọc được, để sao lưu hiện trạng | Khôi phục khi EFI đang hỏng thì bỏ qua bước sao lưu hiện trạng | T2.8 |
 | F12 | File rỗng không được khai báo trong `ACPI`, `Drivers` hay `Tools` trên EFI sẽ chặn ghi, mà app lại không xoá file ở đó (D7) | Bạn chọn: chỉ cảnh báo, không chặn, không xoá. File rỗng **có** được khai báo vẫn bị chặn. `efi-safe` cũng theo luật này | T1.8, T2.5 |
 | F13 | `efi-safe` xoá khoá trước khi ghi `finished` vào log, nên app có thể báo nhầm là bị mất điện | Ghi `finished` trước, xoá khoá sau. Ai cũng đọc được mã tiến trình đang ghi | T0.4, T2.7 |
+| F14 | File bị cắt cụt mà `config.plist` không nhắc tới cũng sẽ chặn ghi, giống F12 | Theo đúng lựa chọn của bạn ở F12: chỉ cảnh báo, không chặn, không xoá | T1.8, T2.5 |
+| F15 | App mở từ Finder không có thiết lập ngôn ngữ, nên mtools đổi chữ có dấu trong tên file thành `_` | App luôn đặt UTF-8 khi gọi công cụ | T3.6 |
+| F16 | Kết quả của lần ghi trước còn nằm trong log có thể bị đọc nhầm thành kết quả lần này | Mỗi lần ghi bắt đầu với log trống, log cũ được giữ riêng | T3.2, T3.9 |
+| F17 | Đóng app khi hộp thoại mật khẩu còn mở, rồi mới nhập mật khẩu: việc ghi vẫn chạy nhưng app không biết | Vẫn an toàn, vì `efi-safe` tự kiểm EFI trước khi ghi và tự khôi phục. T4.6 không cho đóng app lúc này | T4.6 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -105,7 +109,7 @@ Use case chạy với port giả, toàn bộ tại đây.
 |---|---|---|---|---|---|
 | 🟩 | T3.1 | Chạy lệnh ngoài | Tên file có dấu cách, dấu nháy vẫn đúng. Huỷ được. Output dài không gây treo | Tại đây | tất cả |
 | 🟩 | T3.2 | Gọi `efi-safe`, đọc log | Mỗi loại log cho đúng `WriteOutcome` | Tại đây | US-02, 09 đến 11 |
-| ⬜ | T3.3 | Đọc danh sách ổ từ `diskutil` | Dữ liệu mẫu ghi lại từ macOS 26: SSD, USB, ổ nhân bản, không có EFI | Tại đây | US-01 |
+| 🟩 | T3.3 | Đọc danh sách ổ từ `diskutil` | Dữ liệu mẫu cho SSD, USB, ổ nhân bản, không có EFI. Mẫu viết tay theo cấu trúc của `diskutil`, lệnh thật được thử ở T3.12 | Tại đây | US-01 |
 | ⬜ | T3.4 | Theo dõi cắm rút ổ | Gắn và tháo ổ ảo thì nhận được thông báo | CI | US-01 |
 | 🟩 | T3.5 | Đọc thư mục nguồn | Không ghi gì vào thư mục. Bỏ file ẩn. Đọc được `Sample.plist` chính thức | Tại đây | US-05, 06 |
 | 🟩 | T3.6 | Đọc và áp thay đổi vào image bằng mtools | Update xoá hẳn kext cũ. EFI đầy thì báo lỗi, không cắt cụt file | Tại đây | US-06 |
@@ -173,3 +177,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | F12 đã quyết định và làm xong ở cả app lẫn `efi-safe`. Bạn cho chạy lại CI một lượt |
 | 2026-12-24 | CI (51529044479) đạt toàn bộ: `build`, `local`, `spike` và 8 nhóm test trên macOS 26 Intel. App bị tắt khi đang khôi phục thì việc khôi phục vẫn chạy đến hết. Giai đoạn 0 chỉ còn T0.8 |
 | 2026-12-24 | Chốt tên app là BaoEFI. Đã đổi tên các module, hộp thoại mật khẩu và tài liệu. App thử nghiệm giữ tên cũ vì đang được dùng để thử USB |
+| 2026-12-24 | Giai đoạn 3: xong T3.1 đến T3.3 và T3.5 đến T3.11, tổng cộng 225 test. Trọn luồng Copy, Edit, Write, Restore đã chạy tại đây với OpenCore 1.0.8, `ocvalidate`, mtools và `efi-safe` thật, chỉ lệnh riêng của macOS là giả. Phép kiểm tra file bị cắt cụt đã thử trên 258 file thật (driver OpenCore, Lilu, VirtualSMC, WhateverGreen, AppleALC, NVMeFix, RTL8111, IntelMausi, HfsPlus): không báo nhầm file nào. T3.4 và T3.12 chờ lượt CI cuối giai đoạn 3. Thêm F14 đến F17 |

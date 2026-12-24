@@ -97,6 +97,19 @@ struct FolderReaderTests {
         #expect(await failure() == .problem(.damagedFile(EFIPath("config.plist"))))
     }
 
+    @Test("One missing or wrong part is enough", arguments: [
+        ("<key>Add</key><array></array></dict>\n<key>Misc", "</dict>\n<key>Misc"),   // no Kernel > Add
+        ("<key>Kernel</key>", "<key>Kernal</key>"), ("<key>ACPI</key>", "<key>ACP</key>"), ("<key>UEFI</key>", "<key>UEF</key>"),
+        ("<key>Tools</key>", "<key>Tool</key>"), ("<key>Drivers</key><array></array>", "<key>Drivers</key><string>x</string>"),
+        ("<key>Drivers</key><array></array>", "<key>Drivers</key><array><dict/></array>"),
+    ])
+    func missingPart(part: String, change: String) async throws {
+        let config = configPlist()
+        try #require(config.contains(part))
+        try mac.putInSource(["config.plist": config.replacing(part, with: change)])
+        #expect(await failure() == .problem(.damagedFile(EFIPath("config.plist"))))
+    }
+
     @Test("An empty config.plist is named as empty")
     func emptyConfig() async throws {
         try mac.putInSource(["config.plist": ""])

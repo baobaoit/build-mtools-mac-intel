@@ -36,7 +36,7 @@ struct PrepareEditTests {
     @Test("Checks look at the image, not at the folder")
     func onImage() async throws {
         _ = try await run()
-        #expect(await mac.calls == ["read folder", "fresh working copy", "apply [\"config.plist\", \"Lilu.kext\"]", "check file system", "check files of working copy", "ocvalidate 1.0.8 on working copy"])
+        #expect(await mac.calls == ["read folder", "fresh working copy", "apply [\"config.plist\", \"Lilu.kext\"]", "check files of working copy", "check file system", "ocvalidate 1.0.8 on working copy"])
     }
 
     @Test("Every reload starts from a fresh copy and gives the same result")
@@ -83,9 +83,27 @@ struct PrepareEditTests {
     func unusedEmptyFile() async throws {
         await mac.set { $0.efi["ACPI/SSDT-OLD.aml"] = FileDigest.emptyFile.description }
         let (session, edit) = try await run()
-        #expect(edit.unusedEmptyFiles == [EFIPath("ACPI/SSDT-OLD.aml")])
+        #expect(edit.unusedBrokenFiles == [EFIPath("ACPI/SSDT-OLD.aml")])
         #expect(edit.report.passed)
         #expect(throws: Never.self) { try session.writeRequest(connected: connected) }
+    }
+
+    @Test("The same goes for an unused file that was cut off, but not for one that is used")
+    func unusedDamagedFile() async throws {
+        let old = EFIPath("Drivers/Old.efi"), runtime = EFIPath("Drivers/OpenRuntime.efi")
+        await mac.set { $0.damaged = [old] }
+        let (session, edit) = try await run()
+        #expect(edit.unusedBrokenFiles == [old])
+        #expect(edit.report.passed)
+        #expect(throws: Never.self) { try session.writeRequest(connected: connected) }
+
+        await mac.set {
+            $0.config = ConfigDeclarations(kexts: [lilu], drivers: [.init(path: EFIPath("OpenRuntime.efi"), isEnabled: false)])
+            $0.damaged = [old, runtime]
+        }
+        let second = try await run().1
+        #expect(second.unusedBrokenFiles == [old])
+        #expect(second.report.problems(of: .undamagedFiles) == [.damagedFile(runtime)])
     }
 
     @Test("A missing kext is reported once")

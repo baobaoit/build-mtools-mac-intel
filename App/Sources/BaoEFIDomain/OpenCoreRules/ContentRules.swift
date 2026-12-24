@@ -20,13 +20,14 @@ extension ConfigDeclarations {
         return efi.emptyFiles.filter { $0.path.map(unused.contains) != true }
     }
 
-    /// Empty files that this config.plist does not mention. OpenCore never loads them, so they are harmless.
     public func unusedEmptyFiles(on efi: FileTree) -> [EFIPath] {
+        efi.emptyFiles.compactMap(\.path).filter(isUnused)
+    }
+
+    /// OpenCore never loads a file from these folders that config.plist does not mention, so its contents do not matter.
+    public func isUnused(_ path: EFIPath) -> Bool {
         let folders = [("ACPI", acpi), ("Drivers", drivers), ("Tools", tools)].map { (EFIPath($0), $1) }
-        let mentioned = Set(folders.flatMap { folder, files in files.map { folder / $0.path } })
-        return efi.emptyFiles.compactMap(\.path).filter { path in
-            folders.contains { path.isInside($0.0) } && !mentioned.contains(path)
-        }
+        return folders.contains { path.isInside($0.0) } && !folders.contains { folder, files in files.contains { folder / $0.path == path } }
     }
 }
 

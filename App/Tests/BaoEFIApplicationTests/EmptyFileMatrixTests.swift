@@ -52,7 +52,7 @@ struct EmptyFileMatrixTests {
         let (session, edit) = try await PrepareEdit(folders: mac, images: mac, releases: mac, validator: mac)(
             EditSession(partition: .ssd, backup: .sample()), folder: FolderPath("/f"), openCore: OpenCoreBuild(version: OpenCoreVersion("1.0.8")!, type: .release))
         let canWrite = (try? session.writeRequest(connected: PartitionList([.ssd]))) != nil
-        let warns = try !edit.get().unusedEmptyFiles.isEmpty
+        let warns = try !edit.get().unusedBrokenFiles.isEmpty
         #expect(canWrite == (row.result != .blocked))
         #expect(warns == (row.result == .writeWithWarning))
     }

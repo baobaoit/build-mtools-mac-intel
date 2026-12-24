@@ -20,7 +20,8 @@ struct FileListing {
 
     /// Unlike the enumerators of FileManager, this never skips a folder that it cannot read.
     private mutating func add(_ folder: String, includingHidden: Bool, where include: (String) -> Bool) throws {
-        for name in try FileManager.default.contentsOfDirectory(atPath: root.appending(path: folder).path).sorted() {
+        let place = folder.isEmpty ? root : root.appending(path: folder)
+        for name in try FileManager.default.contentsOfDirectory(atPath: place.path).sorted() {
             guard includingHidden || !name.hasPrefix("."), include(name) else { continue }
             let path = folder.isEmpty ? name : "\(folder)/\(name)"
             switch try FileManager.default.attributesOfItem(atPath: root.appending(path: path).path)[.type] as? FileAttributeType {

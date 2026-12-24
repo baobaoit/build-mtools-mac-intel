@@ -44,6 +44,15 @@ struct ImageStoreTests {
         await #expect(throws: (any Error).self) { try await mac.images.contents(of: .original(backup)) }
     }
 
+    @Test("Files that cannot be read are an error, not missing files")
+    func partlyUnreadable() async throws {
+        try mac.putOnEFI(["config.plist": "x"])
+        let backup = try await mac.backup()
+        try mac.fake("mcopy", "/usr/bin/mcopy \"$@\"; echo 'Streamcache allocation problem' >&2; exit 1")
+        await #expect(throws: ToolFailure.self) { try await mac.images.contents(of: .original(backup)) }
+        await #expect(throws: ToolFailure.self) { try await mac.images.damagedFiles(in: .original(backup)) }
+    }
+
     @Test("Update removes the whole old kext before it copies the new one")
     func update() async throws {
         try mac.putOnEFI(["Kexts/A.kext/Contents/Info.plist": "old", "Kexts/A.kext/Contents/old.txt": "old", "Kexts/B.kext/Contents/Info.plist": "keep"])

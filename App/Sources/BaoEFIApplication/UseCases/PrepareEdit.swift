@@ -3,8 +3,8 @@ import BaoEFIDomain
 public struct PreparedEdit: Hashable, Sendable {
     public let plan: ChangePlan
     public let report: CheckReport
-    /// Empty files on the EFI that config.plist does not mention. They are harmless and stay where they are.
-    public let unusedEmptyFiles: [EFIPath]
+    /// Empty or damaged files on the EFI that config.plist does not mention. They are harmless and stay where they are.
+    public let unusedBrokenFiles: [EFIPath]
 }
 
 /// Reads the prepared folder, applies it to a fresh working copy and checks the result.
@@ -42,23 +42,26 @@ public struct PrepareEdit: Sendable {
 
         try await images.makeWorkingCopy(of: backup)
         var results: [Check: [Problem]] = [:]
-        var unusedEmptyFiles: [EFIPath] = []
+        var unusedBrokenFiles: [EFIPath] = []
         do {
             try await images.apply(plan.toWrite, from: folder, toWorkingCopyOf: backup)
-            unusedEmptyFiles = prepared.config.unusedEmptyFiles(on: try await images.contents(of: .workingCopy(backup)))
-            results = try await check(.workingCopy(backup), plan: plan, prepared: prepared, efi: efi, openCore: openCore)
+            let result = try await images.contents(of: .workingCopy(backup))
+            let damaged = try await images.damagedFiles(in: .workingCopy(backup))
+            unusedBrokenFiles = (prepared.config.unusedEmptyFiles(on: result) + damaged.filter(prepared.config.isUnused)).sorted()
+            results = try await check(.workingCopy(backup), contents: result, damaged: damaged, plan: plan, prepared: prepared, efi: efi, openCore: openCore)
             results[.freeSpace] = []
         } catch ApplyFailure.full(let needed, let available) {
             results[.freeSpace] = [.notEnoughSpace(needed: needed, available: available)]
         }
 
         guard let digest = await images.digest(of: .workingCopy(backup)) else { throw ApplyFailure.other("The working copy cannot be read.") }
-        return (PreparedEdit(plan: plan, report: CheckReport(results), unusedEmptyFiles: unusedEmptyFiles), digest)
+        return (PreparedEdit(plan: plan, report: CheckReport(results), unusedBrokenFiles: unusedBrokenFiles), digest)
     }
 
     /// Everything is checked on the image that will be written, not on the folder.
-    private func check(_ image: Image, plan: ChangePlan, prepared: PreparedFolder, efi: FileTree, openCore: OpenCoreVersion) async throws -> [Check: [Problem]] {
-        let result = try await images.contents(of: image)
+    private func check(
+        _ image: Image, contents result: FileTree, damaged: [EFIPath], plan: ChangePlan, prepared: PreparedFolder, efi: FileTree, openCore: OpenCoreVersion
+    ) async throws -> [Check: [Problem]] {
         let config = prepared.config
         let undeclaredOrMissing = plan.problems
         var results: [Check: [Problem]] = [
@@ -68,7 +71,7 @@ public struct PrepareEdit: Sendable {
             .vault: config.usesVault ? [.vaultEnabled] : [],
         ]
         results[.fileSystem] = try await images.fileSystemError(in: image).map { [.fileSystemDamaged(details: $0)] } ?? []
-        results[.undamagedFiles] = config.emptyFiles(on: result) + (try await images.damagedFiles(in: image)).map { .damagedFile($0) }
+        results[.undamagedFiles] = config.emptyFiles(on: result) + damaged.filter { !config.isUnused($0) }.map { .damagedFile($0) }
         // If ocvalidate cannot run, this check is missing from the report, which blocks writing.
         results[.ocvalidate] = try? await validator.validateConfig(in: image, version: openCore).map { .ocvalidate($0) }
         return results
