@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong. CI đang dừng, chờ bạn cho chạy lại |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong. Chờ kết quả CI |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -189,4 +189,5 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | Tách nhóm `core` làm hai (`core` và `mounted`) để chạy song song, không bỏ bước nào. Bạn cho chạy một lượt CI, dùng chung cho bản sửa này và cuối giai đoạn 4 |
 | 2026-12-24 | Giai đoạn 4: đã viết xong view model (64 test) và các màn hình SwiftUI. Thêm F18 đến F21. Đã thử cố ý làm hỏng view model 13 kiểu, bổ sung test cho một kiểu chưa bị bắt. Màn hình SwiftUI chỉ biên dịch được trên Mac, nên chờ CI. Đóng gói `.app` cũng chờ lượt CI này |
 | 2026-12-24 | CI cuối giai đoạn 4 (51544788579): **fail**. Hai nhóm `core` và `mounted` vừa tách đều đạt, mỗi nhóm khoảng 8 phút. Job `screens` đạt: đủ 13 màn hình, mỗi màn hình có ảnh Light và Dark. Job `app` lỗi biên dịch ở `BaoEFIApp.swift`, nên test của app chưa chạy trong lượt này. Job `package` bị cắt sau 24 phút ở bước build và GitHub không giữ log, nên **chưa biết nguyên nhân** |
-| 2026-12-24 | Sửa tại đây, chưa chạy trên CI: lỗi biên dịch, F22 đến F24. Bước đóng gói giờ tự dừng sau 13 phút và in ra đang kẹt ở lệnh nào. Danh sách tên nút cho VoiceOver trong job `screens` chỉ đọc được nút của cửa sổ, không đọc được nút của app, nên chuyển sang đọc từ app thật trong job `package`. CI đang dừng, chờ bạn cho phép |
+| 2026-12-24 | Sửa tại đây, chưa chạy trên CI: lỗi biên dịch, F22 đến F24. Bước đóng gói giờ tự dừng sau 13 phút và in ra đang kẹt ở lệnh nào. Danh sách tên nút cho VoiceOver trong job `screens` chỉ đọc được nút của cửa sổ, không đọc được nút của app, nên chuyển sang đọc từ app thật trong job `package`. CI đang dừng, bạn cho phép thêm một lượt |
+| 2026-12-24 | Cũng trong lượt 51544788579, job `guards` chạy quá mọi giới hạn mà không dừng: 900 giây trong script, 17 phút của bước, 20 phút của job. `package` có cùng dấu hiệu. Nhiều khả năng máy ảo của GitHub bị treo, chưa chứng minh được. `guards` không đổi và đã đạt ở lượt trước |
