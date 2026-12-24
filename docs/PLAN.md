@@ -129,6 +129,7 @@ Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext c
 | Domain | Mọi luật ở mục 3 và 4 | Tại đây (Linux) |
 | Application | Use case với các port giả | Tại đây (Linux) |
 | Infrastructure | mtools và `ocvalidate` thật trên image | Tại đây (Linux) |
+| `efi-safe` | Từ chối, dry run, khôi phục khi ghi lỗi, ổ nhân bản, bị ngắt giữa chừng. Lệnh riêng của macOS được thay bằng lệnh giả | Tại đây và CI Linux (`tests/linux.sh`) |
 | Infrastructure | `efi-safe`, `diskutil`, quyền admin trên ổ ảo | CI macOS |
 | View model | Trạng thái nút, thông báo, chuyển bước | Tại đây (Linux) |
 | SwiftUI view | Ảnh chụp từng màn hình để so với mockup | CI macOS |
@@ -178,6 +179,8 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 - Commit thường ngày không chạy CI (ghi `[skip ci]`).
 - Chỉ chạy một lượt ở các mốc ghi "CI" trong `TASKS.md`.
 - Lượt đó fail thì dừng, báo bạn, không tự chạy lại.
+- Test trên Linux chạy trước. Đạt hết thì mới dùng tới máy macOS, vì tài khoản Free chỉ chạy cùng lúc 5 job macOS.
+- Trước khi phát hành, mọi nhóm test đều chạy lại trên macOS.
 
 ## 10. Câu hỏi đã trả lời
 

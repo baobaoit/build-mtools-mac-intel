@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
-# Never touches a physical disk.
+# Never touches a physical disk. tests/linux.sh runs some of the groups on Linux.
 # Usage: tests/e2e.sh <dir containing the binaries> <core|mounted|guards|faults|dryrun|crash|clone|dialog|quit>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
@@ -9,7 +9,7 @@ cleanup() { [ -z "$DISK" ] || hdiutil detach -force "$DISK" >/dev/null 2>&1 || t
 trap cleanup EXIT
 # shellcheck source=tests/watchdog.sh
 . "$(dirname "$0")/watchdog.sh"
-watchdog 900   # the CI step is stopped after 17 minutes, without saying where it was
+watchdog 1200   # the CI step is stopped after 22 minutes, without saying where it was
 fail() { echo "FAIL: $*" >&2; exit 1; }
 refuses() { # refuses <expected message> <command...>
   local want=$1 out; shift

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong. Chờ kết quả CI |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đạt CI, còn T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -20,8 +20,8 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 1. Domain | 11 | 11 |
 | 2. Application | 9 | 9 |
 | 3. Infrastructure | 12 | 12 |
-| 4. Presentation | 9 | 0 |
-| 5. Đóng gói, thử thật | 5 | 0 |
+| 4. Presentation | 9 | 8 |
+| 5. Đóng gói, thử thật | 5 | 1 |
 
 ## Điều phát hiện khi chia task
 
@@ -133,21 +133,21 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 
 | | ID | Việc | Test viết trước | Màn hình | Story |
 |---|---|---|---|---|---|
-| 🟨 | T4.1 | Điều hướng giữa các bước | Không có đường nào nhảy cóc qua Review. Trạng thái vô lý không biểu diễn được | tất cả | tất cả |
-| 🟨 | T4.2 | Thanh bên: phân vùng và Backup | Ổ bị khoá thì không chọn được, có lý do | tất cả | US-01, 13 |
-| 🟨 | T4.3 | Copy và nhận diện | Báo trước khi phải unmount. Nút Continue chỉ mở khi `ocvalidate` sẵn sàng | 1 đến 3 | US-02 đến 04 |
-| 🟨 | T4.4 | Edit | Nhãn đúng cho từng loại thay đổi. Còn lỗi thì nút Review khoá | 4 đến 6 | US-05 đến 07 |
-| 🟨 | T4.5 | Review | Hiện đủ thay đổi, ổ đích, Backup | 7 | US-08 |
-| 🟨 | T4.6 | Write | Đang ghi thì không đóng, không thoát được. Đủ 3 kiểu lỗi. Khôi phục thất bại thì cảnh báo đừng khởi động lại | 8 đến 10 | US-09 đến 11 |
-| 🟨 | T4.7 | Restore và quản lý Backup | Xoá phải hỏi lại. Backup hỏng thì khoá nút | 11 | US-12, 13 |
-| 🟨 | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
-| ⬜ | T4.9 | VoiceOver, bàn phím | Mọi nút có nhãn. Đi hết luồng chỉ bằng bàn phím | CI, Bạn | tất cả |
+| 🟩 | T4.1 | Điều hướng giữa các bước | Không có đường nào nhảy cóc qua Review. Trạng thái vô lý không biểu diễn được | tất cả | tất cả |
+| 🟩 | T4.2 | Thanh bên: phân vùng và Backup | Ổ bị khoá thì không chọn được, có lý do | tất cả | US-01, 13 |
+| 🟩 | T4.3 | Copy và nhận diện | Báo trước khi phải unmount. Nút Continue chỉ mở khi `ocvalidate` sẵn sàng | 1 đến 3 | US-02 đến 04 |
+| 🟩 | T4.4 | Edit | Nhãn đúng cho từng loại thay đổi. Còn lỗi thì nút Review khoá | 4 đến 6 | US-05 đến 07 |
+| 🟩 | T4.5 | Review | Hiện đủ thay đổi, ổ đích, Backup | 7 | US-08 |
+| 🟩 | T4.6 | Write | Đang ghi thì không đóng, không thoát được. Đủ 3 kiểu lỗi. Khôi phục thất bại thì cảnh báo đừng khởi động lại | 8 đến 10 | US-09 đến 11 |
+| 🟩 | T4.7 | Restore và quản lý Backup | Xoá phải hỏi lại. Backup hỏng thì khoá nút | 11 | US-12, 13 |
+| 🟩 | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
+| 🟨 | T4.9 | VoiceOver, bàn phím | Mọi nút có nhãn. Đi hết luồng chỉ bằng bàn phím | CI, Bạn | tất cả |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
 | | ID | Việc | Cách kiểm tra | Chạy ở |
 |---|---|---|---|---|
-| 🟨 | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
+| 🟩 | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
 | 🟨 | T5.2 | [Hướng dẫn](HUONG_DAN_APP.md) cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
 | ⬜ | T5.3 | Thử trọn luồng trên USB cứu hộ, gồm cả Restore, theo quy tắc của T0.8 | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
 | ⬜ | T5.4 | Thử trên SSD, chỉ thay đổi nhỏ | Máy boot được | Bạn |
@@ -191,3 +191,5 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | CI cuối giai đoạn 4 (51544788579): **fail**. Hai nhóm `core` và `mounted` vừa tách đều đạt, mỗi nhóm khoảng 8 phút. Job `screens` đạt: đủ 13 màn hình, mỗi màn hình có ảnh Light và Dark. Job `app` lỗi biên dịch ở `BaoEFIApp.swift`, nên test của app chưa chạy trong lượt này. Job `package` bị cắt sau 24 phút ở bước build và GitHub không giữ log, nên **chưa biết nguyên nhân** |
 | 2026-12-24 | Sửa tại đây, chưa chạy trên CI: lỗi biên dịch, F22 đến F24. Bước đóng gói giờ tự dừng sau 13 phút và in ra đang kẹt ở lệnh nào. Danh sách tên nút cho VoiceOver trong job `screens` chỉ đọc được nút của cửa sổ, không đọc được nút của app, nên chuyển sang đọc từ app thật trong job `package`. CI đang dừng, bạn cho phép thêm một lượt |
 | 2026-12-24 | Cũng trong lượt 51544788579, job `guards` chạy quá mọi giới hạn mà không dừng: 900 giây trong script, 17 phút của bước, 20 phút của job. `package` có cùng dấu hiệu. Nhiều khả năng máy ảo của GitHub bị treo, chưa chứng minh được. `guards` không đổi và đã đạt ở lượt trước |
+| 2026-12-24 | CI cuối giai đoạn 4, chạy lại (51551748514): **đạt toàn bộ**, 14 job macOS và 1 job Linux. 300 test của app đạt trên macOS 26 Intel, gồm trọn luồng trên ổ ảo. `BaoEFI.app` đóng gói xong sau 2 phút và mở được từ thư mục có dấu cách. 13 màn hình khớp mockup, F22 đến F24 đã hết. Log bị cắt nên chưa đọc được tên nút cho VoiceOver (T4.9) |
+| 2026-12-24 | Theo góp ý của bạn, chuyển test không cần macOS sang Linux: tài khoản Free chỉ chạy cùng lúc 5 job macOS. `tests/linux.sh` chạy nguyên văn `efi-safe` và `tests/e2e.sh` bằng Bash 3.2, chỉ thay các lệnh riêng của macOS: 5 nhóm xong trong khoảng 45 giây. Cố ý làm hỏng `efi-safe` 7 kiểu, cả 7 đều bị bắt. Mỗi lần push còn 8 job macOS thay vì 14, và chỉ chạy khi Linux đã đạt. Trước khi phát hành, hoặc khi chạy tay, vẫn chạy đủ mọi nhóm trên macOS. Workflow mới chưa chạy trên CI |

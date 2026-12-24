@@ -6,7 +6,7 @@ Cần: Mac Intel, macOS 26, OpenCore từ 0.6.7. Nên có USB cứu hộ boot đ
 
 ## Cài
 
-1. Mở lần chạy CI mới nhất đã đạt trong tab **Actions** trên GitHub, kéo xuống mục **Artifacts**, tải `BaoEFI`. Bạn cần đăng nhập GitHub.
+1. Mở lần chạy CI mới nhất đã đạt trong tab **Actions** trên GitHub, ví dụ [lần chạy 51551748514](https://github.com/baobaoit/build-mtools-mac-intel/actions/runs/51551748514), kéo xuống mục **Artifacts**, tải `BaoEFI`. Bạn cần đăng nhập GitHub.
 2. Giải nén tới khi thấy `BaoEFI.app`, kéo vào thư mục **Applications**.
 3. Mở app. macOS sẽ chặn vì app không có chữ ký trả phí. Vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway**. Chỉ phải làm một lần cho mỗi bản.
 
