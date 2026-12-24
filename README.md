@@ -8,7 +8,9 @@ Build [GNU mtools](https://www.gnu.org/software/mtools/) cho Mac Intel (x86_64),
 2. Bạn sửa `work.img` bằng mtools. SSD không bị đụng tới.
 3. `push`: chỉ ghi khi mọi kiểm tra đều đạt, sau đó đọc lại và đối chiếu SHA-256. Nếu sai, tự ghi lại bản gốc.
 
-`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, có file rỗng trong kext hay `.efi` rỗng, `config.plist` sai cú pháp, hoặc EFI đã thay đổi kể từ lúc `pull`.
+Việc ghi, đối chiếu và khôi phục chạy trong một tiến trình riêng, chỉ hỏi mật khẩu một lần. Nếu cửa sổ Terminal bị đóng giữa chừng, tiến trình này vẫn chạy đến hết. Kết quả nằm trong `efi-safe.log` ở thư mục làm việc, dòng cuối là `finished` khi đã xong.
+
+`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, có file rỗng (kext, `.efi`, `.aml`), `config.plist` sai cú pháp, máy không đủ chỗ trống, có hai ổ trùng UUID (ổ nhân bản), hoặc EFI đã thay đổi kể từ lúc `pull`.
 
 ### Không dùng Finder, `cp` hay driver FAT của macOS
 
@@ -56,6 +58,12 @@ mdel  -i $IMG ::/EFI/old.efi                          # xoá file
 
 efi-safe check ~/efi-work           # kiểm tra image
 efi-safe push  ~/efi-work           # ghi lại, phải gõ tên phân vùng để xác nhận
+```
+
+Nên thêm thư mục chứa `config.plist` của bạn vào `check` và `push`. Khi đó `efi-safe` so từng byte `config.plist`, `Kexts`, `ACPI`, `Drivers` trong image với thư mục, và từ chối ghi nếu có file bị cắt cụt, thiếu, hoặc sót lại từ kext bản cũ:
+
+```sh
+efi-safe push ~/efi-work ~/Documents/OpenCore/OC
 ```
 
 Quay về bản gốc: `efi-safe restore ~/efi-work`

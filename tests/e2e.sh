@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
 # Never touches a physical disk.
-# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun>
+# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun|crash|clone>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
 W=$(mktemp -d); DISK=
@@ -22,6 +22,17 @@ diskutil partitionDisk "$DISK" GPT JHFS+ efisafe 100% >/dev/null
 EFI=$(basename "$DISK")s1
 diskutil list "$DISK"
 hash_dev() { sudo dd if="/dev/r$EFI" bs=1m 2>/dev/null | shasum -a 256; }
+
+# Wrappers placed in front of PATH, also for commands run through sudo.
+fake_sudo() { # fake_sudo <directory>: count calls, keep PATH
+  printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/sudo /usr/bin/env PATH="$PATH" "$@"\n' "$W/sudo-calls" > "$1/sudo"
+  chmod +x "$1/sudo"
+}
+wait_finished() { # the writer runs on its own; wait for it to report the end
+  local _
+  for _ in $(seq 180); do grep -q '^finished$' "$1/efi-safe.log" && return 0; sleep 1; done
+  cat "$1/efi-safe.log"; fail "the write process never finished"
+}
 
 add_files() { # put a kext, a config.plist and a large file into <dir>/work.img
   head -c 3000000 /dev/urandom > "$W/payload"
@@ -92,6 +103,33 @@ refuses "Empty file: .*Test.kext" efi-safe push "$W/b"
 cp "$W/b/good.img" "$W/b/work.img"
 mcopy -o -i "$W/b/work.img" "$W/broken" ::/EFI/OC/config.plist
 refuses "Invalid plist: .*config.plist" efi-safe push "$W/b"
+
+echo "== hole 2: refuses an empty .aml file"
+cp "$W/b/good.img" "$W/b/work.img"
+mmd -i "$W/b/work.img" ::/EFI/OC/ACPI
+mcopy -i "$W/b/work.img" "$W/empty" ::/EFI/OC/ACPI/SSDT-EC.aml
+refuses "Empty file: .*SSDT-EC.aml" efi-safe push "$W/b"
+
+echo "== hole 2: refuses files that differ from the source folder"
+cp "$W/b/good.img" "$W/b/work.img"
+efi-safe check "$W/b" "$W/OC"
+head -c 1000 "$K/MacOS/Test" > "$W/cut"
+mcopy -o -i "$W/b/work.img" "$W/cut" ::/EFI/OC/Kexts/Test.kext/Contents/MacOS/Test
+refuses "Different from your folder: Kexts/Test.kext/Contents/MacOS/Test" efi-safe push "$W/b" "$W/OC"
+cp "$W/b/good.img" "$W/b/work.img"
+mdel -i "$W/b/work.img" ::/EFI/OC/Kexts/Test.kext/Contents/MacOS/Test
+refuses "Missing in work.img: Kexts/Test.kext/Contents/MacOS/Test" efi-safe push "$W/b" "$W/OC"
+cp "$W/b/good.img" "$W/b/work.img"
+mcopy -i "$W/b/work.img" "$W/cut" ::/EFI/OC/Kexts/Test.kext/Contents/old.bin
+refuses "Left over from an older version" efi-safe push "$W/b" "$W/OC"
+
+echo "== hole 4: refuses when the Mac is low on disk space"
+cp "$W/b/good.img" "$W/b/work.img"
+mkdir "$W/low"
+printf '#!/bin/bash\necho header\necho "disk 1000000 900000 102400 90%% /"\n' > "$W/low/df"; chmod +x "$W/low/df"
+PATH="$W/low:$PATH" refuses "not enough free space" efi-safe push "$W/b"
+PATH="$W/low:$PATH" refuses "not enough free space" efi-safe pull "$EFI" "$W/low-pull"
+[ ! -e "$W/low-pull" ] || fail "pull left a directory behind"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
 ;;
 dryrun)
@@ -122,6 +160,81 @@ dry restore --dry-run "$W/d"
 [ "$(state)" = "$before" ] || fail "a dry run changed something"
 [ ! -e "$W/forbidden" ] || fail "dry run used: $(cat "$W/forbidden")"
 ;;
+crash)
+mkdir "$W/fake"; fake_sudo "$W/fake"
+echo "== hole 3: one password prompt for pull"
+PATH="$W/fake:$PATH" efi-safe pull "$EFI" "$W/c"
+[ "$(wc -l < "$W/sudo-calls")" -eq 1 ] || fail "pull used sudo more than once"
+good=$(hash_dev)
+add_files "$W/c"
+# The first write to the device damages it, takes a while, and then fails.
+cat > "$W/fake/dd" <<F
+#!/bin/bash
+case "\$*" in *of=/dev/r*)
+  if [ ! -e "$W/failed" ]; then touch "$W/failed"; /bin/dd "\$@" count=2; sleep 8; exit 1; fi ;;
+esac
+exec /bin/dd "\$@"
+F
+chmod +x "$W/fake/dd"
+
+echo "== holes 1 and 3: output closed during a failing write, one prompt"
+rm "$W/sudo-calls"
+(PATH="$W/fake:$PATH" efi-safe push "$W/c" || true) 2>&1 |
+  until [ -e "$W/failed" ]; do sleep 0.2; done   # then the reader goes away
+wait_finished "$W/c"
+[ -e "$W/failed" ] || fail "the fault was not injected"
+grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
+[ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
+[ "$(wc -l < "$W/sudo-calls")" -eq 1 ] || fail "push used sudo more than once"
+
+echo "== hole 1: terminal window closed during a failing write"
+rm -f "$W/failed" "$W/c/efi-safe.log"
+cat > "$W/window.py" <<'F'
+import os, pty, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("efi-safe", ["efi-safe", "push", sys.argv[1]])
+while not os.path.exists(sys.argv[2]):   # wait until the write has begun
+    os.read(fd, 1024) if __import__("select").select([fd], [], [], 0.2)[0] else None
+time.sleep(1)
+os.close(fd)                             # the window is gone
+F
+PATH="$W/fake:$PATH" python3 "$W/window.py" "$W/c" "$W/failed"
+wait_finished "$W/c"
+cat "$W/c/efi-safe.log"
+grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
+[ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
+
+echo "== hole 1: efi-safe and sudo killed during a failing write"
+rm -f "$W/failed" "$W/c/efi-safe.log"
+PATH="$W/fake:$PATH" efi-safe push "$W/c" > "$W/out" 2>&1 & job=$!
+until [ -e "$W/failed" ]; do sleep 0.2; done
+sudo pkill -9 -x sudo || true
+kill -9 "$job" 2>/dev/null || true
+wait_finished "$W/c"
+grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
+[ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
+;;
+clone)
+efi-safe pull "$EFI" "$W/c"
+good=$(hash_dev)
+add_files "$W/c"
+echo "== hole 5: refuses while a cloned drive with the same UUID is attached"
+hdiutil detach "$DISK" >/dev/null
+cp "$W/disk.sparseimage" "$W/clone.sparseimage"
+DISK=$(hdiutil attach -nomount "$W/disk.sparseimage" | awk 'NR==1{print $1}')
+CLONE=$(hdiutil attach -nomount "$W/clone.sparseimage" | awk 'NR==1{print $1}')
+diskutil list
+refuses "found 2 partitions with UUID" efi-safe push "$W/c"
+refuses "found 2 partitions with UUID" efi-safe restore "$W/c"
+refuses "found 2 partitions with UUID" efi-safe pull "$(basename "$CLONE")s1" "$W/d"
+hdiutil detach "$CLONE" >/dev/null
+
+echo "== works again once the clone is gone, also under a new device name"
+EFI=$(basename "$DISK")s1
+[ "$(hash_dev)" = "$good" ] || fail "partition was modified"
+efi-safe push "$W/c" "$W/OC"
+;;
 faults)
 efi-safe pull "$EFI" "$W/c"
 good=$(hash_dev)
@@ -136,7 +249,7 @@ case "\$*" in *of=/dev/r*)
 esac
 exec /bin/dd "\$@"
 F
-printf '#!/bin/bash\nexec /usr/bin/sudo /usr/bin/env PATH="$PATH" "$@"\n' > "$W/fake/sudo"
+fake_sudo "$W/fake"
 chmod +x "$W/fake/"*
 echo 2 > "$W/blocks"
 PATH="$W/fake:$PATH" refuses "were restored" efi-safe push "$W/c"

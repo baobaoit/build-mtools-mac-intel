@@ -9,9 +9,9 @@ usage() {
 Usage:
   efi-safe list                    List EFI partitions
   efi-safe pull <diskNsM> <dir>    Copy the EFI partition into a new <dir>
-  efi-safe check <dir>             Check <dir>/work.img: file system, empty kext
-                                   and .efi files, broken plists
-  efi-safe push <dir>              Write <dir>/work.img back, then verify it
+  efi-safe check <dir> [<OC>]      Check <dir>/work.img: file system, empty kext,
+                                   .efi and .aml files, broken plists
+  efi-safe push <dir> [<OC>]       Write <dir>/work.img back, then verify it
   efi-safe restore <dir>           Write <dir>/original.img back, then verify it
 
 Add --dry-run (or -n) to any command to see what it would do. A dry run never
@@ -20,10 +20,15 @@ asks for a password, unmounts, or writes to the EFI partition or <dir>.
 Edit <dir>/work.img with mtools between pull and push, for example:
   mcopy -o -i <dir>/work.img config.plist ::/EFI/OC/config.plist
 
+<OC> is the folder on this Mac that holds your config.plist and Kexts. When it
+is given, the files in work.img must match it byte for byte.
+
 Set EFI_SAFE_YES=1 to skip the confirmation prompt.
 U
 }
-die() { echo "efi-safe: $*" >&2; exit 1; }
+# Messages must never stop the script: the terminal may already be gone.
+say() { echo "$*" 2>/dev/null || true; }
+die() { echo "efi-safe: $*" >&2 || true; exit 1; }
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 # In a dry run these must be unreachable; stop if a bug ever gets here.
 real_run_only() { [ -z "$DRY" ] || die "internal error: '$1' attempted in a dry run"; }
@@ -43,6 +48,7 @@ while [ "$n" -gt 0 ]; do
   n=$((n - 1))
 done
 
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -60,6 +66,26 @@ parse_partition() {
   case "$SIZE" in ''|0|*[!0-9]*) die "cannot read the size of $1" ;; esac
   case "$DEV" in disk[0-9]*s[0-9]*) ;; *) die "unexpected device name: $DEV" ;; esac
 }
+
+# A drive cloned from another one can carry the same partition UUID. Then there
+# is no safe way to tell the two apart, so refuse.
+require_unique_uuid() {
+  local count
+  diskutil list -plist > "$TMP/list.plist" || die "cannot list disks"
+  count=$(grep -A1 '<key>DiskUUID</key>' "$TMP/list.plist" | grep -ci "<string>$UUID</string>" || true)
+  [ "$count" = 1 ] ||
+    die "found $count partitions with UUID $UUID (a cloned drive?); disconnect the other drive and try again"
+}
+
+# need_space <path> <bytes>: <path> may not exist yet.
+need_space() {
+  local at=$1 free
+  while [ ! -e "$at" ]; do at=$(dirname "$at"); done
+  free=$(df -Pk "$at" | awk 'NR==2 {print $4}')
+  [ "$((free * 1024))" -gt "$2" ] ||
+    die "not enough free space: $(($2 / 1048576)) MiB needed, $((free / 1024)) MiB free at $at"
+}
+
 prop() { /usr/libexec/PlistBuddy -c "Print :$1" "$TMP/info.plist" 2>/dev/null || true; }
 
 mounted() {
@@ -85,16 +111,8 @@ clone_image() {
   [ "$(sha "$1")" = "$(sha "$2")" ] || die "copy of $1 does not match"
 }
 
-read_device() {
-  as_root dd if="/dev/r$DEV" bs=1m 2>"$TMP/dd.err" > "$1" || { cat "$TMP/dd.err" >&2; return 1; }
-}
-write_device() { as_root caffeinate -is dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
-
-# Read the partition into a scratch file and print its hash.
-device_sha() {
-  read_device "$TMP/device.img" || die "cannot read /dev/r$DEV"
-  sha "$TMP/device.img"
-}
+device_sha() { dd if="/dev/r$DEV" bs=1m 2>/dev/null | shasum -a 256 | awk '{print $1}'; }
+write_device() { caffeinate -is dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
 
 check_image() {
   [ -f "$1" ] || die "missing file: $1"
@@ -113,7 +131,7 @@ check_files() {
   while IFS= read -r f; do
     echo "Empty file: ${f#"$tree"}" >&2; bad=1
   done < <(find "$tree" -type f -size 0 ! -name '._*' \
-             \( -iname '*.efi' -o -iname '*.plist' -o -ipath '*.kext/Contents/MacOS/*' \))
+             \( -iname '*.efi' -o -iname '*.aml' -o -iname '*.plist' -o -ipath '*.kext/Contents/MacOS/*' \))
   while IFS= read -r f; do
     echo "Empty kext: ${f#"$tree"}" >&2; bad=1
   done < <(find "$tree" -type d -iname '*.kext' ! -name '._*' ! -exec test -f '{}/Contents/Info.plist' \; -print)
@@ -121,6 +139,41 @@ check_files() {
     plutil -lint -s "$f" >/dev/null 2>&1 || { echo "Invalid plist: ${f#"$tree"}" >&2; bad=1; }
   done < <(find "$tree" -type f -size +0 ! -name '._*' \( -iname config.plist -o -ipath '*.kext/Contents/Info.plist' \))
   [ "$bad" = 0 ] || die "damaged files found in $1"
+}
+
+# compare_source <OC folder>: compare it with the files extracted by check_files.
+# This is what catches a file that was cut short while it was being copied.
+compare_source() {
+  local src=$1 oc="$TMP/tree/EFI/OC" bad=0 f kext
+  [ -f "$src/config.plist" ] || die "no config.plist in $src"
+  [ -d "$oc" ] || die "work.img has no EFI/OC folder"
+  while IFS= read -r f; do
+    if [ ! -f "$oc/$f" ]; then
+      case "$f" in
+        ./ACPI/*|./Drivers/*) say "Not in work.img: ${f#./}" ;;   # may be unused on purpose
+        *) echo "Missing in work.img: ${f#./}" >&2; bad=1 ;;
+      esac
+    elif ! cmp -s "$src/$f" "$oc/$f"; then
+      echo "Different from your folder: ${f#./}" >&2; bad=1
+    fi
+  done < <(cd "$src" && find . -type f ! -name '.*' \
+             \( -path ./config.plist -o -path './Kexts/*' -o -path './ACPI/*' -o -path './Drivers/*' \))
+  # Files left over from an older version of a kext.
+  for kext in "$src"/Kexts/*.kext; do
+    kext="Kexts/$(basename "$kext")"
+    [ -d "$oc/$kext" ] || continue
+    while IFS= read -r f; do
+      [ -f "$src/$kext/$f" ] || { echo "Left over from an older version: $kext/${f#./}" >&2; bad=1; }
+    done < <(cd "$oc/$kext" && find . -type f ! -name '.*')
+  done
+  [ "$bad" = 0 ] || die "work.img does not match $src"
+  say "Files match $src"
+}
+
+check_all() { # check_all <image> [<OC folder>]
+  check_image "$1"
+  if [ -n "${2:-}" ]; then compare_source "$2"
+  else say "Note: not compared with your own files; add your OC folder to the command to do that."; fi
 }
 
 confirm() {
@@ -144,6 +197,7 @@ load_dir() {
   parse_partition "$uuid"
   [ "$UUID" = "$uuid" ] || die "partition UUID mismatch"
   [ "$SIZE" = "$size" ] || die "partition size changed since pull"
+  require_unique_uuid
   ORIGINAL_SHA=$hash
 }
 
@@ -168,8 +222,13 @@ step_unmount() {
   else step "Make sure $DEV is still not mounted"; fi
 }
 step_write() { # step_write <image>
-  step "WRITE the image over the whole partition" "sudo caffeinate -is dd if=$1 of=/dev/r$DEV bs=1m && sync"
-  step "Read the partition back and compare SHA-256 with the image" "sudo dd if=/dev/r$DEV bs=1m"
+  step "WRITE the image over the whole partition" "caffeinate -is dd if=$1 of=/dev/r$DEV bs=1m && sync"
+  step "Read the partition back and compare SHA-256 with the image" "dd if=/dev/r$DEV bs=1m | shasum -a 256"
+}
+step_root() {
+  step "Ask for your password once and start a separate administrator process" "sudo $SELF __write ..."
+  echo "    The steps below run in that process. They finish even if this window is closed."
+  echo "    Log: $1/efi-safe.log"
 }
 
 extract_all() { # extract_all <image> <directory>
@@ -208,7 +267,7 @@ dry_pull() {
   show_target
   echo "'pull' would:"
   step_unmount
-  step "Read the whole partition into $1/original.img (asks for your password)" "sudo dd if=/dev/r$DEV bs=1m"
+  step "Read the whole partition into $1/original.img (asks for your password once)" "sudo dd if=/dev/r$DEV bs=1m"
   step "Read it a second time and compare SHA-256; stop if they differ"
   step "Copy original.img to $1/work.img, the file you edit"
   step "Save the partition UUID, size and SHA-256 in $1/partition.txt"
@@ -222,13 +281,14 @@ dry_check() {
   echo "'check' would (all read-only, on the image file):"
   step "Check the FAT file system" "/sbin/fsck_msdos -n $1/work.img"
   step "Extract /EFI to a temporary folder, deleted afterwards" "mcopy -s -n -i $1/work.img ::/EFI <temp>"
-  step "Look for empty .efi, .plist and kext files, kexts without Info.plist, and invalid plists"
+  step "Look for empty .efi, .aml, .plist and kext files, kexts without Info.plist, and invalid plists"
+  [ -z "${2:-}" ] || step "Compare config.plist, Kexts, ACPI and Drivers byte for byte with $2"
 }
 
 dry_push() {
   dry_header
   show_target
-  check_image "$1/work.img"
+  check_all "$1/work.img" "${2:-}"
   echo
   if [ "$(sha "$1/work.img")" = "$ORIGINAL_SHA" ]; then
     echo "work.img is identical to original.img: 'push' would write nothing."
@@ -238,12 +298,13 @@ dry_push() {
   echo "'push' would:"
   step "Copy work.img to a temporary file and check it again"
   step "Ask you to type $DEV to confirm"
+  step_root "$1"
   step_unmount
-  step "Read $DEV and stop if it changed since 'pull' (asks for your password)" "sudo dd if=/dev/r$DEV bs=1m"
+  step "Read $DEV and stop if it changed since 'pull'" "dd if=/dev/r$DEV bs=1m | shasum -a 256"
   step_write "<checked copy of work.img>"
   step "If writing or comparing fails: write original.img back and verify it"
   echo
-  echo "Not tested in a dry run: step 4, and whether macOS allows writing to $DEV."
+  echo "Not tested in a dry run: whether $DEV changed since 'pull', and whether macOS allows writing to it."
 }
 
 dry_restore() {
@@ -251,6 +312,7 @@ dry_restore() {
   show_target
   echo "'restore' would:"
   step "Ask you to type $DEV to confirm"
+  step_root "$1"
   step_unmount
   step_write "$1/original.img"
   echo
@@ -265,14 +327,17 @@ cmd_pull() {
   local dir=$2 first second
   fetch_partition "$1" || die "partition not found: $1"
   parse_partition "$1"
+  require_unique_uuid
   [ ! -e "$dir" ] || die "$dir already exists; choose a new directory"
+  need_space "$dir" "$((SIZE * 3))"
   [ -z "$DRY" ] || { dry_pull "$dir"; return 0; }
   unmount_partition
   mkdir -p "$dir"
-  read_device "$dir/original.img" || die "cannot read /dev/r$DEV"
+  as_root /bin/bash "$SELF" __read "$DEV" "$UUID" > "$dir/original.img" 2>"$TMP/read.log" ||
+    { cat "$TMP/read.log" >&2; rm -f "$dir/original.img"; rmdir "$dir"; die "cannot read /dev/r$DEV"; }
   same_size "$dir/original.img"
   first=$(sha "$dir/original.img")
-  second=$(device_sha)
+  second=$(sed -n 's/^second-read //p' "$TMP/read.log")
   [ "$first" = "$second" ] || die "two reads of $DEV differ; do not use $dir"
   clone_image "$dir/original.img" "$dir/work.img"
   chmod 444 "$dir/original.img"
@@ -283,8 +348,8 @@ cmd_pull() {
 
 cmd_check() {
   [ -f "$1/work.img" ] || die "missing file: $1/work.img"
-  [ -z "$DRY" ] || { dry_check "$1"; return 0; }
-  check_image "$1/work.img"
+  [ -z "$DRY" ] || { dry_check "$@"; return 0; }
+  check_all "$1/work.img" "${2:-}"
   echo "OK"
 }
 
@@ -292,50 +357,125 @@ cmd_push() {
   local dir=$1 new
   load_dir "$dir"
   same_size "$dir/work.img"
-  [ -z "$DRY" ] || { dry_push "$dir"; return 0; }
+  # new.img and the extracted files here, plus two images in the write process.
+  need_space "$TMP" "$((SIZE * 4))"
+  [ -z "$DRY" ] || { dry_push "$@"; return 0; }
   # Work on a private copy, so what was checked is exactly what gets written.
   clone_image "$dir/work.img" "$TMP/new.img"
-  check_image "$TMP/new.img"
+  check_all "$TMP/new.img" "${2:-}"
   new=$(sha "$TMP/new.img")
   [ "$new" != "$ORIGINAL_SHA" ] || { echo "No changes to write."; return 0; }
   confirm "$dir/work.img"
-  unmount_partition
-  [ "$(device_sha)" = "$ORIGINAL_SHA" ] ||
-    die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
-  trap '' INT TERM HUP   # do not let Ctrl-C or a closed terminal cut a write short
-  if write_device "$TMP/new.img" && [ "$(device_sha)" = "$new" ]; then
-    echo "Done: $DEV was written and verified. Keep $dir/original.img as a backup."
-    return 0
-  fi
-  if [ "$(device_sha)" = "$ORIGINAL_SHA" ]; then
-    die "macOS did not allow the write; $DEV still has its original contents"
-  fi
-  echo "Write or verification failed; restoring the original contents." >&2
-  if write_device "$dir/original.img" && [ "$(device_sha)" = "$ORIGINAL_SHA" ]; then
-    die "push failed, but the original contents of $DEV were restored"
-  fi
-  die "RESTORE FAILED. Do not reboot. Run: efi-safe restore $dir"
+  run_writer push "$dir" "$TMP/new.img" "$new"
 }
 
 cmd_restore() {
   local dir=$1
   load_dir "$dir"
   same_size "$dir/original.img"
+  need_space "$TMP" "$((SIZE * 2))"
   [ -z "$DRY" ] || { dry_restore "$dir"; return 0; }
   confirm "$dir/original.img"
+  run_writer restore "$dir" "$dir/original.img" "$ORIGINAL_SHA"
+}
+
+# --- administrator processes -----------------------------------------------
+
+# __read <device> <uuid>: first read to stdout, hash of a second read to stderr.
+root_read() {
+  DEV=$1; UUID=$2
+  still_same_partition || die "$DEV is no longer the same partition"
+  dd if="/dev/r$DEV" bs=1m
+  echo "second-read $(device_sha)" >&2
+}
+still_same_partition() { fetch_partition "$DEV" && [ "$(prop DiskUUID)" = "$UUID" ] && [ "$(prop Content)" = EFI ]; }
+
+# Start the write and report how it ended. From here on, a closed window, a
+# closed pipe or Ctrl-C must not matter.
+run_writer() { # run_writer <push|restore> <dir> <image> <image sha>
+  local log="$2/efi-safe.log" before
+  echo "--- $(date '+%Y-%m-%d %H:%M:%S') $1 $DEV" >> "$log" || die "cannot write to $log; nothing was written"
+  before=$(wc -l < "$log")
+  trap '' INT TERM HUP PIPE
+  say "Writing to $DEV. Do not turn off the Mac. Log: $log"
+  local rc=0
+  as_root /bin/bash "$SELF" __write "$1" "$DEV" "$UUID" "$SIZE" "$2/original.img" "$ORIGINAL_SHA" "$3" "$4" "$log" || rc=$?
+  tail -n "+$((before + 1))" "$log" 2>/dev/null || true
+  if [ "$(wc -l < "$log")" -eq "$before" ]; then
+    die "the write process did not start; nothing was written"
+  elif ! tail -n "+$((before + 1))" "$log" | grep -q '^finished$'; then
+    die "lost contact with the write process. It may still be running: do not turn off the Mac. Look for 'finished' in $log"
+  fi
+  return "$rc"
+}
+
+# __write: run the writer in its own process group, away from the terminal and
+# from sudo, so that nothing which happens to them can stop it half way.
+root_write() {
+  local log=$9
+  trap '' INT TERM HUP PIPE
+  set -m
+  ( writer "$@" ) </dev/null >>"$log" 2>&1 &
+  wait $!
+}
+
+writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha> <log>
+  set +e   # every result is checked explicitly
+  local mode=$1 old=$5 old_sha=$6 new=$7 new_sha=$8 lock="/var/run/efi-safe-$3.lock"
+  DEV=$2; UUID=$3; SIZE=$4
+  if ! mkdir "$lock" 2>/dev/null; then
+    [ -s "$lock/pid" ] || sleep 1   # the other process may have only just started
+    if kill -0 "$(cat "$lock/pid" 2>/dev/null)" 2>/dev/null; then
+      say "another write to this partition is still running; nothing was written"; say finished; exit 1
+    fi
+  fi
+  # $$ is the parent here; a child that prints its parent's id gives our own.
+  sh -c 'echo $PPID' > "$lock/pid"
+  TMP=$(mktemp -d)
+  trap 'rm -rf "$TMP" "$lock"; say finished' EXIT
+  # Private copies: the caller may exit and delete its files at any time.
+  need_space "$TMP" "$((SIZE * 2))"
+  clone_image "$old" "$TMP/old.img"
+  [ "$(sha "$TMP/old.img")" = "$old_sha" ] || die "the backup changed; nothing was written"
+  if [ "$mode" = push ]; then
+    clone_image "$new" "$TMP/new.img"
+    [ "$(sha "$TMP/new.img")" = "$new_sha" ] || die "the new image changed; nothing was written"
+  fi
+  still_same_partition || die "$DEV is no longer the same partition; nothing was written"
+  require_unique_uuid
   unmount_partition
-  trap '' INT TERM HUP
-  write_device "$dir/original.img" || die "write failed; do not reboot, try again"
-  [ "$(device_sha)" = "$ORIGINAL_SHA" ] || die "verification failed; do not reboot, try again"
-  echo "Done: $DEV was restored and verified."
+
+  if [ "$mode" = restore ]; then
+    write_device "$TMP/old.img" && [ "$(device_sha)" = "$old_sha" ] ||
+      die "RESTORE FAILED. Do not reboot, try again."
+    say "Done: $DEV was restored and verified."
+    exit 0
+  fi
+
+  [ "$(device_sha)" = "$old_sha" ] ||
+    die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
+  if write_device "$TMP/new.img" && [ "$(device_sha)" = "$new_sha" ]; then
+    say "Done: $DEV was written and verified. Keep $old as a backup."
+    exit 0
+  fi
+  if [ "$(device_sha)" = "$old_sha" ]; then
+    die "macOS did not allow the write; $DEV still has its original contents"
+  fi
+  say "Write or verification failed; restoring the original contents."
+  if write_device "$TMP/old.img" && [ "$(device_sha)" = "$old_sha" ]; then
+    die "push failed, but the original contents of $DEV were restored"
+  fi
+  die "RESTORE FAILED. Do not reboot. Run: efi-safe restore $(dirname "$old")"
 }
 
 [ "$(uname -s)" = Darwin ] || die "this tool only runs on macOS"
 case "${1:-} $#" in
   "list 1")    if [ -n "$DRY" ]; then dry_list; else cmd_list; fi ;;
   "pull 3")    cmd_pull "$2" "$3" ;;
-  "check 2")   cmd_check "$2" ;;
-  "push 2")    cmd_push "$2" ;;
+  "check 2"|"check 3") shift; cmd_check "$@" ;;
+  "push 2"|"push 3")   shift; cmd_push "$@" ;;
   "restore 2") cmd_restore "$2" ;;
+  "__read 3")   shift; root_read "$@" ;;
+  "__write 10") shift; root_write "$@" ;;
   *)           usage; exit 2 ;;
 esac
