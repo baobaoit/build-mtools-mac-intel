@@ -16,7 +16,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 
 | Giai đoạn | Số task | Xong |
 |---|---|---|
-| 0. Gỡ rủi ro | 8 | 5 |
+| 0. Gỡ rủi ro | 8 | 6 |
 | 1. Domain | 11 | 11 |
 | 2. Application | 9 | 9 |
 | 3. Infrastructure | 12 | 0 |
@@ -41,6 +41,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F10 | EFI đang hỏng, bấm khôi phục rồi Cancel ở hộp mật khẩu: app có thể quên là EFI đang hỏng | Nhớ tình trạng hỏng cho tới khi khôi phục thành công, kể cả qua các lần mở app | T1.11, T2.7, T2.8 |
 | F11 | EFI đang hỏng thì không cần, và có thể không đọc được, để sao lưu hiện trạng | Khôi phục khi EFI đang hỏng thì bỏ qua bước sao lưu hiện trạng | T2.8 |
 | F12 | File rỗng không được khai báo trong `ACPI`, `Drivers` hay `Tools` trên EFI sẽ chặn ghi, mà app lại không xoá file ở đó (D7) | **Chờ bạn quyết định** | T3.6 |
+| F13 | `efi-safe` xoá khoá trước khi ghi `finished` vào log, nên app có thể báo nhầm là bị mất điện | Ghi `finished` trước, xoá khoá sau. Ai cũng đọc được mã tiến trình đang ghi | T0.4, T2.7 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -51,7 +52,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 🟩 | T0.3 | `efi-safe pull` ghi thẳng ra file | `pull` vẫn cho kết quả như cũ, không có dữ liệu nào đi qua stdout | Tại đây | |
 | 🟩 | T0.4 | `efi-safe` ghi mốc từng bước vào log: kiểm tra, ghi, đọc lại, khôi phục, kết quả | Log của mỗi nhánh (xong, chưa ghi, đã khôi phục, khôi phục thất bại) có đúng chuỗi mốc | Tại đây | |
 | 🟨 | T0.5 | `efi-safe` xin quyền admin bằng hộp thoại của macOS khi được app gọi | Có tuỳ chọn thì không gọi `sudo`. Bấm Cancel thì không ghi gì | Tại đây, CI | T0.3 |
-| 🟨 | T0.6 | App thử nghiệm hai nút: Copy và Write. Dùng xong bỏ, không theo TDD | Mở được trên macOS 26, log đúng | CI | T0.5 |
+| 🟩 | T0.6 | App thử nghiệm hai nút: Copy và Write. Dùng xong bỏ, không theo TDD | Mở được trên macOS 26, log đúng | CI | T0.5 |
 | 🟩 | T0.7 | Test CI tự ghi lại lệnh đang treo trước khi hết giờ | Giả lập một lệnh treo, log phải nêu đúng tên lệnh | Tại đây, CI | |
 | ⬜ | T0.8 | **Bạn thử trên USB cứu hộ** bằng app thử nghiệm: chép, ghi một file thử, boot, khôi phục (xem quy tắc bên dưới) | USB boot được sau khi ghi và sau khi khôi phục | Bạn | T0.6 |
 
@@ -168,3 +169,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | T0.2, T0.3, T0.4, T0.7 xong. T0.5 và T0.6 chờ lượt CI cuối giai đoạn 0. Thêm `tests/local.sh` để test `efi-safe` ngay tại đây trong vài giây |
 | 2026-12-24 | Giai đoạn 1 xong: 73 test. Thêm so với danh sách: từ chối hai tên FAT không phân biệt được, bắt kext rỗng nằm trong kext khác, bỏ qua kết quả kiểm tra về muộn sau khi Reload |
 | 2026-12-24 | Giai đoạn 2 xong: tổng cộng 126 test. Thêm F9 đến F12 |
+| 2026-12-24 | CI cuối giai đoạn 0 (51524142764): 8/9 job đạt, `dialog` fail. Chép và ghi qua hộp thoại mật khẩu đạt. Phần "app bị tắt khi đang khôi phục" bị test dừng ở giây 230, khi việc ghi đã xong và đang so khớp. Có thể do giới hạn chờ quá ngắn (lần ghi trước trên cùng máy mất 232 giây), **chưa chứng minh được**. Test đã sửa để phân biệt "chậm" với "đã chết", tách thành nhóm `quit`. Chờ duyệt chạy lại CI |

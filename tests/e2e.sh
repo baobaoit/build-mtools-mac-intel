@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
 # Never touches a physical disk.
-# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun|crash|clone|dialog>
+# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun|crash|clone|dialog|quit>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
 W=$(mktemp -d); DISK=
@@ -31,11 +31,8 @@ fake_sudo() { # fake_sudo <directory>: count calls, keep PATH
   printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/sudo /usr/bin/env PATH="$PATH" "$@"\n' "$W/sudo-calls" > "$1/sudo"
   chmod +x "$1/sudo"
 }
-wait_finished() { # the writer runs on its own; wait for it to report the end
-  local _
-  for _ in $(seq 180); do grep -q '^finished$' "$1/efi-safe.log" && return 0; sleep 1; done
-  cat "$1/efi-safe.log"; fail "the write process never finished"
-}
+# shellcheck source=tests/wait-finished.sh
+. "$(dirname "$0")/wait-finished.sh"
 
 add_files() { # put a kext, a config.plist and a large file into <dir>/work.img
   head -c 3000000 /dev/urandom > "$W/payload"
@@ -163,7 +160,7 @@ dry restore --dry-run "$W/d"
 [ "$(state)" = "$before" ] || fail "a dry run changed something"
 [ ! -e "$W/forbidden" ] || fail "dry run used: $(cat "$W/forbidden")"
 ;;
-dialog)
+dialog|quit)
 # The app asks for the password with a macOS dialog. Nobody can type here, so a
 # wrapper passes the name and password of a temporary administrator instead.
 PASS="t-$RANDOM$RANDOM"
@@ -179,25 +176,29 @@ printf '#!/bin/bash\necho used >> "%s"\nexit 1\n' "$W/sudo-used" > "$W/fake/sudo
 chmod +x "$W/fake/"*
 gui() { PATH="$W/fake:$PATH" EFI_SAFE_DIALOG=1 efi-safe "$@"; }
 
-echo "== pull and push through the dialog, in a folder with spaces"
 D="$W/My EFI's copy"
 gui pull "$EFI" "$D"
 before=$(hash_dev)
+if [ "$2" = dialog ]; then
+echo "== push through the dialog, in a folder with spaces"
 add_files "$D"
 gui push "$D" "$W/OC"
 cat "$D/efi-safe.log"
 grep -q '^@ result written$' "$D/efi-safe.log" || fail "no result in the log"
 [ "$(hash_dev)" = "$(shasum -a 256 < "$D/work.img")" ] || fail "partition does not match the image"
 [ ! -e "$W/sudo-used" ] || fail "sudo was used"
-
+else
 echo "== the app is killed while restoring: the restore still completes"
+sudo dd if=/dev/urandom of="/dev/r$EFI" bs=1m count=1 seek=50 2>/dev/null
+[ "$(hash_dev)" != "$before" ] || fail "the partition was not changed"
 rm "$D/efi-safe.log"
 PATH="$W/fake:$PATH" EFI_SAFE_DIALOG=1 efi-safe restore "$D" > "$W/out" 2>&1 & job=$!
 until grep -q '^@ checking$' "$D/efi-safe.log" 2>/dev/null; do sleep 0.2; done
 kill -9 "$job"; pkill -9 -x osascript || true
-wait_finished "$D"
+wait_finished "$D" || fail "the write did not complete"
 grep -q '^@ result restored$' "$D/efi-safe.log" || fail "the restore was cut off"
 [ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
+fi
 ;;
 crash)
 mkdir "$W/fake"; fake_sudo "$W/fake"
@@ -220,7 +221,7 @@ echo "== holes 1 and 3: output closed during a failing write, one prompt"
 rm "$W/sudo-calls"
 (PATH="$W/fake:$PATH" efi-safe push "$W/c" || true) 2>&1 |
   until [ -e "$W/failed" ]; do sleep 0.2; done   # then the reader goes away
-wait_finished "$W/c"
+wait_finished "$W/c" || fail "the write did not complete"
 [ -e "$W/failed" ] || fail "the fault was not injected"
 grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
 [ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
@@ -239,7 +240,7 @@ time.sleep(1)
 os.close(fd)                             # the window is gone
 F
 PATH="$W/fake:$PATH" python3 "$W/window.py" "$W/c" "$W/failed"
-wait_finished "$W/c"
+wait_finished "$W/c" || fail "the write did not complete"
 cat "$W/c/efi-safe.log"
 grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
 [ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
@@ -253,7 +254,7 @@ ours=$(pgrep -P "$job" -x sudo) || fail "sudo not found"
 ours="$ours $(pgrep -P "$ours" -x sudo || true)"
 # shellcheck disable=SC2086
 sudo kill -9 "$job" $ours
-wait_finished "$W/c"
+wait_finished "$W/c" || fail "the write did not complete"
 grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
 [ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
 ;;

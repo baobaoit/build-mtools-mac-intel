@@ -458,7 +458,8 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
   LOCK="/var/run/efi-safe-$UUID.lock"
   # Reported whichever way this function ends, so it must always hold the truth.
   RESULT="not-written other"; TMP=
-  trap '[ -z "$TMP" ] || rm -rf "$TMP" "$LOCK"; stage "result $RESULT"; say finished' EXIT
+  # The lock goes last: no lock and no "finished" means that the writer was cut off.
+  trap 'stage "result $RESULT"; say finished; [ -z "$TMP" ] || rm -rf "$TMP" "$LOCK"' EXIT
   if ! mkdir "$LOCK" 2>/dev/null; then
     [ -s "$LOCK/pid" ] || sleep 1   # the other process may have only just started
     if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then
@@ -468,6 +469,7 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
   fi
   # $$ is the parent here; a child that prints its parent's id gives our own.
   sh -c 'echo $PPID' > "$LOCK/pid"
+  chmod 755 "$LOCK"; chmod 644 "$LOCK/pid"   # the app must see who is writing
   TMP=$(mktemp -d)
   # Private copies: the caller may exit and delete its files at any time.
   need_space "$TMP" "$((SIZE * 2))"
