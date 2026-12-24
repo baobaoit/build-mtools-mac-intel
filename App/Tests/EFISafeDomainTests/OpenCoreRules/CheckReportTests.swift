@@ -55,6 +55,14 @@ struct CheckReportTests {
         #expect(problem.title.contains(try #require(problem.path).name))
     }
 
+    @Test("The advice never says to put a tool or OpenCore.efi in the folder, because the app does not copy them", arguments: [
+        Problem.emptyFile(EFIPath("Tools/T.efi")), .damagedFile(EFIPath("Tools/T.efi")), .missingFile(EFIPath("Tools/T.efi")),
+        .emptyFile(EFIPath("OpenCore.efi")), .damagedFile(EFIPath("OpenCore.efi")),
+    ])
+    func adviceForUncopiedFiles(problem: Problem) {
+        #expect(!problem.fix.contains("your folder"))
+    }
+
     @Test("Blocked changes become problems")
     func blockedChanges() throws {
         let config = ConfigDeclarations(kexts: [kext("Needed.kext")])

@@ -91,6 +91,24 @@ Mục có `Enabled = false` vẫn tính là đã khai báo, nên kext của nó 
 
 Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext con (PlugIns) nào của nó được khai báo. Update nghĩa là xoá hẳn bản cũ rồi chép bản mới.
 
+**File rỗng**
+
+"EFI" là phân vùng bạn đang chọn để sửa, SSD hoặc USB. App áp thay đổi vào bản chép trên máy, rồi kiểm tra bản đó, tức là đúng nội dung sắp được ghi.
+
+| Nơi | Trên EFI | Trong thư mục của bạn | `config.plist` khai báo | Kết quả |
+|---|---|---|---|---|
+| ACPI, Drivers | Rỗng | Không có, hoặc bản tốt | Không | Cảnh báo, vẫn ghi được, file giữ nguyên |
+| ACPI, Drivers | Rỗng | Bản tốt | Có | Ghi được, file rỗng được thay |
+| ACPI, Drivers | Rỗng | Không có | Có | **Blocked** |
+| ACPI, Drivers | Tốt | Rỗng | Có | **Blocked** |
+| ACPI, Drivers | Không có | Rỗng | Không | Bỏ qua, không chép |
+| Kexts | Rỗng | Không có | Không | Ghi được, kext rỗng bị xoá |
+| Kexts | Rỗng | Bản tốt | Có | Ghi được, kext rỗng được thay |
+| Kexts | Rỗng | Không có | Có | **Blocked** |
+| Kexts | Bất kỳ | Rỗng | Bất kỳ | **Blocked** |
+| Tools | Rỗng | Không chép | Không | Cảnh báo, vẫn ghi được |
+| Tools | Rỗng | Không chép | Có | **Blocked** |
+
 **Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục, không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, `ocvalidate` không báo lỗi.
 
 ## 5. Cách viết code
