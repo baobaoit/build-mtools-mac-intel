@@ -16,7 +16,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 
 | Giai đoạn | Số task | Xong |
 |---|---|---|
-| 0. Gỡ rủi ro | 8 | 1 |
+| 0. Gỡ rủi ro | 8 | 5 |
 | 1. Domain | 11 | 0 |
 | 2. Application | 9 | 0 |
 | 3. Infrastructure | 12 | 0 |
@@ -43,12 +43,12 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | | ID | Việc | Test viết trước, hoặc cách kiểm tra | Chạy ở | Cần trước |
 |---|---|---|---|---|---|
 | 🟩 | T0.1 | Cài Swift tại đây | Một package mẫu có một test đạt và một test fail đúng như viết | Tại đây | |
-| ⬜ | T0.2 | Tạo khung `App/`: các module Domain, Application, Infrastructure, Presentation, App | Test kiến trúc: Domain không import gì, Application chỉ import Domain | Tại đây | T0.1 |
-| ⬜ | T0.3 | `efi-safe pull` ghi thẳng ra file | `pull` vẫn cho kết quả như cũ, không có dữ liệu nào đi qua stdout | Tại đây | |
-| ⬜ | T0.4 | `efi-safe` ghi mốc từng bước vào log: kiểm tra, ghi, đọc lại, khôi phục, kết quả | Log của mỗi nhánh (xong, chưa ghi, đã khôi phục, khôi phục thất bại) có đúng chuỗi mốc | Tại đây | |
-| ⬜ | T0.5 | `efi-safe` xin quyền admin bằng hộp thoại của macOS khi được app gọi | Có tuỳ chọn thì không gọi `sudo`. Bấm Cancel thì không ghi gì | Tại đây, CI | T0.3 |
-| ⬜ | T0.6 | App thử nghiệm hai nút: Copy và Write. Dùng xong bỏ, không theo TDD | Mở được trên macOS 26, log đúng | CI | T0.5 |
-| ⬜ | T0.7 | Test CI tự ghi lại lệnh đang treo trước khi hết giờ | Giả lập một lệnh treo, log phải nêu đúng tên lệnh | Tại đây, CI | |
+| 🟩 | T0.2 | Tạo khung `App/`: các module Domain, Application, Infrastructure, Presentation, App | Test kiến trúc: Domain không import gì, Application chỉ import Domain | Tại đây | T0.1 |
+| 🟩 | T0.3 | `efi-safe pull` ghi thẳng ra file | `pull` vẫn cho kết quả như cũ, không có dữ liệu nào đi qua stdout | Tại đây | |
+| 🟩 | T0.4 | `efi-safe` ghi mốc từng bước vào log: kiểm tra, ghi, đọc lại, khôi phục, kết quả | Log của mỗi nhánh (xong, chưa ghi, đã khôi phục, khôi phục thất bại) có đúng chuỗi mốc | Tại đây | |
+| 🟨 | T0.5 | `efi-safe` xin quyền admin bằng hộp thoại của macOS khi được app gọi | Có tuỳ chọn thì không gọi `sudo`. Bấm Cancel thì không ghi gì | Tại đây, CI | T0.3 |
+| 🟨 | T0.6 | App thử nghiệm hai nút: Copy và Write. Dùng xong bỏ, không theo TDD | Mở được trên macOS 26, log đúng | CI | T0.5 |
+| 🟩 | T0.7 | Test CI tự ghi lại lệnh đang treo trước khi hết giờ | Giả lập một lệnh treo, log phải nêu đúng tên lệnh | Tại đây, CI | |
 | ⬜ | T0.8 | **Bạn thử trên USB cứu hộ** bằng app thử nghiệm: chép, ghi một file thử, boot, khôi phục (xem quy tắc bên dưới) | USB boot được sau khi ghi và sau khi khôi phục | Bạn | T0.6 |
 
 **Quy tắc khi thử, vì bạn chỉ có một USB:**
@@ -161,3 +161,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 |---|---|
 | 2026-12-24 | Viết bản nháp |
 | 2026-12-24 | T0.1 xong: Swift 6.3.3 chạy test được tại đây |
+| 2026-12-24 | T0.2, T0.3, T0.4, T0.7 xong. T0.5 và T0.6 chờ lượt CI cuối giai đoạn 0. Thêm `tests/local.sh` để test `efi-safe` ngay tại đây trong vài giây |

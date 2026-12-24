@@ -1,12 +1,15 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
 # Never touches a physical disk.
-# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun|crash|clone>
+# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun|crash|clone|dialog>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
 W=$(mktemp -d); DISK=
 cleanup() { [ -z "$DISK" ] || hdiutil detach -force "$DISK" >/dev/null 2>&1 || true; rm -rf "$W"; }
 trap cleanup EXIT
+# shellcheck source=tests/watchdog.sh
+. "$(dirname "$0")/watchdog.sh"
+watchdog 900   # the CI step is stopped after 17 minutes, without saying where it was
 fail() { echo "FAIL: $*" >&2; exit 1; }
 refuses() { # refuses <expected message> <command...>
   local want=$1 out; shift
@@ -159,6 +162,42 @@ grep -q '+ /EFI/OC/Kexts/Test.kext/Contents/MacOS/Test' "$W/out" || fail "change
 dry restore --dry-run "$W/d"
 [ "$(state)" = "$before" ] || fail "a dry run changed something"
 [ ! -e "$W/forbidden" ] || fail "dry run used: $(cat "$W/forbidden")"
+;;
+dialog)
+# The app asks for the password with a macOS dialog. Nobody can type here, so a
+# wrapper passes the name and password of a temporary administrator instead.
+PASS="t-$RANDOM$RANDOM"
+sudo sysadminctl -addUser efitest -password "$PASS" -admin 2>&1 | tail -1
+mkdir "$W/fake"
+cat > "$W/fake/osascript" <<F
+#!/bin/bash
+new='user name "efitest" password "$PASS" with administrator privileges'
+args=(); for a in "\$@"; do args+=("\${a/with administrator privileges/\$new}"); done
+exec /usr/bin/osascript "\${args[@]}"
+F
+printf '#!/bin/bash\necho used >> "%s"\nexit 1\n' "$W/sudo-used" > "$W/fake/sudo"
+chmod +x "$W/fake/"*
+gui() { PATH="$W/fake:$PATH" EFI_SAFE_DIALOG=1 efi-safe "$@"; }
+
+echo "== pull and push through the dialog, in a folder with spaces"
+D="$W/My EFI's copy"
+gui pull "$EFI" "$D"
+before=$(hash_dev)
+add_files "$D"
+gui push "$D" "$W/OC"
+cat "$D/efi-safe.log"
+grep -q '^@ result written$' "$D/efi-safe.log" || fail "no result in the log"
+[ "$(hash_dev)" = "$(shasum -a 256 < "$D/work.img")" ] || fail "partition does not match the image"
+[ ! -e "$W/sudo-used" ] || fail "sudo was used"
+
+echo "== the app is killed while restoring: the restore still completes"
+rm "$D/efi-safe.log"
+PATH="$W/fake:$PATH" EFI_SAFE_DIALOG=1 efi-safe restore "$D" > "$W/out" 2>&1 & job=$!
+until grep -q '^@ checking$' "$D/efi-safe.log" 2>/dev/null; do sleep 0.2; done
+kill -9 "$job"; pkill -9 -x osascript || true
+wait_finished "$D"
+grep -q '^@ result restored$' "$D/efi-safe.log" || fail "the restore was cut off"
+[ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
 ;;
 crash)
 mkdir "$W/fake"; fake_sudo "$W/fake"
