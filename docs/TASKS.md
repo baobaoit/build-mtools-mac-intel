@@ -17,7 +17,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | Giai đoạn | Số task | Xong |
 |---|---|---|
 | 0. Gỡ rủi ro | 8 | 5 |
-| 1. Domain | 11 | 0 |
+| 1. Domain | 11 | 11 |
 | 2. Application | 9 | 0 |
 | 3. Infrastructure | 12 | 0 |
 | 4. Presentation | 9 | 0 |
@@ -66,17 +66,17 @@ Swift thuần, chạy toàn bộ tại đây.
 
 | | ID | Việc | Test viết trước | Story |
 |---|---|---|---|---|
-| ⬜ | T1.1 | `EFIPartition`, `PartitionID` | Hai phân vùng cùng UUID thì cả hai bị khoá. Đổi tên `disk0s1` vẫn là cùng một phân vùng | US-01 |
-| ⬜ | T1.2 | `OpenCoreVersion`, `ReleaseCatalog` | Mã băm có trong danh mục cho đúng phiên bản. Mã lạ cho "không nhận diện được". Không có file cho "không có OpenCore" | US-03, 04 |
-| ⬜ | T1.3 | `EFIFileName` | So tên không phân biệt hoa thường. `.DS_Store` và `._*` bị loại | US-06 |
-| ⬜ | T1.4 | `ConfigDeclarations` | Kext con được khai báo thì kext chính tính là đã khai báo. Mục `Enabled = false` thiếu file không bị chặn | US-06, 07 |
-| ⬜ | T1.5 | Luật kext | Mỗi dòng trong bảng ở mục 4 của kế hoạch là một test (7 test) | US-06, 07 |
-| ⬜ | T1.6 | Luật ACPI và Drivers | Chỉ chép file được khai báo. File thừa bị bỏ qua. Không bao giờ xoá | US-06 |
-| ⬜ | T1.7 | `ChangePlan` | Đếm đúng số thay đổi. Không có khác biệt thì không ghi được. Có Blocked thì không đi tiếp được | US-06, 08 |
-| ⬜ | T1.8 | `CheckReport` và từng loại vấn đề | Mỗi vấn đề có tên file và cách sửa. Còn một lỗi là không đạt. Thiếu một kiểm tra cũng là không đạt | US-07 |
-| ⬜ | T1.9 | Luật `OpenRuntime.efi` | Cùng phiên bản thì đạt. Khác, hoặc không nhận ra, thì chặn. Không khai báo thì bỏ qua | US-07 |
-| ⬜ | T1.10 | `Backup` | Chỉ dùng được cho đúng phân vùng. "Known good" không xoá được. File bị thay đổi thì không dùng được | US-12, 13 |
-| ⬜ | T1.11 | `EditSession`, `WriteOutcome` | 5 luật bất biến ở mục 3 của kế hoạch, mỗi luật một test. Phân biệt đủ các kết quả ghi | US-08 đến 11 |
+| 🟩 | T1.1 | `EFIPartition`, `PartitionID` | Hai phân vùng cùng UUID thì cả hai bị khoá. Đổi tên `disk0s1` vẫn là cùng một phân vùng | US-01 |
+| 🟩 | T1.2 | `OpenCoreVersion`, `ReleaseCatalog` | Mã băm có trong danh mục cho đúng phiên bản. Mã lạ cho "không nhận diện được". Không có file cho "không có OpenCore" | US-03, 04 |
+| 🟩 | T1.3 | `EFIPath` | So tên không phân biệt hoa thường. `.DS_Store` và `._*` bị loại | US-06 |
+| 🟩 | T1.4 | `ConfigDeclarations` | Kext con được khai báo thì kext chính tính là đã khai báo. Mục `Enabled = false` thiếu file không bị chặn | US-06, 07 |
+| 🟩 | T1.5 | Luật kext | Mỗi dòng trong bảng ở mục 4 của kế hoạch là một test (7 test) | US-06, 07 |
+| 🟩 | T1.6 | Luật ACPI và Drivers | Chỉ chép file được khai báo. File thừa bị bỏ qua. Không bao giờ xoá | US-06 |
+| 🟩 | T1.7 | `ChangePlan` | Đếm đúng số thay đổi. Không có khác biệt thì không ghi được. Có Blocked thì không đi tiếp được | US-06, 08 |
+| 🟩 | T1.8 | `CheckReport` và từng loại vấn đề | Mỗi vấn đề có tên file và cách sửa. Còn một lỗi là không đạt. Thiếu một kiểm tra cũng là không đạt | US-07 |
+| 🟩 | T1.9 | Luật `OpenRuntime.efi` | Cùng phiên bản thì đạt. Khác, hoặc không nhận ra, thì chặn. Không khai báo thì bỏ qua | US-07 |
+| 🟩 | T1.10 | `Backup` | Chỉ dùng được cho đúng phân vùng. "Known good" không xoá được. File bị thay đổi thì không dùng được | US-12, 13 |
+| 🟩 | T1.11 | `EditSession`, `WriteOutcome` | 5 luật bất biến ở mục 3 của kế hoạch, mỗi luật một test. Phân biệt đủ các kết quả ghi | US-08 đến 11 |
 
 ## Giai đoạn 2: Application
 
@@ -162,3 +162,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | Viết bản nháp |
 | 2026-12-24 | T0.1 xong: Swift 6.3.3 chạy test được tại đây |
 | 2026-12-24 | T0.2, T0.3, T0.4, T0.7 xong. T0.5 và T0.6 chờ lượt CI cuối giai đoạn 0. Thêm `tests/local.sh` để test `efi-safe` ngay tại đây trong vài giây |
+| 2026-12-24 | Giai đoạn 1 xong: 73 test. Thêm so với danh sách: từ chối hai tên FAT không phân biệt được, bắt kext rỗng nằm trong kext khác, bỏ qua kết quả kiểm tra về muộn sau khi Reload |

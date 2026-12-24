@@ -35,6 +35,11 @@ public struct FileTree: Hashable, Sendable {
         return exists ? contents : nil
     }
 
+    /// Every kext, including those inside other kexts.
+    public var allKexts: Set<EFIPath> {
+        Set(files.keys.flatMap { $0.kexts.filter($0.isInside) } + folders.flatMap(\.kexts))
+    }
+
     /// The outermost kexts inside a folder, relative to it.
     public func kexts(in folder: EFIPath) -> Set<EFIPath> {
         let inside = files.keys.compactMap { $0.relative(to: folder) }.filter { $0 != $0.outermostKext }

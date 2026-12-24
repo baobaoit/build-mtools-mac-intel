@@ -2,10 +2,10 @@
 public struct ChangePlan: Hashable, Sendable {
     public enum Action: Hashable, Sendable {
         case replace, update, add, remove, keep, unchanged
-        case blocked(Problem)
+        case blocked(BlockReason)
     }
 
-    public enum Problem: Hashable, Sendable {
+    public enum BlockReason: Hashable, Sendable {
         /// The kext is in the folder, but config.plist does not mention it.
         case notDeclared
         /// config.plist needs it, but it is neither in the folder nor on the EFI.

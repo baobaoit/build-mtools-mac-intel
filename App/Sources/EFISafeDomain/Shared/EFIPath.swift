@@ -29,8 +29,12 @@ public struct EFIPath: Hashable, Comparable, Sendable, CustomStringConvertible {
 
     /// The outermost kext this path belongs to: `A.kext` for `A.kext/Contents/PlugIns/B.kext`.
     public var outermostKext: EFIPath? {
-        let index = components.firstIndex { $0.lowercased().hasSuffix(".kext") }
-        return index.map { EFIPath(components: Array(components[...$0])) }
+        kexts.first
+    }
+
+    /// Every kext along this path, outermost first.
+    public var kexts: [EFIPath] {
+        components.indices.filter { components[$0].lowercased().hasSuffix(".kext") }.map { EFIPath(components: Array(components[...$0])) }
     }
 
     public static func / (folder: EFIPath, path: EFIPath) -> EFIPath {

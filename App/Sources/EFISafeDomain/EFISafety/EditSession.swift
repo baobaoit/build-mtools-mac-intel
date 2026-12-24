@@ -1,0 +1,86 @@
+public enum WriteRefusal: Error, Hashable {
+    case notChecked, checksFailed, noChanges
+    case notConnected, sharedID
+    case sessionEnded, needsNewCopy, needsRestore
+}
+
+/// Permission to write. Only an `EditSession` can create one.
+public struct WriteRequest: Hashable, Sendable {
+    public let partition: EFIPartition
+    public let backup: Backup
+    /// The digest of the image that passed all checks.
+    public let image: FileDigest
+}
+
+/// One piece of work on one partition, from copying it to writing it back.
+public struct EditSession: Hashable, Sendable {
+    public enum State: Hashable, Sendable {
+        case open, ended, needsNewCopy, needsRestore
+    }
+
+    /// One reading of the prepared folder.
+    public struct Edit: Hashable, Sendable {
+        let number: Int
+    }
+
+    private enum Progress: Hashable {
+        case notChecked
+        case checked(plan: ChangePlan.State, report: CheckReport, image: FileDigest)
+    }
+
+    public let partition: PartitionID
+    public let backup: Backup
+    public private(set) var state = State.open
+    private var edit = Edit(number: 0)
+    private var progress = Progress.notChecked
+
+    public init(partition: EFIPartition, backup: Backup) throws(Backup.Unusable) {
+        guard backup.partition == partition.id else { throw .otherPartition }
+        self.partition = partition.id
+        self.backup = backup
+    }
+
+    /// Call this each time the prepared folder is read. Earlier results no longer count.
+    public mutating func startEdit() throws(WriteRefusal) -> Edit {
+        try requireOpen()
+        edit = Edit(number: edit.number + 1)
+        progress = .notChecked
+        return edit
+    }
+
+    /// Results of an edit that has been replaced by a newer one are ignored.
+    public mutating func finishEdit(_ edit: Edit, plan: ChangePlan.State, report: CheckReport, image: FileDigest) {
+        guard edit == self.edit else { return }
+        progress = .checked(plan: plan, report: report, image: image)
+    }
+
+    public func writeRequest(connected: PartitionList) throws(WriteRefusal) -> WriteRequest {
+        try requireOpen()
+        guard case .checked(let plan, let report, let image) = progress else { throw .notChecked }
+        guard report.passed, plan != .blocked else { throw .checksFailed }
+        guard plan != .noChanges else { throw .noChanges }
+        guard let entry = connected.entries.first(where: { $0.partition.id == partition }) else { throw .notConnected }
+        guard entry.lock == nil else { throw .sharedID }
+        return WriteRequest(partition: entry.partition, backup: backup, image: image)
+    }
+
+    /// Call this after every write, and after this session's backup was restored.
+    public mutating func finishWrite(_ outcome: WriteOutcome) {
+        guard state != .ended else { return }
+        state = switch outcome {
+        case .written: .ended
+        case .notWritten(.changed): .needsNewCopy
+        case .damaged, .interrupted: .needsRestore
+        case .notWritten, .rolledBack, .restored: .open
+        }
+    }
+
+    private func requireOpen() throws(WriteRefusal) {
+        switch state {
+        case .open: return
+        case .ended: throw .sessionEnded
+        case .needsNewCopy: throw .needsNewCopy
+        case .needsRestore: throw .needsRestore
+        }
+    }
+}
