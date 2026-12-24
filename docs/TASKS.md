@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: test tại đây đạt, **chưa chạy trên CI**. T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa, **chờ ảnh chụp mới**. T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -21,7 +21,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 2. Application | 9 | 9 |
 | 3. Infrastructure | 12 | 12 |
 | 4. Presentation | 9 | 8 |
-| Sửa sau khi rà soát | 10 | 10, chờ CI |
+| Sửa sau khi rà soát | 10 | 10 |
 | 5. Đóng gói, thử thật | 5 | 1 |
 
 ## Điều phát hiện khi chia task
@@ -64,6 +64,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F32 | Rà soát F17: app bị tắt khi hộp thoại mật khẩu còn mở, nhập mật khẩu sau đó vẫn ghi | Trước khi ghi, `efi-safe` kiểm tra app còn mở. Không còn thì không ghi | R8 |
 | F33 | Rà soát: kext có thêm phần cho PowerPC bị báo là hỏng. Lệnh trùng tên từ Homebrew có thể được dùng thay lệnh của macOS | Bỏ qua phần PowerPC, vẫn kiểm đủ phần Intel. Luôn ưu tiên lệnh của macOS | R9 |
 | F34 | Khôi phục Backup thay cả phân vùng, nên cũng đưa file của Windows về bản cũ | Chỉ thay `EFI/OC`. Cả phân vùng hỏng thì hỏi trước (mục 4 của kế hoạch) | T4.10 |
+| F35 | Ảnh chụp thật: dòng báo refresh lỗi bị cắt mất phần giờ và thiếu biểu tượng, nút Refresh nằm sát mép phải. Nút "…" cạnh Backup không hiện trong Dark Mode, lỗi này có từ lượt 51551748514 mà lúc đó bị bỏ sót | Cho xuống dòng, thêm biểu tượng, đặt nút thẳng hàng với nút "…". Nút "…" có màu chỉ định rõ, và mỗi chế độ sáng tối được chụp trong một cửa sổ mới, giống khi mở app. Chưa rõ nút "…" mất do app hay do cách chụp | R5, T4.8 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -156,7 +157,7 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 
 ## Sửa sau khi rà soát code
 
-Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trước code ở từng tầng. Phần `efi-safe` đã chạy và thấy fail trước khi sửa. Phần app thì lúc viết test chưa có code để biên dịch nên không có lượt chạy fail riêng. Bù lại, đã cố ý làm hỏng code app 6 kiểu và cả 6 đều bị test bắt. Cột "Chưa thử" là phần chỉ chạy được trên Mac, chờ lượt CI kế tiếp.
+Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trước code ở từng tầng. Phần `efi-safe` đã chạy và thấy fail trước khi sửa. Phần app thì lúc viết test chưa có code để biên dịch nên không có lượt chạy fail riêng. Bù lại, đã cố ý làm hỏng code app 6 kiểu và cả 6 đều bị test bắt. CI (51573827784) đã đạt trên macOS 26 Intel. Cột "Chưa thử" là phần còn lại, chỉ thử được trên máy của bạn hoặc trong ảnh chụp mới.
 
 | | ID | Việc | Test viết trước | Chưa thử |
 |---|---|---|---|---|
@@ -164,12 +165,12 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R2 | Dọn bản chép dở khi mở app (F26) | Bản chép dở mất, Backup còn nguyên | |
 | 🟩 | R3 = T4.13 | Giới hạn thời gian tải (F27) | Kẹt một lần thì tự thử lại, kẹt hai lần thì báo. Đã thử với một máy chủ giả đứng im: `curl` tự dừng sau 36 giây | |
 | 🟩 | R4 = T4.12 | Ép Backup và bản xuất ra xuống ổ đĩa (F28) | Đúng thứ tự: file, thư mục, rồi mới thành Backup. Ép không được thì không có Backup | Đọc lại từ USB thật |
-| 🟩 | R5 | Nút Refresh, cách A (F29) | Đủ 3 trạng thái. Kết quả về muộn không đè lên kết quả mới | Giao diện |
-| 🟩 | R6 = T4.11 | Ghi chép của lần ghi trước bị hỏng (F30) | Log cho biết đã xong thì tự quên. Log ghi dở thì cảnh báo. Không có log thì hỏi | Giao diện |
+| 🟩 | R5 | Nút Refresh, cách A (F29) | Đủ 3 trạng thái. Kết quả về muộn không đè lên kết quả mới | Ảnh chụp sau khi sửa F35 |
+| 🟩 | R6 = T4.11 | Ghi chép của lần ghi trước bị hỏng (F30) | Log cho biết đã xong thì tự quên. Log ghi dở thì cảnh báo. Không có log thì hỏi | |
 | 🟩 | R7 | Chỉ báo "có thể đã hỏng" khi có thể đã ghi (F31) | Bị ngắt trước dòng `writing` thì báo chưa ghi gì | Mất điện thật |
 | 🟩 | R8 | Không ghi khi app đã tắt (F32) | App tắt trước khi ghi thì không byte nào đổi. App tắt sau khi đã ghi thì vẫn ghi đến hết | Hộp thoại mật khẩu thật |
 | 🟩 | R9 | Kext có phần PowerPC, ưu tiên lệnh của macOS (F33) | Phần PowerPC bị bỏ qua, phần Intel bị cắt cụt vẫn bị bắt. Lệnh giả trong `PATH` không được dùng | |
-| 🟩 | T4.10 | Khôi phục chỉ `EFI/OC` (F34) | File ngoài `EFI/OC` giống từng byte. Hệ thống file lỗi thì dừng, chưa ghi gì, và chỉ ghi cả phân vùng khi được đồng ý | Giao diện |
+| 🟩 | T4.10 | Khôi phục chỉ `EFI/OC` (F34) | File ngoài `EFI/OC` giống từng byte. Hệ thống file lỗi thì dừng, chưa ghi gì, và chỉ ghi cả phân vùng khi được đồng ý | |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
@@ -224,3 +225,4 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | CI kiểm tra workflow mới (51559137306): Linux đạt, 7/8 job macOS đạt, `test (mounted)` **bị huỷ** vì chạy quá 27 phút. Bước test không dừng dù đã quá cả giới hạn của script lẫn của bước, và GitHub không lưu log. Dấu hiệu giống job `guards` ở lượt 51544788579: có thể máy ảo của GitHub bị treo, **chưa chứng minh được**. Không chạy lại. So với workflow cũ: 8 job macOS thay vì 14, job phải chờ máy lâu nhất là 550 giây thay vì 1009 giây. Không tính `mounted`, cả lượt mất khoảng 21 phút thay vì 34 phút |
 | 2026-12-24 | Rà soát code tìm được 9 lỗi (F25 đến F33). Bạn chốt cách sửa, nút Refresh kiểu A và khôi phục riêng `EFI/OC` (F34). Đã làm xong R1 đến R9 và T4.10, test viết trước: 359 test của app, `tests/local.sh`, `tests/linux.sh` đều đạt tại đây. Giao diện SwiftUI mới chỉ được kiểm tra kiểu dữ liệu tại đây, **chưa biên dịch trên Mac**. Lượt CI và giai đoạn 5 chờ bạn cho phép |
 | 2026-12-24 | Bạn cho chạy một lượt CI cho các bản sửa sau rà soát. Kiểm tra lại trước khi chạy, thấy hai chỗ chắc chắn hoặc rất dễ làm lượt này fail và đã sửa: `tests/screens.sh` đòi đúng 26 ảnh trong khi giờ có 17 màn hình (34 ảnh). Trọn luồng trên ổ ảo giờ ghi 3 lần thay vì 2, mỗi lần khoảng 4 phút, nên nới giới hạn của job `app` thêm 10 phút |
+| 2026-12-24 | CI cho các bản sửa sau rà soát (51573827784): **đạt toàn bộ** sau khoảng 28 phút, gồm cả `mounted`. 359 test của app không có lỗi trên macOS 26 Intel, trọn luồng trên ổ ảo gồm khôi phục riêng `EFI/OC` rồi cả phân vùng. Đủ 34 ảnh của 17 màn hình. Xem ảnh thì thấy F35, đã sửa. SwiftUI không chạy được tại đây nên chỉ kiểm tra được kiểu dữ liệu, **chờ ảnh chụp mới để xác nhận**. Tên nút cho VoiceOver vẫn chưa đọc được (T4.9) |

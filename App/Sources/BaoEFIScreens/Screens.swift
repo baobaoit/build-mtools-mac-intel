@@ -108,25 +108,26 @@ struct Screens {
         await app.fillWithDemoData()
         await screen.prepare(app)
 
-        let window = ActiveWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1160, height: 760),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentViewController = NSHostingController(rootView: MainView(model: app.model))
-        window.title = "BaoEFI"
-        window.setContentSize(NSSize(width: 1160, height: 760))
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate()
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // A window of its own, as if the app had been opened in that mode.
+            let window = ActiveWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1160, height: 760),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: appearance)
+            window.contentViewController = NSHostingController(rootView: MainView(model: app.model))
+            window.title = "BaoEFI"
+            window.setContentSize(NSSize(width: 1160, height: 760))
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            NSApplication.shared.activate()
             try await Task.sleep(for: .milliseconds(900))
             guard let picture = window.picture()?.representation(using: .png, properties: [:]) else { throw CannotDraw(name: screen.name) }
             try picture.write(to: folder.appending(path: "\(screen.name)-\(suffix).png"))
             print("\(screen.name)-\(suffix): \(picture.count) bytes")
+            window.orderOut(nil)
         }
-        window.orderOut(nil)
         await app.mac.resume()
     }
 

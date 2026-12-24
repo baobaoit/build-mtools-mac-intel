@@ -22,7 +22,8 @@ struct Sidebar: View {
                 HStack {
                     Text("EFI Partitions")
                     Spacer()
-                    RefreshButton(model: model)
+                    // In line with the buttons next to the backups.
+                    RefreshButton(model: model).padding(.trailing, 18)
                 }
             }
             if model.selection != nil {
@@ -70,11 +71,16 @@ private struct OldListNote: View {
     let listedAt: Timestamp
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("The drives could not be listed. This list is from \(listedAt.time).").foregroundStyle(.orange)
-            Button("Try Again") { Task { await model.refresh() } }
-                .buttonStyle(.link)
-                .disabled(!model.canRefresh)
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                // Without a limit of its own, a text in a sidebar gets only one line.
+                Text("The drives could not be listed. This list is from \(listedAt.time).").foregroundStyle(.orange).lineLimit(5)
+                Button("Try Again") { Task { await model.refresh() } }
+                    .buttonStyle(.link)
+                    .disabled(!model.canRefresh)
+            }
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
         .font(.caption)
         .selectionDisabled()
@@ -128,12 +134,17 @@ private struct BackupRow: View {
             .buttonStyle(.plain)
             .disabled(!model.canAskToRestore)
             .help("Restore this backup")
-            Menu("Actions for the backup from \(backup.createdAt.text)", systemImage: "ellipsis") { actions }
-                .labelStyle(.iconOnly)
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .menuIndicator(.hidden)
-                .fixedSize()
+            Menu {
+                actions
+            } label: {
+                // With its own color and the plain style, because the borderless one was invisible in Dark Mode.
+                Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 20, height: 20).contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Actions for the backup from \(backup.createdAt.text)")
         }
         .contextMenu { actions }
         .exportsBackup(backup, isPresented: $isExporting, model: model)
