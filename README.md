@@ -8,7 +8,7 @@ Build [GNU mtools](https://www.gnu.org/software/mtools/) cho Mac Intel (x86_64),
 2. Bạn sửa `work.img` bằng mtools. SSD không bị đụng tới.
 3. `push`: chỉ ghi khi mọi kiểm tra đều đạt, sau đó đọc lại và đối chiếu SHA-256. Nếu sai, tự ghi lại bản gốc.
 
-`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, hoặc EFI đã thay đổi kể từ lúc `pull`.
+`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, có file rỗng trong kext hay `.efi` rỗng, `config.plist` sai cú pháp, hoặc EFI đã thay đổi kể từ lúc `pull`.
 
 ## Cài đặt
 
@@ -37,7 +37,11 @@ IMG=~/efi-work/work.img
 mdir  -i $IMG ::/EFI                                  # liệt kê
 mcopy -i $IMG ::/EFI/OC/config.plist .                # chép ra
 mcopy -o -i $IMG config.plist ::/EFI/OC/config.plist  # chép vào, ghi đè
-mcopy -s -i $IMG MyFolder ::/EFI/                     # chép cả thư mục
+
+# Cập nhật kext: xoá bản cũ trước để không lẫn file cũ và mới
+mdeltree -i $IMG ::/EFI/OC/Kexts/Lilu.kext
+mcopy -s -i $IMG Lilu.kext ::/EFI/OC/Kexts/
+
 mdel  -i $IMG ::/EFI/old.efi                          # xoá file
 
 efi-safe check ~/efi-work           # kiểm tra image
@@ -53,6 +57,8 @@ Sau khi `push`, muốn sửa tiếp thì `pull` lại vào thư mục mới.
 - **Mất điện khi đang `push` vẫn có thể làm hỏng EFI.** Cách này thu hẹp thời gian rủi ro, không loại bỏ hoàn toàn. Hãy cắm sạc và không để máy ngủ.
 - Chép `original.img` ra ổ khác, và có sẵn USB boot được, trước lần `push` đầu tiên.
 - Không mount EFI giữa `pull` và `push`: việc mount có thể làm thay đổi phân vùng, khi đó `push` sẽ từ chối.
+- Công cụ không kiểm tra cấu hình có đúng với OpenCore hay không. Hãy chạy thêm `ocvalidate` với `config.plist`.
+- Image chứa số serial/SMBIOS trong `config.plist`. Đừng đưa lên mạng.
 - Nếu macOS báo `Operation not permitted`, quyền ghi thẳng vào ổ đang bị chặn. `efi-safe` không tìm cách vượt qua.
 - CI chỉ kiểm thử trên ổ ảo, chưa kiểm thử trên SSD trong của máy thật.
 

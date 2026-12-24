@@ -2,13 +2,15 @@
 # Edit an EFI System Partition through an image instead of a mounted volume.
 # Compatible with the bash 3.2 that ships with macOS.
 set -euo pipefail
+umask 077   # EFI copies can contain serial numbers
 
 usage() {
   cat <<'U'
 Usage:
   efi-safe list                    List EFI partitions
   efi-safe pull <diskNsM> <dir>    Copy the EFI partition into a new <dir>
-  efi-safe check <dir>             Check the file system in <dir>/work.img
+  efi-safe check <dir>             Check <dir>/work.img: file system, empty kext
+                                   and .efi files, broken plists
   efi-safe push <dir>              Write <dir>/work.img back, then verify it
   efi-safe restore <dir>           Write <dir>/original.img back, then verify it
 
@@ -44,8 +46,10 @@ unmount_partition() {
   fi
 }
 
-read_device()  { as_root dd if="/dev/r$DEV" bs=1m 2>/dev/null > "$1"; }
-write_device() { as_root dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
+read_device() {
+  as_root dd if="/dev/r$DEV" bs=1m 2>"$TMP/dd.err" > "$1" || { cat "$TMP/dd.err" >&2; return 1; }
+}
+write_device() { as_root caffeinate -is dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
 
 # Read the partition into a scratch file and print its hash.
 device_sha() {
@@ -58,6 +62,26 @@ check_image() {
   echo "Checking $1"
   /sbin/fsck_msdos -n "$1" || die "file system check failed: $1"
   mdir -i "$1" ::/ >/dev/null || die "mtools cannot read $1"
+  check_files "$1"
+}
+
+# Catch damage a file system check cannot see, such as kexts that became empty.
+check_files() {
+  local tree="$TMP/tree" bad=0 f
+  mdir -i "$1" ::/EFI >/dev/null 2>&1 || return 0
+  rm -rf "$tree"; mkdir "$tree"
+  mcopy -s -n -i "$1" ::/EFI "$tree/" </dev/null || die "cannot read every file in $1"
+  while IFS= read -r f; do
+    echo "Empty file: ${f#"$tree"}" >&2; bad=1
+  done < <(find "$tree" -type f -size 0 ! -name '._*' \
+             \( -iname '*.efi' -o -iname '*.plist' -o -ipath '*.kext/Contents/MacOS/*' \))
+  while IFS= read -r f; do
+    echo "Empty kext: ${f#"$tree"}" >&2; bad=1
+  done < <(find "$tree" -type d -iname '*.kext' ! -name '._*' ! -exec test -f '{}/Contents/Info.plist' \; -print)
+  while IFS= read -r f; do
+    plutil -lint -s "$f" >/dev/null 2>&1 || { echo "Invalid plist: ${f#"$tree"}" >&2; bad=1; }
+  done < <(find "$tree" -type f -size +0 ! -name '._*' \( -iname config.plist -o -ipath '*.kext/Contents/Info.plist' \))
+  [ "$bad" = 0 ] || die "damaged files found in $1"
 }
 
 confirm() {
@@ -97,6 +121,7 @@ cmd_pull() {
   cp "$dir/original.img" "$dir/work.img"
   chmod 444 "$dir/original.img"
   echo "$UUID $SIZE $first" > "$dir/partition.txt"
+  ( check_image "$dir/work.img" ) || echo "WARNING: the EFI partition already has the problem above; fix it in work.img." >&2
   echo "Copied $DEV to $dir. Edit $dir/work.img, then run: efi-safe push $dir"
 }
 
@@ -113,9 +138,13 @@ cmd_push() {
   unmount_partition
   [ "$(device_sha)" = "$ORIGINAL_SHA" ] ||
     die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
+  trap '' INT TERM HUP   # do not let Ctrl-C or a closed terminal cut a write short
   if write_device "$TMP/new.img" && [ "$(device_sha)" = "$new" ]; then
     echo "Done: $DEV was written and verified. Keep $dir/original.img as a backup."
     return 0
+  fi
+  if [ "$(device_sha)" = "$ORIGINAL_SHA" ]; then
+    die "macOS did not allow the write; $DEV still has its original contents"
   fi
   echo "Write or verification failed; restoring the original contents." >&2
   if write_device "$dir/original.img" && [ "$(device_sha)" = "$ORIGINAL_SHA" ]; then
@@ -130,6 +159,7 @@ cmd_restore() {
   same_size "$dir/original.img"
   confirm "$dir/original.img"
   unmount_partition
+  trap '' INT TERM HUP
   write_device "$dir/original.img" || die "write failed; do not reboot, try again"
   [ "$(device_sha)" = "$ORIGINAL_SHA" ] || die "verification failed; do not reboot, try again"
   echo "Done: $DEV was restored and verified."

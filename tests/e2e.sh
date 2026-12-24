@@ -28,7 +28,11 @@ echo "== pull, edit, push"
 efi-safe pull "$EFI" "$W/a"
 before=$(hash_dev)
 head -c 3000000 /dev/urandom > "$W/payload"
-mmd -i "$W/a/work.img" ::/EFI ::/EFI/OC 2>/dev/null || mmd -i "$W/a/work.img" ::/EFI/OC
+mdir -i "$W/a/work.img" ::/EFI >/dev/null 2>&1 || mmd -i "$W/a/work.img" ::/EFI
+K="$W/OC/Kexts/Test.kext/Contents"; mkdir -p "$K/MacOS"
+plutil -create xml1 "$K/Info.plist"; cp "$K/Info.plist" "$W/OC/config.plist"
+head -c 500000 /dev/urandom > "$K/MacOS/Test"
+mcopy -s -i "$W/a/work.img" "$W/OC" ::/EFI/
 mcopy -i "$W/a/work.img" "$W/payload" "::/EFI/OC/a long file name.bin"
 efi-safe check "$W/a"
 efi-safe push "$W/a"
@@ -37,6 +41,7 @@ echo "== macOS sees the file and the file system is clean"
 sudo /sbin/fsck_msdos -n "/dev/r$EFI"
 sudo diskutil mount readOnly "$EFI"
 MP=$(diskutil info "$EFI" | sed -n 's/^ *Mount Point: *//p')
+sudo diff -r "$W/OC/Kexts" "$MP/EFI/OC/Kexts"
 sudo cmp "$W/payload" "$MP/EFI/OC/a long file name.bin"
 diskutil unmount "$EFI"
 
@@ -50,6 +55,17 @@ dd if=/dev/urandom of="$W/b/work.img" bs=1m count=4 conv=notrunc 2>/dev/null
 refuses "check failed" efi-safe push "$W/b"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
 
+echo "== refuses an empty kext binary and a broken config.plist"
+cp "$W/b/original.img" "$W/b/good.img"; chmod 644 "$W/b/good.img"
+: > "$W/empty"; echo '<plist><dict>' > "$W/broken"
+cp "$W/b/good.img" "$W/b/work.img"
+mcopy -o -i "$W/b/work.img" "$W/empty" ::/EFI/OC/Kexts/Test.kext/Contents/MacOS/Test
+refuses "Empty file: .*Test.kext" efi-safe push "$W/b"
+cp "$W/b/good.img" "$W/b/work.img"
+mcopy -o -i "$W/b/work.img" "$W/broken" ::/EFI/OC/config.plist
+refuses "Invalid plist: .*config.plist" efi-safe push "$W/b"
+[ "$(hash_dev)" = "$good" ] || fail "partition was modified"
+
 echo "== rolls back when a write goes wrong"
 efi-safe pull "$EFI" "$W/c"
 mcopy -i "$W/c/work.img" "$W/payload" ::/second.bin
@@ -58,15 +74,21 @@ mkdir "$W/fake"
 cat > "$W/fake/dd" <<F
 #!/bin/bash
 case "\$*" in *of=/dev/r*)
-  if [ ! -e "$W/failed" ]; then touch "$W/failed"; /bin/dd "\$@" count=2; exit 1; fi ;;
+  if [ ! -e "$W/failed" ]; then touch "$W/failed"; /bin/dd "\$@" count=\$(cat "$W/blocks"); exit 1; fi ;;
 esac
 exec /bin/dd "\$@"
 F
 printf '#!/bin/bash\nexec /usr/bin/sudo /usr/bin/env PATH="$PATH" "$@"\n' > "$W/fake/sudo"
 chmod +x "$W/fake/"*
+echo 2 > "$W/blocks"
 PATH="$W/fake:$PATH" refuses "were restored" efi-safe push "$W/c"
 [ -e "$W/failed" ] || fail "the fault was not injected"
 [ "$(hash_dev)" = "$good" ] || fail "rollback did not restore the partition"
+
+echo "== reports a blocked write without alarm"
+rm "$W/failed"; printf '#!/bin/bash\ncase "$*" in *of=/dev/r*) exit 1 ;; esac\nexec /bin/dd "$@"\n' > "$W/fake/dd"
+PATH="$W/fake:$PATH" refuses "did not allow the write" efi-safe push "$W/c"
+[ "$(hash_dev)" = "$good" ] || fail "partition was modified"
 
 echo "== restore brings back the first backup"
 efi-safe restore "$W/a"
