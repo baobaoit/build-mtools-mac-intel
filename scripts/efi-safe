@@ -32,7 +32,19 @@ die() { echo "efi-safe: $*" >&2 || true; exit 1; }
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 # In a dry run these must be unreachable; stop if a bug ever gets here.
 real_run_only() { [ -z "$DRY" ] || die "internal error: '$1' attempted in a dry run"; }
-as_root() { real_run_only "$1"; if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+as_root() {
+  real_run_only "$1"
+  if [ "$(id -u)" = 0 ]; then "$@"
+  elif [ "${EFI_SAFE_DIALOG:-}" = 1 ]; then with_dialog "$@"   # set by the app
+  else sudo "$@"; fi
+}
+# macOS shows its own password dialog; the password never reaches this script.
+with_dialog() {
+  osascript -e 'on run argv' -e 'set c to ""' \
+    -e 'repeat with a in argv' -e 'set c to c & quoted form of a & " "' -e 'end repeat' \
+    -e 'do shell script c with prompt "EFI Safe needs to access the EFI partition." with administrator privileges' \
+    -e 'end run' "$@" >/dev/null
+}
 
 # Accept --dry-run anywhere; reject other options so a typo never runs for real.
 DRY=
@@ -111,7 +123,8 @@ clone_image() {
   [ "$(sha "$1")" = "$(sha "$2")" ] || die "copy of $1 does not match"
 }
 
-device_sha() { dd if="/dev/r$DEV" bs=1m 2>/dev/null | shasum -a 256 | awk '{print $1}'; }
+# Prints nothing if the device cannot be read.
+device_sha() { local out; out=$(dd if="/dev/r$DEV" bs=1m 2>/dev/null | shasum -a 256) && echo "${out%% *}"; }
 write_device() { caffeinate -is dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
 
 check_image() {
@@ -333,11 +346,16 @@ cmd_pull() {
   [ -z "$DRY" ] || { dry_pull "$dir"; return 0; }
   unmount_partition
   mkdir -p "$dir"
-  as_root /bin/bash "$SELF" __read "$DEV" "$UUID" > "$dir/original.img" 2>"$TMP/read.log" ||
-    { cat "$TMP/read.log" >&2; rm -f "$dir/original.img"; rmdir "$dir"; die "cannot read /dev/r$DEV"; }
+  # Created here so that the files belong to the user, not to root.
+  : > "$dir/original.img"; : > "$dir/efi-safe.log"
+  as_root /bin/bash "$SELF" __read "$DEV" "$UUID" "$dir/original.img" "$dir/efi-safe.log" || {
+    show_log "$dir/efi-safe.log" 0 >&2
+    rm -f "$dir/original.img" "$dir/efi-safe.log"; rmdir "$dir"
+    die "cannot read /dev/r$DEV"
+  }
   same_size "$dir/original.img"
   first=$(sha "$dir/original.img")
-  second=$(sed -n 's/^second-read //p' "$TMP/read.log")
+  second=$(sed -n 's/^second-read //p' "$dir/efi-safe.log")
   [ "$first" = "$second" ] || die "two reads of $DEV differ; do not use $dir"
   clone_image "$dir/original.img" "$dir/work.img"
   chmod 444 "$dir/original.img"
@@ -381,12 +399,26 @@ cmd_restore() {
 
 # --- administrator processes -----------------------------------------------
 
-# __read <device> <uuid>: first read to stdout, hash of a second read to stderr.
+# Log format, for people and for the app:
+#   @ <stage>                    checking, reading, writing, verifying, restoring
+#   @ result <code> [<reason>]   how it ended; <reason> explains not-written
+#   finished                     nothing more will be written to this log
+#   anything else                a message to show
+# Codes: written, restored, not-written (blocked, changed, busy, other),
+# rolled-back, damaged. A log without "finished" means the writer is still
+# running (its lock exists) or was cut off, for example by a power failure.
+stage() { say "@ $*"; }
+show_log() { tail -n "+$(($2 + 1))" "$1" 2>/dev/null | grep -Ev '^(@ .*|finished|second-read .*)$' || true; }
+
+# __read <device> <uuid> <output> <log>
 root_read() {
   DEV=$1; UUID=$2
+  exec >>"$4" 2>&1 </dev/null
   still_same_partition || die "$DEV is no longer the same partition"
-  dd if="/dev/r$DEV" bs=1m
-  echo "second-read $(device_sha)" >&2
+  stage reading
+  dd if="/dev/r$DEV" of="$3" bs=1m
+  stage verifying
+  echo "second-read $(device_sha)"
 }
 still_same_partition() { fetch_partition "$DEV" && [ "$(prop DiskUUID)" = "$UUID" ] && [ "$(prop Content)" = EFI ]; }
 
@@ -400,7 +432,7 @@ run_writer() { # run_writer <push|restore> <dir> <image> <image sha>
   say "Writing to $DEV. Do not turn off the Mac. Log: $log"
   local rc=0
   as_root /bin/bash "$SELF" __write "$1" "$DEV" "$UUID" "$SIZE" "$2/original.img" "$ORIGINAL_SHA" "$3" "$4" "$log" || rc=$?
-  tail -n "+$((before + 1))" "$log" 2>/dev/null || true
+  show_log "$log" "$before"
   if [ "$(wc -l < "$log")" -eq "$before" ]; then
     die "the write process did not start; nothing was written"
   elif ! tail -n "+$((before + 1))" "$log" | grep -q '^finished$'; then
@@ -421,18 +453,22 @@ root_write() {
 
 writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha> <log>
   set +e   # every result is checked explicitly
-  local mode=$1 old=$5 old_sha=$6 new=$7 new_sha=$8 lock="/var/run/efi-safe-$3.lock"
+  local mode=$1 old=$5 old_sha=$6 new=$7 new_sha=$8 before
   DEV=$2; UUID=$3; SIZE=$4
-  if ! mkdir "$lock" 2>/dev/null; then
-    [ -s "$lock/pid" ] || sleep 1   # the other process may have only just started
-    if kill -0 "$(cat "$lock/pid" 2>/dev/null)" 2>/dev/null; then
-      say "another write to this partition is still running; nothing was written"; say finished; exit 1
+  LOCK="/var/run/efi-safe-$UUID.lock"
+  # Reported whichever way this function ends, so it must always hold the truth.
+  RESULT="not-written other"; TMP=
+  trap '[ -z "$TMP" ] || rm -rf "$TMP" "$LOCK"; stage "result $RESULT"; say finished' EXIT
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    [ -s "$LOCK/pid" ] || sleep 1   # the other process may have only just started
+    if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then
+      RESULT="not-written busy"
+      die "another write to this partition is still running; nothing was written"
     fi
   fi
   # $$ is the parent here; a child that prints its parent's id gives our own.
-  sh -c 'echo $PPID' > "$lock/pid"
+  sh -c 'echo $PPID' > "$LOCK/pid"
   TMP=$(mktemp -d)
-  trap 'rm -rf "$TMP" "$lock"; say finished' EXIT
   # Private copies: the caller may exit and delete its files at any time.
   need_space "$TMP" "$((SIZE * 2))"
   clone_image "$old" "$TMP/old.img"
@@ -445,27 +481,51 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
   require_unique_uuid
   unmount_partition
 
+  stage checking
+  before=$(device_sha)
+  [ -n "$before" ] || die "cannot read /dev/r$DEV; nothing was written"
+
   if [ "$mode" = restore ]; then
-    write_device "$TMP/old.img" && [ "$(device_sha)" = "$old_sha" ] ||
-      die "RESTORE FAILED. Do not reboot, try again."
-    say "Done: $DEV was restored and verified."
-    exit 0
+    if write_and_verify "$TMP/old.img" "$old_sha"; then
+      RESULT=restored
+      say "Done: $DEV was restored and verified."
+      exit 0
+    fi
+    stop_if_unchanged "$before"
+    die "RESTORE FAILED. Do not reboot, try again."
   fi
 
-  [ "$(device_sha)" = "$old_sha" ] ||
+  if [ "$before" != "$old_sha" ]; then
+    RESULT="not-written changed"
     die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
-  if write_device "$TMP/new.img" && [ "$(device_sha)" = "$new_sha" ]; then
+  fi
+  if write_and_verify "$TMP/new.img" "$new_sha"; then
+    RESULT=written
     say "Done: $DEV was written and verified. Keep $old as a backup."
     exit 0
   fi
-  if [ "$(device_sha)" = "$old_sha" ]; then
-    die "macOS did not allow the write; $DEV still has its original contents"
-  fi
+  stop_if_unchanged "$before"
   say "Write or verification failed; restoring the original contents."
+  stage restoring
   if write_device "$TMP/old.img" && [ "$(device_sha)" = "$old_sha" ]; then
+    RESULT=rolled-back
     die "push failed, but the original contents of $DEV were restored"
   fi
   die "RESTORE FAILED. Do not reboot. Run: efi-safe restore $(dirname "$old")"
+}
+
+write_and_verify() { # write_and_verify <image> <sha>
+  local written=0
+  RESULT=damaged   # until proven otherwise
+  stage writing
+  write_device "$1" || written=1
+  stage verifying
+  [ "$written" = 0 ] && [ "$(device_sha)" = "$2" ]
+}
+stop_if_unchanged() {
+  [ "$(device_sha)" = "$1" ] || return 0
+  RESULT="not-written blocked"
+  die "macOS did not allow the write; $DEV still has its original contents"
 }
 
 [ "$(uname -s)" = Darwin ] || die "this tool only runs on macOS"
@@ -475,7 +535,7 @@ case "${1:-} $#" in
   "check 2"|"check 3") shift; cmd_check "$@" ;;
   "push 2"|"push 3")   shift; cmd_push "$@" ;;
   "restore 2") cmd_restore "$2" ;;
-  "__read 3")   shift; root_read "$@" ;;
+  "__read 5")   shift; root_read "$@" ;;
   "__write 10") shift; root_write "$@" ;;
   *)           usage; exit 2 ;;
 esac
