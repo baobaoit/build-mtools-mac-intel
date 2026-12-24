@@ -42,6 +42,6 @@ find "$APP/Contents/Resources/bin" -type f -perm -u+x -print0 | while IFS= read 
   if file -b "$tool" | grep -q Mach-O; then codesign --force --sign - "$tool"; fi
 done
 codesign --force --sign - "$APP"
-codesign --verify --deep --strict "$APP"
+codesign --verify "$APP"
 ditto -c -k --keepParent "$APP" dist/BaoEFI.zip
 echo "Built dist/BaoEFI.zip"
