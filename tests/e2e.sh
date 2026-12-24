@@ -233,7 +233,10 @@ diskutil list
 refuses "found 2 partitions with UUID" efi-safe push "$W/c"
 refuses "found 2 partitions with UUID" efi-safe restore "$W/c"
 refuses "found 2 partitions with UUID" efi-safe pull "$(basename "$CLONE")s1" "$W/d"
-hdiutil detach "$CLONE" >/dev/null
+for _ in 1 2 3 4 5 6; do   # macOS may still be looking at the new disk
+  hdiutil detach "$CLONE" >/dev/null 2>&1 && break; sleep 5
+done
+! diskutil info "$CLONE" >/dev/null 2>&1 || hdiutil detach -force "$CLONE" >/dev/null
 
 echo "== works again once the clone is gone, also under a new device name"
 EFI=$(basename "$DISK")s1
