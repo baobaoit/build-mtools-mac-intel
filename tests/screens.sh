@@ -1,0 +1,26 @@
+#!/bin/bash
+# Draw every screen of the app on a Mac, in Light and Dark Mode, with made-up data.
+# Usage: tests/screens.sh <new folder for the pictures>
+set -euo pipefail
+OUT=$1; mkdir "$OUT"; OUT=$(cd "$OUT" && pwd)
+cd "$(dirname "$0")/.."
+# shellcheck source=tests/watchdog.sh
+. tests/watchdog.sh
+watchdog 540   # the CI step is stopped after 10 minutes
+swift build --package-path App --product BaoEFIScreens
+"$(swift build --package-path App --show-bin-path)/BaoEFIScreens" "$OUT"
+
+# An empty window makes a very small file.
+drawn=$(find "$OUT" -name '*.png' -size +20k | wc -l | tr -d ' ')
+[ "$drawn" = 26 ] || { echo "Expected 26 pictures, but only $drawn show something" >&2; exit 1; }
+
+# Small copies in the log, for whoever can read the log but not download files.
+small=$(mktemp -d)
+for picture in "$OUT"/*.png; do
+  name=$(basename "$picture" .png)
+  sips -Z 1000 -s format jpeg -s formatOptions 50 "$picture" --out "$small/$name.jpg" >/dev/null
+  echo "::group::$name"
+  echo "PICTURE $name"; base64 -b 160 -i "$small/$name.jpg"; echo "END $name"
+  echo "::endgroup::"
+done
+rm -rf "$small"

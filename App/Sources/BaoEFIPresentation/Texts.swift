@@ -73,6 +73,39 @@ public enum Texts {
         }
     }
 
+    // MARK: Names
+
+    public static func name(of build: OpenCoreBuild) -> String {
+        "\(build.version) \(build.type == .release ? "RELEASE" : "DEBUG")"
+    }
+
+    public static func name(of identification: OpenCoreIdentification) -> String {
+        switch identification {
+        case .identified(let build): "OpenCore \(build.version)"
+        case .notRecognized: "OpenCore not recognized"
+        case .notInstalled: "OpenCore not found"
+        }
+    }
+
+    public static func title(of check: Check, openCore: OpenCoreVersion) -> String {
+        switch check {
+        case .fileSystem: "File system"
+        case .freeSpace: "Enough free space"
+        case .matchesFolder: "Copied files match your folder"
+        case .undamagedFiles: "No empty or damaged files"
+        case .declaredFiles: "Files match config.plist"
+        case .openRuntime: "OpenRuntime matches OpenCore"
+        case .vault: "Vault is off"
+        case .ocvalidate: "ocvalidate \(openCore)"
+        }
+    }
+
+    public static func beforeCopy(isMounted: Bool) -> String {
+        isMounted
+            ? "This EFI is mounted. macOS will unmount it first, then ask for your password. This step only reads the EFI."
+            : "This step only reads the EFI. macOS will ask for your password."
+    }
+
     // MARK: How a write ended
 
     public static func title(of outcome: WriteOutcome) -> String {

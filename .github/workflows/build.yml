@@ -55,6 +55,20 @@ jobs:
       - name: Tests of the app, with the whole flow on a virtual disk
         timeout-minutes: 22
         run: tests/app.sh "$(echo "$PWD"/mtools-*-x86_64/bin)"
+  screens:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Draw the screens
+        timeout-minutes: 10
+        run: tests/screens.sh screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-screens
+          path: screens
+          if-no-files-found: ignore
   spike:   # throwaway app for task T0.8
     needs: build
     runs-on: macos-26-intel

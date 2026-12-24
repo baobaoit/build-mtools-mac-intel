@@ -72,15 +72,33 @@ extension AppModel {
             case repair
         }
 
+        public enum Phase: Hashable, Sendable {
+            /// Nothing has been written. A restore is backing up the current EFI.
+            case before
+            case writing, verifying
+            /// The write failed and the original is being put back.
+            case restoring
+        }
+
         public let backup: Backup
         public let kind: Kind
-        public internal(set) var stage = Stage.checking
-        /// Before this, a restore is still backing up the current EFI.
-        public internal(set) var hasStartedWriting = false
+        public private(set) var phase = Phase.before
+        public private(set) var isWaitingForPassword = false
+
+        init(backup: Backup, kind: Kind) {
+            self.backup = backup
+            self.kind = kind
+        }
 
         mutating func advance(to stage: Stage) {
-            self.stage = stage
-            if stage == .writing || stage == .restoring { hasStartedWriting = true }
+            isWaitingForPassword = stage == .waitingForPassword
+            switch stage {
+            case .writing: phase = .writing
+            case .restoring: phase = .restoring
+            // The copy before a restore is verified too.
+            case .verifying where phase == .writing: phase = .verifying
+            case .waitingForPassword, .checking, .reading, .verifying: break
+            }
         }
     }
 
@@ -97,6 +115,8 @@ extension AppModel {
 
     public struct RestoreQuestion: Hashable, Sendable {
         public let backup: Backup
+        /// The EFI may be damaged, so it is not backed up first.
+        public let isRepair: Bool
         /// Nil while the backup is being checked.
         public internal(set) var openCore: OpenCoreIdentification?
         /// Why the backup cannot be restored.

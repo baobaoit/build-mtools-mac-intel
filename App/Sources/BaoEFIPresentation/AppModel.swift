@@ -15,6 +15,8 @@ public final class AppModel {
     public private(set) var backups: [Backup] = []
     public private(set) var totalBackupSize = 0
     public private(set) var freeSpace: Int?
+    /// The OpenCore of each drive, as far as it has been looked at.
+    private var openCore: [PartitionID: OpenCoreIdentification] = [:]
     public private(set) var screen = Screen.starting
     /// Something to tell the person once.
     public var message: String?
@@ -31,10 +33,22 @@ public final class AppModel {
 
     // MARK: What the window can ask
 
+    /// Whether to show `message`. Closing the alert forgets it.
+    public var hasMessage: Bool {
+        get { message != nil }
+        set { if !newValue { message = nil } }
+    }
+
     public var selectedPartition: EFIPartition? { selection.flatMap(partition) }
 
     public func partition(_ id: PartitionID) -> EFIPartition? {
         partitions?.entries.first { $0.partition.id == id }?.partition
+    }
+
+    /// For the sidebar, such as "OpenCore 1.0.8 · disk0s1".
+    public func subtitle(of partition: EFIPartition) -> String {
+        guard let identification = openCore[partition.id] else { return partition.device }
+        return "\(Texts.name(of: identification)) · \(partition.device)"
     }
 
     public var step: Step? {
@@ -53,7 +67,14 @@ public final class AppModel {
         if case .writing = screen { false } else { true }
     }
 
-    private var isBusy: Bool {
+    /// Call this before closing the window or the app, and stay open if it returns false.
+    public func askToClose() -> Bool {
+        if !canClose { message = "Wait until the write has finished before you close the app." }
+        return canClose
+    }
+
+    /// Something is running that cannot be stopped.
+    public var isBusy: Bool {
         switch screen {
         case .starting, .copying, .writing: true
         default: false
@@ -65,7 +86,10 @@ public final class AppModel {
         if case .finished(let finished) = screen, finished.outcome.mayBeDamaged { finished } else { nil }
     }
 
-    private var backupInUse: Backup? {
+    public var canChooseDrive: Bool { !isBusy && damage == nil }
+
+    /// The backup of the current work.
+    public var backupInUse: Backup? {
         switch screen {
         case .identifying(let copied): copied.session.backup
         case .identified(let identified): identified.copied.session.backup
@@ -117,17 +141,23 @@ public final class AppModel {
         if case .start = screen {} else if case .starting = screen {} else if selection != nil { return }
         let usable = partitions?.entries.filter { $0.lock == nil }.map(\.partition.id) ?? []
         if let selection, usable.contains(selection) { return }
-        selection = usable.first
+        selection = usable.first { $0 == backupInUse?.partition } ?? usable.first
         await reloadBackups()
     }
 
     // MARK: Sidebar
 
     public func select(_ id: PartitionID) {
-        guard id != selection, !isBusy, damage == nil, partitions?.entries.contains(where: { $0.partition.id == id && $0.lock == nil }) == true else { return }
+        guard id != selection, canChooseDrive, partitions?.entries.contains(where: { $0.partition.id == id && $0.lock == nil }) == true else { return }
         selection = id
         backups = []
         goToStart()
+    }
+
+    /// The selection as a list sees it.
+    public var chosenDrive: PartitionID? {
+        get { selection }
+        set { if let newValue { select(newValue) } }
     }
 
     public func reloadBackups() async {
@@ -189,6 +219,7 @@ public final class AppModel {
         do {
             let readiness = try await useCases.prepareOpenCore(for: copied.session.backup, lookForNewReleases: lookForNewReleases)
             guard action == self.action else { return }
+            openCore[copied.session.backup.partition] = readiness.identification
             screen = .identified(Identified(copied: copied, readiness: readiness))
         } catch {
             guard action == self.action else { return }
@@ -318,7 +349,8 @@ public final class AppModel {
     public func askToRestore(_ backup: Backup) async {
         guard !isBusy else { return }
         if case .askingToRestore = screen {} else { screenBeforeQuestion = screen }
-        var question = RestoreQuestion(backup: backup)
+        let isRepair = if case .finished(let before) = screenBeforeQuestion { before.outcome.mayBeDamaged } else { false }
+        var question = RestoreQuestion(backup: backup, isRepair: isRepair)
         let action = begin(.askingToRestore(question))
         do {
             try await useCases.restoreBackup.check(backup)
@@ -338,22 +370,23 @@ public final class AppModel {
 
     public func restore() async {
         guard case .askingToRestore(let question) = screen, question.canRestore else { return }
-        await restore(question.backup, from: screen)
+        await restore(question.backup, isRepair: question.isRepair)
     }
 
     /// Puts a damaged EFI back to the backup it was damaged with.
     public func repair() async {
         guard let damage else { return }
-        await restore(damage.writing.backup, from: screen)
+        await restore(damage.writing.backup, isRepair: true)
     }
 
-    private func restore(_ backup: Backup, from origin: Screen) async {
-        // Decides only what is shown; the use case finds out by itself.
-        let isRepair: Bool = if case .finished = origin { true } else if case .finished(let before) = screenBeforeQuestion { before.outcome.mayBeDamaged } else { false }
+    /// - Parameter isRepair: decides only what is shown; the use case finds out by itself.
+    private func restore(_ backup: Backup, isRepair: Bool) async {
+        let origin = screen
         let writing = Writing(backup: backup, kind: isRepair ? .repair : .restore)
         _ = begin(.writing(writing))
         do {
             let outcome = try await showingStages { try await useCases.restoreBackup(backup, onStage: $0) }
+            if outcome == .restored { openCore[backup.partition] = try? await useCases.prepareOpenCore.identify(backup) }
             // A damaged EFI stays damaged if nothing was written.
             if case .notWritten(let reason) = outcome, isRepair || reason == .cancelled {
                 screen = origin
@@ -419,6 +452,16 @@ public final class AppModel {
             writing.advance(to: stage)
             screen = .writing(writing)
         default: return
+        }
+    }
+}
+
+private extension OpenCoreReadiness {
+    var identification: OpenCoreIdentification {
+        switch self {
+        case .ready(let build), .validatorUnavailable(let build, _): .identified(build)
+        case .notInstalled: .notInstalled
+        case .notRecognized: .notRecognized
         }
     }
 }

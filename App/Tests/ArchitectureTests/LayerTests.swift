@@ -17,6 +17,9 @@ struct LayerTests {
             "BaoEFIDomain", "BaoEFIApplication", "Foundation", "FoundationNetworking", "Synchronization", "DiskArbitration",
         ]),
         Layer(module: "BaoEFIPresentation", mayImport: ["BaoEFIDomain", "BaoEFIApplication", "Observation"]),
+        Layer(module: "BaoEFIViews", mayImport: [
+            "BaoEFIDomain", "BaoEFIApplication", "BaoEFIPresentation", "Foundation", "SwiftUI", "UniformTypeIdentifiers",
+        ]),
     ]
 
     @Test("Each layer imports only what it is allowed to", arguments: layers)

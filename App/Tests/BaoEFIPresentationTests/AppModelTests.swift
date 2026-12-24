@@ -4,52 +4,6 @@ import BaoEFIPresentation
 @testable import BaoEFITestSupport
 import Testing
 
-/// The app with a fake outside world: an EFI with OpenCore 1.0.8 and an old Lilu, and a folder with a new one.
-@MainActor
-struct TestApp {
-    let mac = FakeMac()
-    let model: AppModel
-    nonisolated static let folder = FolderPath("/Users/me/OC")
-    nonisolated static let lilu = ConfigDeclarations.Kext(bundle: EFIPath("Lilu.kext"), executable: nil, infoPlist: EFIPath("Contents/Info.plist"), isEnabled: true)
-
-    init() async {
-        model = AppModel(useCases: UseCases(
-            partitions: mac, device: mac, backups: mac, images: mac, folders: mac, releases: mac, validator: mac, time: mac, preferences: mac
-        ))
-        await mac.set {
-            $0.efi = ["OpenCore.efi": "a8", "config.plist": "1", "Kexts/Lilu.kext/Contents/Info.plist": "1"]
-            $0.folderFiles = ["config.plist": "2", "Kexts/Lilu.kext/Contents/Info.plist": "2"]
-            $0.config = ConfigDeclarations(kexts: [Self.lilu])
-        }
-    }
-
-    enum Place: Int { case start, identified, folder, edited, review, written }
-
-    /// Goes through the app like a person would.
-    func go(to place: Place) async {
-        await model.launch()
-        await mac.finishChanges()
-        await model.followPartitions()
-        if place.rawValue >= Place.identified.rawValue { await model.copy() }
-        if place.rawValue >= Place.folder.rawValue { await model.continueToEdit() }
-        if place.rawValue >= Place.edited.rawValue { await model.chooseFolder(Self.folder) }
-        if place.rawValue >= Place.review.rawValue { model.review() }
-        if place.rawValue >= Place.written.rawValue { await model.write() }
-    }
-
-    /// Looks at the app in the middle of an action.
-    func during(_ call: String, _ action: @escaping @MainActor @Sendable () async -> Void, look: () async -> Void) async {
-        await mac.set { $0.pausePoint = call }
-        let task = Task { await action() }
-        await mac.waitUntilPaused()
-        // Lets the stages arrive.
-        for _ in 1...50 { await Task.yield() }
-        await look()
-        await mac.resume()
-        await task.value
-    }
-}
-
 @MainActor
 @Suite("T4.1 From one step to the next")
 struct StepTests {
@@ -140,8 +94,9 @@ struct SidebarTests {
         #expect(app.model.selection == EFIPartition.ssd.id)
         #expect(app.model.partitions?.entries.map(\.partition.device) == ["disk0s1", "disk4s1"])
 
-        app.model.select(EFIPartition.usb.id)
-        #expect(app.model.selection == EFIPartition.usb.id)
+        app.model.chosenDrive = EFIPartition.usb.id
+        app.model.chosenDrive = nil
+        #expect(app.model.chosenDrive == EFIPartition.usb.id)
         await app.mac.connect([.ssd])
         while app.model.partitions?.entries.count != 1 { await Task.yield() }
         #expect(app.model.selection == EFIPartition.ssd.id)
@@ -411,7 +366,7 @@ struct WriteModelTests {
         #expect(app.model.canClose)
         await app.during("write", { await app.model.write() }) {
             guard case .writing(let writing) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
-            #expect(writing.stage == .writing)
+            #expect(writing.phase == .writing)
             #expect(!app.model.canClose)
             app.model.discard()
             app.model.done()
@@ -525,6 +480,29 @@ struct WriteModelTests {
         #expect(finished(app)?.outcome == .written)
         #expect(finished(app)?.wasResumed == true)
         #expect(finished(app)?.canGoBackToEdit == false)
+    }
+
+    @Test("The drive of an earlier write is the one that is selected")
+    func resumeSelects() async {
+        let app = await TestApp()
+        await app.mac.set { $0.pending = PendingWrite(backup: .sample(of: .usb), kind: .edit); $0.statuses = [.cutOff] }
+        await app.go(to: .start)
+        #expect(app.model.selection == EFIPartition.usb.id)
+    }
+
+    @Test("Closing the app is refused while writing, with the reason")
+    func close() async {
+        let app = await TestApp()
+        await app.go(to: .review)
+        #expect(app.model.askToClose())
+        #expect(app.model.message == nil)
+        await app.during("write", { await app.model.write() }) {
+            #expect(!app.model.askToClose())
+            #expect(app.model.message == "Wait until the write has finished before you close the app.")
+            #expect(app.model.hasMessage)
+            app.model.hasMessage = false
+            #expect(app.model.message == nil)
+        }
     }
 
     @Test("After a power failure during the write, the app opens with the warning")
