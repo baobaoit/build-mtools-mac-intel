@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Trạng thái | **Bản nháp, chờ duyệt** |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Phần đánh dấu 🆕 được thêm khi chia task, chờ duyệt cùng `TASKS.md` |
 | Cập nhật | 2026-12-24 |
-| Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), `TASKS.md` (viết sau khi kế hoạch và user story được duyệt) |
+| Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), [TASKS.md](TASKS.md) |
 
 ## 1. Mục tiêu
 
@@ -27,11 +27,15 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D9 | Không nhận diện được phiên bản, `ocvalidate` báo lỗi, hoặc bất kỳ kiểm tra nào hỏng: **chặn ghi** |
 | D10 | Giao diện tiếng Anh, chỉ bạn dùng, không có tài khoản Apple Developer |
 | D11 | Bố cục 11 màn hình đã duyệt |
+| D12 | Backup không bao giờ tự xoá. Bạn tự quyết định khi nào xoá |
+| D13 | Code viết theo Red, Yellow, Green (mục 5) |
+| D14 | 🆕 Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên CI |
+| D15 | 🆕 App không bao giờ thấy mật khẩu của bạn: hộp thoại hỏi mật khẩu là của macOS |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
 ```
-Presentation     SwiftUI views, view models
+Presentation     view model (không import SwiftUI) và SwiftUI view
      │
 Application      use case: CopyEFI, PrepareEdit, WriteEFI, RestoreBackup...
      │
@@ -83,6 +87,8 @@ Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai 
 | Có | Không | Bất kỳ | **Blocked** |
 | Không | Có | Không | **Blocked** |
 
+🆕 Mục có `Enabled = false` vẫn tính là đã khai báo, nên kext của nó được chép hoặc giữ. Nhưng nếu thiếu file thì không chặn, vì OpenCore bỏ qua hẳn mục bị tắt.
+
 Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext con (PlugIns) nào của nó được khai báo. Update nghĩa là xoá hẳn bản cũ rồi chép bản mới.
 
 **Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục, không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, `ocvalidate` không báo lỗi.
@@ -99,12 +105,14 @@ Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext c
 
 **Các tầng test**
 
-| Tầng | Kiểm tra gì | Cần máy Mac? |
+| Tầng | Kiểm tra gì | Chạy ở đâu |
 |---|---|---|
-| Domain | Mọi luật ở mục 3 và 4 | Không |
-| Application | Use case với các port giả | Không |
-| Infrastructure | Gọi `efi-safe`, mtools, `ocvalidate` thật trên image và ổ ảo | Có |
-| Presentation | View model: trạng thái nút, thông báo, chuyển bước | Có |
+| Domain | Mọi luật ở mục 3 và 4 | Tại đây (Linux) |
+| Application | Use case với các port giả | Tại đây (Linux) |
+| Infrastructure | mtools và `ocvalidate` thật trên image | Tại đây (Linux) |
+| Infrastructure | `efi-safe`, `diskutil`, quyền admin trên ổ ảo | CI macOS |
+| View model | Trạng thái nút, thông báo, chuyển bước | Tại đây (Linux) |
+| SwiftUI view | Ảnh chụp từng màn hình để so với mockup | CI macOS |
 | Máy thật | USB trước, SSD sau, có boot thử | Máy của bạn |
 
 **SwiftUI**
@@ -114,7 +122,7 @@ Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext c
 - Mỗi màn hình có trạng thái dạng `enum`, để không tồn tại trạng thái vô lý như "đang ghi" và "chưa chép" cùng lúc.
 - Swift 6 strict concurrency, `async/await`. Việc nặng không chạy trên luồng giao diện.
 - Truyền phụ thuộc qua initializer, không dùng singleton.
-- Mỗi màn hình có Preview với dữ liệu giả, hỗ trợ VoiceOver, bàn phím, Dark Mode.
+- Mỗi màn hình có dữ liệu giả để chụp ảnh trên CI (thay cho Xcode Preview), hỗ trợ VoiceOver, bàn phím, Dark Mode.
 - Không dùng thư viện ngoài.
 
 ## 6. Các giai đoạn
@@ -146,10 +154,17 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 - Đúng tầng kiến trúc, không phụ thuộc ngược.
 - `TASKS.md` được cập nhật.
 
-## 9. Câu hỏi đang mở
+## 9. Quy tắc chạy CI
+
+- Commit thường ngày không chạy CI (ghi `[skip ci]`).
+- 🆕 Chỉ chạy một lượt ở các mốc ghi "CI" trong `TASKS.md`.
+- Lượt đó fail thì dừng, báo bạn, không tự chạy lại.
+
+## 10. Câu hỏi đã trả lời
 
 | # | Câu hỏi | Trả lời |
 |---|---|---|
-| Q1 | "Red, Yellow, Green" ở mục 5 có đúng ý bạn không? | |
-| Q2 | Chạy test Swift ở đâu? | |
-| Q3 | Backup giữ bao lâu? | |
+| Q1 | Cách hiểu Red, Yellow, Green | Đúng ý |
+| Q2 | Chạy test Swift ở đâu | Được tải Swift để chạy tại đây. Máy bạn chưa có Xcode |
+| Q3 | Giữ backup bao lâu | Không tự xoá, bạn tự quyết định |
+| Q4 | User story | Tạm ổn |

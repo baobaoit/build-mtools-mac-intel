@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Trạng thái | **Bản nháp, chờ duyệt** |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Phần đánh dấu 🆕 được thêm khi chia task, chờ duyệt cùng `TASKS.md` |
 | Cập nhật | 2026-12-24 |
-| Kế hoạch | [PLAN.md](PLAN.md) |
+| Tài liệu liên quan | [PLAN.md](PLAN.md), [TASKS.md](TASKS.md) |
 
 Người dùng duy nhất là **bạn**: dùng Hackintosh, macOS 26, OpenCore 1.0.8, hay sửa `config.plist` và kext, từng bị kext rỗng sau khi unmount EFI.
 
@@ -38,6 +38,7 @@ Tôi muốn app tự biết phiên bản để không phải chọn.
 Tôi muốn bị chặn thay vì kiểm tra theo luật sai.
 - Không cho sang bước Edit, có giải thích lý do.
 - Có nút kiểm tra bản phát hành mới.
+- 🆕 EFI không có OpenCore (USB trống, USB cài Windows) thì báo riêng là "OpenCore not found".
 
 ## B. Sửa
 
@@ -46,7 +47,7 @@ Tôi muốn chọn thư mục chứa `config.plist` để app tự đọc.
 - Thư mục không có `config.plist` thì báo ngay.
 - App không bao giờ ghi vào thư mục này.
 - Lần sau app nhớ thư mục đã chọn.
-- Bấm Reload thì đọc lại và kiểm tra lại từ đầu.
+- Bấm Reload thì đọc lại và kiểm tra lại từ đầu, trên một bản chép mới lấy từ Backup.
 
 ### US-06 Xem khác biệt (màn hình 5)
 Tôi muốn biết chính xác cái gì sẽ thay đổi.
@@ -92,7 +93,7 @@ Tôi muốn biết kết quả dù app bị tắt đột ngột.
 ### US-12 Khôi phục từ Backup (màn hình 11)
 Tôi muốn quay lại một thời điểm cũ khi máy không boot được.
 - Chỉ hiện Backup thuộc đúng phân vùng đang chọn.
-- Tự sao lưu trạng thái hiện tại trước khi khôi phục.
+- Tự sao lưu trạng thái hiện tại trước khi khôi phục. 🆕 Vì là hai việc, macOS có thể hỏi mật khẩu hai lần.
 - File Backup đã bị thay đổi thì không cho dùng.
 - Dùng được cả khi máy đang boot từ USB cứu hộ.
 
@@ -100,6 +101,7 @@ Tôi muốn quay lại một thời điểm cũ khi máy không boot được.
 Tôi muốn giữ Backup ở nơi khác và đánh dấu bản tốt.
 - Xuất ra ổ khác, có so khớp sau khi xuất.
 - Đánh dấu "Known good".
+- Không bao giờ tự xoá. Hiện dung lượng để bạn quyết định.
 - Xoá Backup có hỏi lại. Bản "Known good" phải bỏ đánh dấu trước.
 
 ## Đối chiếu với những gì đã thảo luận

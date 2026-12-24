@@ -1,0 +1,156 @@
+# Tasks: app EFI Safe
+
+| | |
+|---|---|
+| Trạng thái | **Bản nháp, chờ duyệt.** Chưa bắt đầu viết code app |
+| Cập nhật | 2026-12-24 |
+| Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
+
+**Ký hiệu trạng thái:** ⬜ chưa làm · 🟥 Red · 🟨 Yellow · 🟩 Green, xong · ⛔ đang bị chặn
+
+**Chạy ở đâu:** `Tại đây` = môi trường này · `CI` = máy macOS 26 Intel của GitHub · `Bạn` = máy của bạn
+
+Cột "Test viết trước" là bước Red: test này phải fail trước khi viết code.
+
+## Tiến độ
+
+| Giai đoạn | Số task | Xong |
+|---|---|---|
+| 0. Gỡ rủi ro | 8 | 1 |
+| 1. Domain | 11 | 0 |
+| 2. Application | 9 | 0 |
+| 3. Infrastructure | 12 | 0 |
+| 4. Presentation | 9 | 0 |
+| 5. Đóng gói, thử thật | 5 | 0 |
+
+## Điều phát hiện khi chia task
+
+Đối chiếu kế hoạch với user story và `efi-safe` hiện tại, tôi thấy các điểm sau cần xử lý:
+
+| # | Phát hiện | Cách xử lý | Task |
+|---|---|---|---|
+| F1 | Máy bạn không có Xcode | App là Swift Package, build trên CI, bạn tải `.app` về. Xem giao diện bằng ảnh chụp từ CI | T0.2, T4.8 |
+| F2 | `efi-safe pull` truyền dữ liệu qua đường mà hộp thoại mật khẩu của macOS không truyền được | Cho `pull` ghi thẳng ra file | T0.3 |
+| F3 | `efi-safe` chưa báo tiến trình, màn hình 8 cần biết đang ở bước nào | Ghi mốc từng bước vào log | T0.4 |
+| F4 | Mở lại app sau khi bị tắt: phải phân biệt "đang ghi" với "bị mất điện" | Đang ghi thì có file khoá. macOS tự xoá khoá khi khởi động lại | T0.4, T2.7 |
+| F5 | Mỗi lần `pull` tốn 400 MB vì có cả bản để sửa | Xoá bản để sửa khi xong phiên, chỉ giữ Backup 200 MB | T3.9 |
+| F6 | Reload nhiều lần có thể chồng thay đổi lên nhau | Mỗi lần luôn bắt đầu từ bản chép mới lấy từ Backup | T2.5 |
+| F7 | `config.plist` khai báo kext nhưng để `Enabled = false`, và thiếu file | Không chặn, vì OpenCore bỏ qua mục bị tắt | T1.4 |
+| F8 | EFI không có OpenCore | Báo riêng, không lẫn với "không nhận diện được" | T1.2 |
+
+## Giai đoạn 0: Gỡ rủi ro
+
+| | ID | Việc | Test viết trước, hoặc cách kiểm tra | Chạy ở | Cần trước |
+|---|---|---|---|---|---|
+| 🟩 | T0.1 | Cài Swift tại đây | Một package mẫu có một test đạt và một test fail đúng như viết | Tại đây | |
+| ⬜ | T0.2 | Tạo khung `App/`: các module Domain, Application, Infrastructure, Presentation, App | Test kiến trúc: Domain không import gì, Application chỉ import Domain | Tại đây | T0.1 |
+| ⬜ | T0.3 | `efi-safe pull` ghi thẳng ra file | `pull` vẫn cho kết quả như cũ, không có dữ liệu nào đi qua stdout | Tại đây | |
+| ⬜ | T0.4 | `efi-safe` ghi mốc từng bước vào log: kiểm tra, ghi, đọc lại, khôi phục, kết quả | Log của mỗi nhánh (xong, chưa ghi, đã khôi phục, khôi phục thất bại) có đúng chuỗi mốc | Tại đây | |
+| ⬜ | T0.5 | `efi-safe` xin quyền admin bằng hộp thoại của macOS khi được app gọi | Có tuỳ chọn thì không gọi `sudo`. Bấm Cancel thì không ghi gì | Tại đây, CI | T0.3 |
+| ⬜ | T0.6 | App thử nghiệm hai nút: Copy và Write. Dùng xong bỏ, không theo TDD | Mở được trên macOS 26, log đúng | CI | T0.5 |
+| ⬜ | T0.7 | Test CI tự ghi lại lệnh đang treo trước khi hết giờ | Giả lập một lệnh treo, log phải nêu đúng tên lệnh | Tại đây, CI | |
+| ⬜ | T0.8 | **Bạn thử trên USB dự phòng** bằng app thử nghiệm: chép, sửa, ghi, boot | USB boot được. Chép lại thấy đúng nội dung | Bạn | T0.6 |
+
+**Cổng:** T0.8 đạt mới đi tiếp sang giai đoạn 3 đến 5. Giai đoạn 1 và 2 không phụ thuộc cổng này nên làm song song được.
+
+## Giai đoạn 1: Domain
+
+Swift thuần, chạy toàn bộ tại đây.
+
+| | ID | Việc | Test viết trước | Story |
+|---|---|---|---|---|
+| ⬜ | T1.1 | `EFIPartition`, `PartitionID` | Hai phân vùng cùng UUID thì cả hai bị khoá. Đổi tên `disk0s1` vẫn là cùng một phân vùng | US-01 |
+| ⬜ | T1.2 | `OpenCoreVersion`, `ReleaseCatalog` | Mã băm có trong danh mục cho đúng phiên bản. Mã lạ cho "không nhận diện được". Không có file cho "không có OpenCore" | US-03, 04 |
+| ⬜ | T1.3 | `EFIFileName` | So tên không phân biệt hoa thường. `.DS_Store` và `._*` bị loại | US-06 |
+| ⬜ | T1.4 | `ConfigDeclarations` | Kext con được khai báo thì kext chính tính là đã khai báo. Mục `Enabled = false` thiếu file không bị chặn | US-06, 07 |
+| ⬜ | T1.5 | Luật kext | Mỗi dòng trong bảng ở mục 4 của kế hoạch là một test (7 test) | US-06, 07 |
+| ⬜ | T1.6 | Luật ACPI và Drivers | Chỉ chép file được khai báo. File thừa bị bỏ qua. Không bao giờ xoá | US-06 |
+| ⬜ | T1.7 | `ChangePlan` | Đếm đúng số thay đổi. Không có khác biệt thì không ghi được. Có Blocked thì không đi tiếp được | US-06, 08 |
+| ⬜ | T1.8 | `CheckReport` và từng loại vấn đề | Mỗi vấn đề có tên file và cách sửa. Còn một lỗi là không đạt. Thiếu một kiểm tra cũng là không đạt | US-07 |
+| ⬜ | T1.9 | Luật `OpenRuntime.efi` | Cùng phiên bản thì đạt. Khác, hoặc không nhận ra, thì chặn. Không khai báo thì bỏ qua | US-07 |
+| ⬜ | T1.10 | `Backup` | Chỉ dùng được cho đúng phân vùng. "Known good" không xoá được. File bị thay đổi thì không dùng được | US-12, 13 |
+| ⬜ | T1.11 | `EditSession`, `WriteOutcome` | 5 luật bất biến ở mục 3 của kế hoạch, mỗi luật một test. Phân biệt đủ các kết quả ghi | US-08 đến 11 |
+
+## Giai đoạn 2: Application
+
+Use case chạy với port giả, toàn bộ tại đây.
+
+| | ID | Việc | Test viết trước | Story |
+|---|---|---|---|---|
+| ⬜ | T2.1 | Khai báo các port và bản giả cho test | Bản giả ghi lại đúng thứ tự lời gọi | tất cả |
+| ⬜ | T2.2 | `ListPartitions` | Danh sách đổi khi cắm hoặc rút USB | US-01 |
+| ⬜ | T2.3 | `CopyEFI` | Lỗi ở bất kỳ bước nào cũng không để lại Backup dở dang. EFI có sẵn kext rỗng thì cảnh báo nhưng vẫn xong | US-02 |
+| ⬜ | T2.4 | `PrepareOpenCore` | Đã có `ocvalidate` thì không tải lại. Mất mạng thì báo lỗi, Backup vẫn còn | US-03, 04 |
+| ⬜ | T2.5 | `PrepareEdit` | Luôn bắt đầu từ bản chép mới. Reload hai lần cho cùng kết quả. Kiểm tra chạy trên image, không phải trên thư mục | US-05 đến 07 |
+| ⬜ | T2.6 | `WriteEFI` | Không gọi ghi khi kiểm tra chưa đạt. Ghi xong thì phiên kết thúc | US-08 đến 10 |
+| ⬜ | T2.7 | `ResumeWrite` khi mở app | Đủ 4 tình huống: đang ghi, đã xong, đã khôi phục, bị ngắt do mất điện | US-11 |
+| ⬜ | T2.8 | `RestoreBackup` | Sao lưu hiện trạng trước. Sao lưu thất bại thì không khôi phục | US-12 |
+| ⬜ | T2.9 | `ManageBackups` | Xuất ra phải so khớp. Không có đường nào tự xoá | US-13 |
+
+## Giai đoạn 3: Infrastructure
+
+| | ID | Việc | Test viết trước | Chạy ở | Story |
+|---|---|---|---|---|---|
+| ⬜ | T3.1 | Chạy lệnh ngoài | Tên file có dấu cách, dấu nháy vẫn đúng. Huỷ được. Output dài không gây treo | Tại đây | tất cả |
+| ⬜ | T3.2 | Gọi `efi-safe`, đọc log | Mỗi loại log cho đúng `WriteOutcome` | Tại đây | US-02, 09 đến 11 |
+| ⬜ | T3.3 | Đọc danh sách ổ từ `diskutil` | Dữ liệu mẫu ghi lại từ macOS 26: SSD, USB, ổ nhân bản, không có EFI | Tại đây | US-01 |
+| ⬜ | T3.4 | Theo dõi cắm rút ổ | Gắn và tháo ổ ảo thì nhận được thông báo | CI | US-01 |
+| ⬜ | T3.5 | Đọc thư mục nguồn | Không ghi gì vào thư mục. Bỏ file ẩn. Đọc được `Sample.plist` chính thức | Tại đây | US-05, 06 |
+| ⬜ | T3.6 | Đọc và áp thay đổi vào image bằng mtools | Update xoá hẳn kext cũ. EFI đầy thì báo lỗi, không cắt cụt file | Tại đây | US-06 |
+| ⬜ | T3.7 | Kiểm tra image | File rỗng, cắt cụt, plist hỏng, Vault bật, thiếu file đều bị bắt | Tại đây | US-07 |
+| ⬜ | T3.8 | Danh mục mã băm OpenCore từ 0.6.7 | Đủ 84 bản, không trùng mã | Tại đây | US-03 |
+| ⬜ | T3.9 | Lưu trữ Backup và thông tin kèm theo | Mất hoặc hỏng file thông tin thì Backup vẫn hiện và khôi phục được. Xong phiên thì xoá bản để sửa | Tại đây | US-12, 13 |
+| ⬜ | T3.10 | Tải và lưu `ocvalidate`, tìm bản phát hành mới | Tải dở thì không thay bản đang dùng. Sai phiên bản thì từ chối | Tại đây | US-03, 04 |
+| ⬜ | T3.11 | Chạy `ocvalidate` | File chính thức đạt. File có lỗi cho đúng nội dung lỗi. Đọc phiên bản từ chữ in ra, không từ mã lỗi | Tại đây | US-07 |
+| ⬜ | T3.12 | Chạy trọn luồng trên ổ ảo | Copy, Edit, Write, Restore bằng công cụ thật, so từng byte | **CI** | tất cả |
+
+## Giai đoạn 4: Presentation
+
+View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
+
+| | ID | Việc | Test viết trước | Màn hình | Story |
+|---|---|---|---|---|---|
+| ⬜ | T4.1 | Điều hướng giữa các bước | Không có đường nào nhảy cóc qua Review. Trạng thái vô lý không biểu diễn được | tất cả | tất cả |
+| ⬜ | T4.2 | Thanh bên: phân vùng và Backup | Ổ bị khoá thì không chọn được, có lý do | tất cả | US-01, 13 |
+| ⬜ | T4.3 | Copy và nhận diện | Báo trước khi phải unmount. Nút Continue chỉ mở khi `ocvalidate` sẵn sàng | 1 đến 3 | US-02 đến 04 |
+| ⬜ | T4.4 | Edit | Nhãn đúng cho từng loại thay đổi. Còn lỗi thì nút Review khoá | 4 đến 6 | US-05 đến 07 |
+| ⬜ | T4.5 | Review | Hiện đủ thay đổi, ổ đích, Backup | 7 | US-08 |
+| ⬜ | T4.6 | Write | Đang ghi thì không đóng, không thoát được. Đủ 3 kiểu lỗi. Khôi phục thất bại thì cảnh báo đừng khởi động lại | 8 đến 10 | US-09 đến 11 |
+| ⬜ | T4.7 | Restore và quản lý Backup | Xoá phải hỏi lại. Backup hỏng thì khoá nút | 11 | US-12, 13 |
+| ⬜ | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
+| ⬜ | T4.9 | VoiceOver, bàn phím | Mọi nút có nhãn. Đi hết luồng chỉ bằng bàn phím | CI, Bạn | tất cả |
+
+## Giai đoạn 5: Đóng gói, thử thật
+
+| | ID | Việc | Cách kiểm tra | Chạy ở |
+|---|---|---|---|---|
+| ⬜ | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
+| ⬜ | T5.2 | Hướng dẫn cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
+| ⬜ | T5.3 | Thử trọn luồng trên USB dự phòng, gồm cả Restore | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
+| ⬜ | T5.4 | Thử trên SSD, chỉ thay đổi nhỏ | Máy boot được | Bạn |
+| ⬜ | T5.5 | Khôi phục SSD từ Backup | Máy boot được, EFI giống hệt Backup | Bạn |
+
+## Mỗi user story được làm ở đâu
+
+| Story | Domain | Application | Infrastructure | Presentation |
+|---|---|---|---|---|
+| US-01 Danh sách EFI | T1.1 | T2.2 | T3.3, T3.4 | T4.2 |
+| US-02 Copy | T1.10 | T2.3 | T0.3, T0.5, T3.2 | T4.3 |
+| US-03 Nhận diện, tải `ocvalidate` | T1.2 | T2.4 | T3.8, T3.10 | T4.3 |
+| US-04 Không nhận diện được | T1.2 | T2.4 | T3.10 | T4.3 |
+| US-05 Chọn thư mục | T1.3 | T2.5 | T3.5 | T4.4 |
+| US-06 Xem khác biệt | T1.3 đến T1.7 | T2.5 | T3.5, T3.6 | T4.4 |
+| US-07 Chặn khi có lỗi | T1.4, T1.5, T1.8, T1.9 | T2.5 | T3.7, T3.11 | T4.4 |
+| US-08 Review | T1.7, T1.11 | T2.6 | | T4.5 |
+| US-09 Ghi an toàn | T1.11 | T2.6 | T0.4, T3.2 | T4.6 |
+| US-10 Ghi lỗi thì khôi phục | T1.11 | T2.6 | T0.4, T3.2 | T4.6 |
+| US-11 App bị tắt khi đang ghi | T1.11 | T2.7 | T0.4, T3.2 | T4.6 |
+| US-12 Khôi phục Backup | T1.10 | T2.8 | T3.2, T3.9 | T4.7 |
+| US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9 | T4.2, T4.7 |
+
+## Nhật ký
+
+| Ngày | Việc |
+|---|---|
+| 2026-12-24 | Viết bản nháp |
+| 2026-12-24 | T0.1 xong: Swift 6.3.3 chạy test được tại đây |
