@@ -1,0 +1,186 @@
+import AppKit
+import BaoEFIApplication
+import BaoEFIDomain
+import BaoEFIPresentation
+@testable import BaoEFITestSupport
+import BaoEFIViews
+import SwiftUI
+
+/// Draws every screen with made-up data, to compare them with the approved pictures.
+/// Usage: BaoEFIScreens <folder for the pictures>
+@main
+struct Screens {
+    @MainActor
+    static func main() {
+        guard CommandLine.arguments.count == 2 else { fatalError("Usage: BaoEFIScreens <folder>") }
+        let folder = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        Task {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                for screen in all { try await draw(screen, to: folder) }
+                exit(0)
+            } catch {
+                print("Could not draw the screens: \(error)")
+                exit(1)
+            }
+        }
+        app.run()
+    }
+
+    struct Screen {
+        let name: String
+        /// Brings the app to this screen.
+        let prepare: @MainActor (TestApp) async -> Void
+    }
+
+    @MainActor
+    static let all: [Screen] = [
+        Screen(name: "01-copy") { await $0.go(to: .start) },
+        Screen(name: "02-getting-ready") { app in
+            await app.go(to: .start)
+            await app.pause(at: "download") { await app.model.copy() }
+        },
+        Screen(name: "03-not-recognized") { app in
+            await app.mac.set { $0.efi["OpenCore.efi"] = "77" }
+            await app.go(to: .identified)
+        },
+        Screen(name: "04-choose-folder") { await $0.go(to: .folder) },
+        Screen(name: "05-edit") { await $0.go(to: .edited) },
+        Screen(name: "06-blocked") { app in
+            await app.mac.set {
+                $0.folderFiles["Drivers/OpenRuntime.efi"] = "05"
+                $0.messages = ["Lilu.kext is loaded at Kernel->Add[0], but DisableLinkeditJettison is not enabled at Kernel->Quirks!"]
+            }
+            await app.go(to: .edited)
+        },
+        Screen(name: "07-review") { await $0.go(to: .review) },
+        Screen(name: "08-writing") { app in
+            await app.go(to: .review)
+            await app.pause(at: "write") { await app.model.write() }
+        },
+        Screen(name: "09-done") { await $0.go(to: .written) },
+        Screen(name: "10-write-failed") { app in
+            await app.mac.set { $0.outcome = .rolledBack }
+            await app.go(to: .written)
+        },
+        Screen(name: "10b-damaged") { app in
+            await app.mac.set { $0.outcome = .damaged }
+            await app.go(to: .written)
+        },
+        Screen(name: "11-restore") { app in
+            await app.go(to: .start)
+            await app.model.askToRestore(app.model.backups[0])
+        },
+        Screen(name: "11b-restore-whole-partition") { app in
+            await app.mac.set { $0.fileSystemMessage = "bad chain" }
+            await app.go(to: .start)
+            await app.model.askToRestore(app.model.backups[0])
+            await app.model.restore()
+        },
+        Screen(name: "11c-last-write-unknown") { app in
+            await app.mac.set { $0.recordIsUnreadable = true }
+            await app.go(to: .start)
+        },
+        Screen(name: "12-cloned-drives") { app in
+            await app.mac.set {
+                var clone = EFIPartition.demoSSD
+                clone.device = "disk5s1"
+                $0.connected = [.demoSSD, clone, .demoUSB]
+            }
+            await app.go(to: .start)
+        },
+        Screen(name: "13-refreshing") { app in
+            await app.go(to: .start)
+            await app.pause(at: "list drives") { await app.model.refresh() }
+        },
+        Screen(name: "13b-refresh-failed") { app in
+            await app.go(to: .start)
+            await app.mac.set { $0.listFails = true }
+            await app.model.refresh()
+        },
+    ]
+
+    @MainActor
+    private static func draw(_ screen: Screen, to folder: URL) async throws {
+        let app = await TestApp()
+        await app.fillWithDemoData()
+        await screen.prepare(app)
+
+        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // A window of its own, as if the app had been opened in that mode.
+            let window = ActiveWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1160, height: 760),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: appearance)
+            window.contentViewController = NSHostingController(rootView: MainView(model: app.model))
+            window.title = "BaoEFI"
+            window.setContentSize(NSSize(width: 1160, height: 760))
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            NSApplication.shared.activate()
+            try await Task.sleep(for: .milliseconds(900))
+            guard let picture = window.picture()?.representation(using: .png, properties: [:]) else { throw CannotDraw(name: screen.name) }
+            try picture.write(to: folder.appending(path: "\(screen.name)-\(suffix).png"))
+            print("\(screen.name)-\(suffix): \(picture.count) bytes")
+            window.orderOut(nil)
+        }
+        await app.mac.resume()
+    }
+
+    struct CannotDraw: Error {
+        let name: String
+    }
+}
+
+/// Looks like the window that is being used. macOS does not bring a tool without an app bundle to the front.
+private final class ActiveWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+}
+
+private extension EFIPartition {
+    static let demoSSD = EFIPartition(id: EFIPartition.ssd.id, device: "disk0s1", driveName: "Internal SSD", connection: .internal, size: 209_715_200, isMounted: false)
+    static let demoUSB = EFIPartition(id: EFIPartition.usb.id, device: "disk4s1", driveName: "USB Drive", connection: .usb, size: 209_715_200, isMounted: false)
+}
+
+private extension TestApp {
+    /// Starts an action and leaves it running at this call.
+    func pause(at call: String, _ action: @escaping @MainActor @Sendable () async -> Void) async {
+        await mac.set { $0.pausePoint = call }
+        Task { await action() }
+        await mac.waitUntilPaused()
+    }
+
+    /// An EFI and a folder like the ones in the approved pictures.
+    func fillWithDemoData() async {
+        await mac.set {
+            $0.connected = [.demoSSD, .demoUSB]
+            $0.space = 84_000_000_000
+            $0.saved = [
+                Backup(id: "good", partition: EFIPartition.ssd.id, size: 209_715_200, digest: FileDigest("0123"), createdAt: Timestamp(secondsSince1970: 1_797_800_000), isKnownGood: true),
+                Backup(id: "older", partition: EFIPartition.ssd.id, size: 209_715_200, digest: FileDigest("0123"), createdAt: Timestamp(secondsSince1970: 1_797_000_000), isKnownGood: false),
+            ]
+            let info = "Contents/Info.plist"
+            $0.efi = [
+                "OpenCore.efi": "a8", "config.plist": "1", "ACPI/SSDT-EC.aml": "1", "ACPI/SSDT-PLUG.aml": "1", "Drivers/OpenRuntime.efi": "b8", "Drivers/HfsPlus.efi": "1",
+                "Kexts/Lilu.kext/\(info)": "1", "Kexts/OldDriver.kext/\(info)": "1", "Kexts/AppleALC.kext/\(info)": "1", "Kexts/VirtualSMC.kext/\(info)": "1",
+            ]
+            $0.folderFiles = [
+                "config.plist": "2", "ACPI/SSDT-EC.aml": "2", "ACPI/SSDT-PLUG.aml": "1", "Drivers/OpenRuntime.efi": "b8", "Drivers/HfsPlus.efi": "1",
+                "Kexts/Lilu.kext/\(info)": "2", "Kexts/NVMeFix.kext/\(info)": "1", "Kexts/VirtualSMC.kext/\(info)": "1",
+            ]
+            $0.config = ConfigDeclarations(
+                kexts: ["Lilu", "VirtualSMC", "AppleALC", "NVMeFix"].map { .init(bundle: EFIPath("\($0).kext"), executable: nil, infoPlist: EFIPath(info), isEnabled: true) },
+                acpi: ["SSDT-EC.aml", "SSDT-PLUG.aml"].map { .init(path: EFIPath($0), isEnabled: true) },
+                drivers: ["OpenRuntime.efi", "HfsPlus.efi"].map { .init(path: EFIPath($0), isEnabled: true) }
+            )
+            func kext(_ name: String) -> EFIPath { EFIPath("Kexts/\(name).kext") }
+            $0.versionsOnEFI = [kext("Lilu"): "1.7.0", kext("OldDriver"): "2.1.0", kext("AppleALC"): "1.9.4", kext("VirtualSMC"): "1.3.6"]
+            $0.versionsInFolder = [kext("Lilu"): "1.7.1", kext("NVMeFix"): "1.1.3", kext("VirtualSMC"): "1.3.6"]
+        }
+    }
+}

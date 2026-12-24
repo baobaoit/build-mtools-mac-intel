@@ -1,0 +1,45 @@
+# Makes the finished product. Runs only for a tag such as v0.2.0. Numbers only, because
+# macOS wants the version of an app that way.
+# It does not run the tests: tests/all.sh has to pass before the tag is made.
+name: release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build mtools
+        timeout-minutes: 10
+        run: scripts/build.sh
+      - name: Build the app
+        timeout-minutes: 15
+        run: BAOEFI_VERSION="${GITHUB_REF_NAME#v}" scripts/build-app.sh dist/mtools-*-x86_64
+      - name: Open it from a folder with a space in its name
+        timeout-minutes: 5
+        run: tests/open-app.sh dist/BaoEFI.zip screen.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: product
+          path: |
+            dist/BaoEFI.zip
+            dist/mtools-*.tar.gz*
+          if-no-files-found: error
+  # A draft is visible only to those who may change this repository, until one of them publishes it.
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: product
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "BaoEFI ${GITHUB_REF_NAME#v}" --generate-notes BaoEFI.zip mtools-*
+        env:
+          GH_TOKEN: ${{ github.token }}

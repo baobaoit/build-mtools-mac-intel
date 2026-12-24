@@ -1,0 +1,6 @@
+build/
+dist/
+spike/out/
+efi-work*/
+*.img
+.build/
