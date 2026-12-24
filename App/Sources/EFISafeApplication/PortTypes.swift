@@ -82,10 +82,13 @@ public struct PendingWrite: Hashable, Sendable {
 
     public let backup: Backup
     public let kind: Kind
+    /// How the partition was damaged, by this write or by an earlier one that is not repaired yet.
+    public let damage: WriteOutcome?
 
-    public init(backup: Backup, kind: Kind) {
+    public init(backup: Backup, kind: Kind, damage: WriteOutcome? = nil) {
         self.backup = backup
         self.kind = kind
+        self.damage = damage
     }
 }
 

@@ -62,7 +62,13 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     func digest(of backup: Backup) async -> FileDigest? { backupDigest }
     func export(_ backup: Backup, to folder: FolderPath) async throws -> FileDigest { record("export \(backup.id) to \(folder.path)"); return exportDigest }
     func pendingWrite() async -> PendingWrite? { pending }
-    func setPendingWrite(_ write: PendingWrite?) async throws { record(write == nil ? "forget write" : "remember write"); pending = write }
+    /// Fails after the partition was written, when the result should be stored.
+    var storingResultFails = false
+    func setPendingWrite(_ write: PendingWrite?) async throws {
+        if storingResultFails, calls.contains(where: { $0.hasPrefix("write ") || $0.hasPrefix("restore ") }) { throw Failure() }
+        record(write == nil ? "forget write" : "remember write")
+        pending = write
+    }
 
     // Images
     var efi: [String: String] = [:]

@@ -19,11 +19,22 @@ public struct PrepareEdit: Sendable {
         self.validator = validator
     }
 
-    public func callAsFunction(_ session: EditSession, folder: FolderPath, openCore: OpenCoreBuild) async throws -> (EditSession, PreparedEdit) {
+    /// The returned session replaces the old one even if the result is a failure,
+    /// because an earlier result must not be written after the folder was read again.
+    public func callAsFunction(_ session: EditSession, folder: FolderPath, openCore: OpenCoreBuild) async throws(WriteRefusal) -> (EditSession, Result<PreparedEdit, any Error>) {
         var session = session
         let edit = try session.startEdit()
+        do {
+            let (prepared, image) = try await prepare(session.backup, folder: folder, openCore: openCore.version)
+            session.finishEdit(edit, plan: prepared.plan.state, report: prepared.report, image: image)
+            return (session, .success(prepared))
+        } catch {
+            return (session, .failure(error))
+        }
+    }
+
+    private func prepare(_ backup: Backup, folder: FolderPath, openCore: OpenCoreVersion) async throws -> (PreparedEdit, FileDigest) {
         let prepared = try await folders.read(folder)
-        let backup = session.backup
         let efi = try await images.contents(of: .original(backup))
         let plan = ChangePlan(folder: prepared.files, efi: efi, config: prepared.config)
 
@@ -31,16 +42,14 @@ public struct PrepareEdit: Sendable {
         var results: [Check: [Problem]] = [:]
         do {
             try await images.apply(plan.toWrite, from: folder, toWorkingCopyOf: backup)
-            results = try await check(.workingCopy(backup), plan: plan, prepared: prepared, efi: efi, openCore: openCore.version)
+            results = try await check(.workingCopy(backup), plan: plan, prepared: prepared, efi: efi, openCore: openCore)
             results[.freeSpace] = []
         } catch ApplyFailure.full(let needed, let available) {
             results[.freeSpace] = [.notEnoughSpace(needed: needed, available: available)]
         }
 
         guard let digest = await images.digest(of: .workingCopy(backup)) else { throw ApplyFailure.other("The working copy cannot be read.") }
-        let report = CheckReport(results)
-        session.finishEdit(edit, plan: plan.state, report: report, image: digest)
-        return (session, PreparedEdit(plan: plan, report: report))
+        return (PreparedEdit(plan: plan, report: CheckReport(results)), digest)
     }
 
     /// Everything is checked on the image that will be written, not on the folder.

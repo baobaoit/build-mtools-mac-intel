@@ -20,7 +20,8 @@ struct PrepareEditTests {
     }
 
     private func run() async throws -> (EditSession, PreparedEdit) {
-        try await prepare(EditSession(partition: .ssd, backup: .sample()), folder: folder, openCore: build)
+        let (session, edit) = try await prepare(EditSession(partition: .ssd, backup: .sample()), folder: folder, openCore: build)
+        return (session, try edit.get())
     }
 
     @Test("When all checks pass, the session can write the image that was checked")
@@ -42,7 +43,7 @@ struct PrepareEditTests {
     func reload() async throws {
         let (session, first) = try await run()
         let (_, second) = try await prepare(session, folder: folder, openCore: build)
-        #expect(first == second)
+        #expect(try second.get() == first)
         #expect(await mac.calls.filter { $0 == "fresh working copy" }.count == 2)
     }
 
@@ -106,6 +107,15 @@ struct PrepareEditTests {
         await mac.set { $0.unreadableFolder = UnreadableFolder(.noConfigPlist) }
         await #expect(throws: UnreadableFolder(.noConfigPlist)) { try await run() }
         #expect(await mac.calls == ["read folder"])
+    }
+
+    @Test("When a reload fails, the earlier result can no longer be written", arguments: [true, false])
+    func failedReload(folderFails: Bool) async throws {
+        let (checked, _) = try await run()
+        await mac.set { if folderFails { $0.unreadableFolder = UnreadableFolder(.noConfigPlist) } else { $0.efiUnreadable = true } }
+        let (session, edit) = try await prepare(checked, folder: folder, openCore: build)
+        #expect(throws: (any Error).self) { try edit.get() }
+        #expect(throws: WriteRefusal.notChecked) { try session.writeRequest(connected: connected) }
     }
 
     @Test("Nothing to change means nothing to write")

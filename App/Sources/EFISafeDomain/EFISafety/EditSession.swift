@@ -74,6 +74,7 @@ public struct EditSession: Hashable, Sendable {
     /// Call this after every write, and after this session's backup was restored.
     public mutating func finishWrite(_ outcome: WriteOutcome) {
         guard state != .ended else { return }
+        if state == .needsRestore, case .notWritten = outcome { return }   // still damaged
         state = switch outcome {
         case .written: .ended
         case .notWritten(.changed): .needsNewCopy

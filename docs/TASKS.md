@@ -18,7 +18,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 |---|---|---|
 | 0. Gỡ rủi ro | 8 | 5 |
 | 1. Domain | 11 | 11 |
-| 2. Application | 9 | 0 |
+| 2. Application | 9 | 9 |
 | 3. Infrastructure | 12 | 0 |
 | 4. Presentation | 9 | 0 |
 | 5. Đóng gói, thử thật | 5 | 0 |
@@ -37,6 +37,10 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F6 | Reload nhiều lần có thể chồng thay đổi lên nhau | Mỗi lần luôn bắt đầu từ bản chép mới lấy từ Backup | T2.5 |
 | F7 | `config.plist` khai báo kext nhưng để `Enabled = false`, và thiếu file | Không chặn, vì OpenCore bỏ qua mục bị tắt | T1.4 |
 | F8 | EFI không có OpenCore | Báo riêng, không lẫn với "không nhận diện được" | T1.2 |
+| F9 | Reload mà đọc thư mục thất bại thì kết quả kiểm tra cũ vẫn còn dùng được | Kết quả cũ luôn bị huỷ, kể cả khi đọc lại thất bại | T2.5 |
+| F10 | EFI đang hỏng, bấm khôi phục rồi Cancel ở hộp mật khẩu: app có thể quên là EFI đang hỏng | Nhớ tình trạng hỏng cho tới khi khôi phục thành công, kể cả qua các lần mở app | T1.11, T2.7, T2.8 |
+| F11 | EFI đang hỏng thì không cần, và có thể không đọc được, để sao lưu hiện trạng | Khôi phục khi EFI đang hỏng thì bỏ qua bước sao lưu hiện trạng | T2.8 |
+| F12 | File rỗng không được khai báo trong `ACPI`, `Drivers` hay `Tools` trên EFI sẽ chặn ghi, mà app lại không xoá file ở đó (D7) | **Chờ bạn quyết định** | T3.6 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -84,15 +88,15 @@ Use case chạy với port giả, toàn bộ tại đây.
 
 | | ID | Việc | Test viết trước | Story |
 |---|---|---|---|---|
-| ⬜ | T2.1 | Khai báo các port và bản giả cho test | Bản giả ghi lại đúng thứ tự lời gọi | tất cả |
-| ⬜ | T2.2 | `ListPartitions` | Danh sách đổi khi cắm hoặc rút USB | US-01 |
-| ⬜ | T2.3 | `CopyEFI` | Lỗi ở bất kỳ bước nào cũng không để lại Backup dở dang. EFI có sẵn kext rỗng thì cảnh báo nhưng vẫn xong | US-02 |
-| ⬜ | T2.4 | `PrepareOpenCore` | Đã có `ocvalidate` thì không tải lại. Mất mạng thì báo lỗi, Backup vẫn còn | US-03, 04 |
-| ⬜ | T2.5 | `PrepareEdit` | Luôn bắt đầu từ bản chép mới. Reload hai lần cho cùng kết quả. Kiểm tra chạy trên image, không phải trên thư mục | US-05 đến 07 |
-| ⬜ | T2.6 | `WriteEFI` | Không gọi ghi khi kiểm tra chưa đạt. Ghi xong thì phiên kết thúc | US-08 đến 10 |
-| ⬜ | T2.7 | `ResumeWrite` khi mở app | Đủ 4 tình huống: đang ghi, đã xong, đã khôi phục, bị ngắt do mất điện | US-11 |
-| ⬜ | T2.8 | `RestoreBackup` | Sao lưu hiện trạng trước. Sao lưu thất bại thì không khôi phục | US-12 |
-| ⬜ | T2.9 | `ManageBackups` | Xuất ra phải so khớp. Không có đường nào tự xoá | US-13 |
+| 🟩 | T2.1 | Khai báo các port và bản giả cho test | Bản giả ghi lại đúng thứ tự lời gọi | tất cả |
+| 🟩 | T2.2 | `ListPartitions` | Danh sách đổi khi cắm hoặc rút USB | US-01 |
+| 🟩 | T2.3 | `CopyEFI` | Lỗi ở bất kỳ bước nào cũng không để lại Backup dở dang. EFI có sẵn kext rỗng thì cảnh báo nhưng vẫn xong | US-02 |
+| 🟩 | T2.4 | `PrepareOpenCore` | Đã có `ocvalidate` thì không tải lại. Mất mạng thì báo lỗi, Backup vẫn còn | US-03, 04 |
+| 🟩 | T2.5 | `PrepareEdit` | Luôn bắt đầu từ bản chép mới. Reload hai lần cho cùng kết quả. Kiểm tra chạy trên image, không phải trên thư mục | US-05 đến 07 |
+| 🟩 | T2.6 | `WriteEFI` | Không gọi ghi khi kiểm tra chưa đạt. Ghi xong thì phiên kết thúc | US-08 đến 10 |
+| 🟩 | T2.7 | `ResumeWrite` khi mở app | Đủ 4 tình huống: đang ghi, đã xong, đã khôi phục, bị ngắt do mất điện | US-11 |
+| 🟩 | T2.8 | `RestoreBackup` | Sao lưu hiện trạng trước. Sao lưu thất bại thì không khôi phục | US-12 |
+| 🟩 | T2.9 | `ManageBackups` | Xuất ra phải so khớp. Không có đường nào tự xoá | US-13 |
 
 ## Giai đoạn 3: Infrastructure
 
@@ -163,3 +167,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | T0.1 xong: Swift 6.3.3 chạy test được tại đây |
 | 2026-12-24 | T0.2, T0.3, T0.4, T0.7 xong. T0.5 và T0.6 chờ lượt CI cuối giai đoạn 0. Thêm `tests/local.sh` để test `efi-safe` ngay tại đây trong vài giây |
 | 2026-12-24 | Giai đoạn 1 xong: 73 test. Thêm so với danh sách: từ chối hai tên FAT không phân biệt được, bắt kext rỗng nằm trong kext khác, bỏ qua kết quả kiểm tra về muộn sau khi Reload |
+| 2026-12-24 | Giai đoạn 2 xong: tổng cộng 126 test. Thêm F9 đến F12 |
