@@ -1,0 +1,27 @@
+import BaoEFIDomain
+
+/// An earlier write is still running, damaged a partition or was cut off. Settle it before writing anything else.
+public struct UnresolvedWrite: Error, Hashable {
+    public init() {}
+}
+
+/// Remembers writes across app launches, and damage until it is repaired.
+struct WriteJournal: Sendable {
+    let backups: any BackupStore
+
+    func begin(_ backup: Backup, _ kind: PendingWrite.Kind) async throws -> PendingWrite {
+        let write = PendingWrite(backup: backup, kind: kind, damage: await backups.pendingWrite()?.damage)
+        try await backups.setPendingWrite(write)
+        return write
+    }
+
+    func end(_ write: PendingWrite, _ outcome: WriteOutcome) async throws {
+        if outcome.mayBeDamaged {
+            try await backups.setPendingWrite(PendingWrite(backup: write.backup, kind: write.kind, damage: outcome))
+        } else if case .notWritten = outcome, write.damage != nil {
+            // The repair did not happen, so the damage is still there.
+        } else {
+            try await backups.setPendingWrite(nil)
+        }
+    }
+}

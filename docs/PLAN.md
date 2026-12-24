@@ -1,4 +1,4 @@
-# Kế hoạch: app EFI Safe (SwiftUI)
+# Kế hoạch: app BaoEFI (SwiftUI)
 
 | | |
 |---|---|
@@ -31,6 +31,7 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D13 | Code viết theo Red, Yellow, Green (mục 5) |
 | D14 | Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên CI |
 | D15 | App không bao giờ thấy mật khẩu của bạn: hộp thoại hỏi mật khẩu là của macOS |
+| D16 | App tên là **BaoEFI**: "Bao" từ `baobaoit`, và cũng là "bảo" trong bảo vệ, bảo toàn. Lệnh `efi-safe` giữ nguyên tên. "EFI Safe Spike" là app thử nghiệm, làm nhanh rồi bỏ, chỉ để trả lời câu hỏi của T0.8 |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -191,3 +192,4 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q7 | Khôi phục có thể hỏi mật khẩu hai lần | Chấp nhận |
 | Q8 | USB để thử | Chỉ có một USB cứu hộ. Quy tắc thử nằm ở `TASKS.md`, T0.8 |
 | Q9 | File rỗng trên EFI mà `config.plist` không khai báo (`ACPI`, `Drivers`, `Tools`) | Chỉ cảnh báo, không chặn, không xoá |
+| Q10 | Tên app | BaoEFI |

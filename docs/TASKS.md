@@ -1,4 +1,4 @@
-# Tasks: app EFI Safe
+# Tasks: app BaoEFI
 
 | | |
 |---|---|
@@ -172,3 +172,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | CI cuối giai đoạn 0 (51524142764): 8/9 job đạt, `dialog` fail. Chép và ghi qua hộp thoại mật khẩu đạt. Phần "app bị tắt khi đang khôi phục" bị test dừng ở giây 230, khi việc ghi đã xong và đang so khớp. Có thể do giới hạn chờ quá ngắn (lần ghi trước trên cùng máy mất 232 giây), **chưa chứng minh được**. Test đã sửa để phân biệt "chậm" với "đã chết", tách thành nhóm `quit`. Chờ duyệt chạy lại CI |
 | 2026-12-24 | F12 đã quyết định và làm xong ở cả app lẫn `efi-safe`. Bạn cho chạy lại CI một lượt |
 | 2026-12-24 | CI (51529044479) đạt toàn bộ: `build`, `local`, `spike` và 8 nhóm test trên macOS 26 Intel. App bị tắt khi đang khôi phục thì việc khôi phục vẫn chạy đến hết. Giai đoạn 0 chỉ còn T0.8 |
+| 2026-12-24 | Chốt tên app là BaoEFI. Đã đổi tên các module, hộp thoại mật khẩu và tài liệu. App thử nghiệm giữ tên cũ vì đang được dùng để thử USB |

@@ -42,7 +42,7 @@ as_root() {
 with_dialog() {
   osascript -e 'on run argv' -e 'set c to ""' \
     -e 'repeat with a in argv' -e 'set c to c & quoted form of a & " "' -e 'end repeat' \
-    -e 'do shell script c with prompt "EFI Safe needs to access the EFI partition." with administrator privileges' \
+    -e 'do shell script c with prompt "BaoEFI needs to access the EFI partition." with administrator privileges' \
     -e 'end run' "$@" >/dev/null
 }
 

@@ -11,12 +11,12 @@ struct LayerTests {
     }
 
     static let layers = [
-        Layer(module: "EFISafeDomain", mayImport: []),
-        Layer(module: "EFISafeApplication", mayImport: ["EFISafeDomain"]),
-        Layer(module: "EFISafeInfrastructure", mayImport: [
-            "EFISafeDomain", "EFISafeApplication", "Foundation", "FoundationNetworking", "DiskArbitration",
+        Layer(module: "BaoEFIDomain", mayImport: []),
+        Layer(module: "BaoEFIApplication", mayImport: ["BaoEFIDomain"]),
+        Layer(module: "BaoEFIInfrastructure", mayImport: [
+            "BaoEFIDomain", "BaoEFIApplication", "Foundation", "FoundationNetworking", "DiskArbitration",
         ]),
-        Layer(module: "EFISafePresentation", mayImport: ["EFISafeDomain", "EFISafeApplication", "Observation"]),
+        Layer(module: "BaoEFIPresentation", mayImport: ["BaoEFIDomain", "BaoEFIApplication", "Observation"]),
     ]
 
     @Test("Each layer imports only what it is allowed to", arguments: layers)

@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "EFISafe",
+    name: "BaoEFI",
     platforms: [.macOS(.v26)],
     targets: [
-        .target(name: "EFISafeDomain"),
-        .target(name: "EFISafeApplication", dependencies: ["EFISafeDomain"]),
-        .target(name: "EFISafeInfrastructure", dependencies: ["EFISafeDomain", "EFISafeApplication"]),
-        .target(name: "EFISafePresentation", dependencies: ["EFISafeDomain", "EFISafeApplication"]),
+        .target(name: "BaoEFIDomain"),
+        .target(name: "BaoEFIApplication", dependencies: ["BaoEFIDomain"]),
+        .target(name: "BaoEFIInfrastructure", dependencies: ["BaoEFIDomain", "BaoEFIApplication"]),
+        .target(name: "BaoEFIPresentation", dependencies: ["BaoEFIDomain", "BaoEFIApplication"]),
         .testTarget(name: "ArchitectureTests"),
-        .testTarget(name: "EFISafeDomainTests", dependencies: ["EFISafeDomain"]),
-        .testTarget(name: "EFISafeApplicationTests", dependencies: ["EFISafeDomain", "EFISafeApplication"]),
+        .testTarget(name: "BaoEFIDomainTests", dependencies: ["BaoEFIDomain"]),
+        .testTarget(name: "BaoEFIApplicationTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication"]),
     ]
 )
