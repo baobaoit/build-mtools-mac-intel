@@ -24,6 +24,10 @@ public struct ManageBackups: Sendable {
         try await store.backups().reduce(0) { $0 + $1.size }
     }
 
+    public func freeSpace() async -> Int? {
+        await store.freeSpace()
+    }
+
     public func mark(_ backup: Backup, knownGood: Bool) async throws -> Backup {
         var backup = backup
         backup.isKnownGood = knownGood

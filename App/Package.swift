@@ -11,7 +11,9 @@ let package = Package(
         .target(name: "BaoEFIPresentation", dependencies: ["BaoEFIDomain", "BaoEFIApplication"]),
         .testTarget(name: "ArchitectureTests"),
         .testTarget(name: "BaoEFIDomainTests", dependencies: ["BaoEFIDomain"]),
-        .testTarget(name: "BaoEFIApplicationTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication"]),
+        .target(name: "BaoEFITestSupport", dependencies: ["BaoEFIDomain", "BaoEFIApplication"], path: "Tests/BaoEFITestSupport"),
+        .testTarget(name: "BaoEFIApplicationTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication", "BaoEFITestSupport"]),
+        .testTarget(name: "BaoEFIPresentationTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication", "BaoEFIPresentation", "BaoEFITestSupport"]),
         .testTarget(name: "BaoEFIInfrastructureTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication", "BaoEFIInfrastructure"]),
     ]
 )

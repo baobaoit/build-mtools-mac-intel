@@ -5,6 +5,9 @@ public struct PreparedEdit: Hashable, Sendable {
     public let report: CheckReport
     /// Empty or damaged files on the EFI that config.plist does not mention. They are harmless and stay where they are.
     public let unusedBrokenFiles: [EFIPath]
+    /// Versions of the kexts, by path.
+    public let versionsOnEFI: [EFIPath: String]
+    public let versionsInFolder: [EFIPath: String]
 }
 
 /// Reads the prepared folder, applies it to a fresh working copy and checks the result.
@@ -55,7 +58,11 @@ public struct PrepareEdit: Sendable {
         }
 
         guard let digest = await images.digest(of: .workingCopy(backup)) else { throw ApplyFailure.other("The working copy cannot be read.") }
-        return (PreparedEdit(plan: plan, report: CheckReport(results), unusedBrokenFiles: unusedBrokenFiles), digest)
+        let edit = PreparedEdit(
+            plan: plan, report: CheckReport(results), unusedBrokenFiles: unusedBrokenFiles,
+            versionsOnEFI: try await images.kextVersions(in: .original(backup)), versionsInFolder: prepared.kextVersions
+        )
+        return (edit, digest)
     }
 
     /// Everything is checked on the image that will be written, not on the folder.

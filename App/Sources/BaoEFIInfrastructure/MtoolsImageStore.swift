@@ -30,6 +30,12 @@ public struct MtoolsImageStore: ImageStore {
         }
     }
 
+    public func kextVersions(in image: Image) async throws -> [EFIPath: String] {
+        let files = try await mtools(image).extractAll()
+        guard let openCore = Self.openCoreFolder(in: files.url) else { return [:] }
+        return try FileListing(of: openCore).kextVersions()
+    }
+
     public func fileSystemError(in image: Image) async throws -> String? {
         let result = try await tools.command("fsck_msdos", ["-n", folders.image(image).path]).run()
         // 127 means that there is no such tool.

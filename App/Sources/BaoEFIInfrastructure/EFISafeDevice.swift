@@ -73,8 +73,7 @@ public struct EFISafeDevice: EFIDevice {
         return log.hasStarted ? .cutOff : .notStarted
     }
 
-    /// The messages of all writes with this backup, for the person to read.
-    public func log(of backup: Backup) -> String {
+    public func log(of backup: Backup) async -> String {
         text(of: folders.history(of: backup)) + text(of: folders.log(of: backup))
     }
 

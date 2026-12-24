@@ -1,0 +1,424 @@
+import BaoEFIApplication
+import BaoEFIDomain
+import Observation
+
+/// The state of the window and everything that can be done in it. An action that does not
+/// belong to the current screen does nothing.
+@MainActor
+@Observable
+public final class AppModel {
+    /// Nil until the drives have been listed.
+    public private(set) var partitions: PartitionList?
+    public private(set) var cannotListDrives = false
+    public private(set) var selection: PartitionID?
+    /// Backups of the selected drive, newest first.
+    public private(set) var backups: [Backup] = []
+    public private(set) var totalBackupSize = 0
+    public private(set) var freeSpace: Int?
+    public private(set) var screen = Screen.starting
+    /// Something to tell the person once.
+    public var message: String?
+
+    private let useCases: UseCases
+    /// Counts up with every new action, so that the result of an abandoned one is recognized.
+    @ObservationIgnored private var action = 0
+    /// Where to go back to from the question about restoring.
+    @ObservationIgnored private var screenBeforeQuestion = Screen.start
+
+    public init(useCases: UseCases) {
+        self.useCases = useCases
+    }
+
+    // MARK: What the window can ask
+
+    public var selectedPartition: EFIPartition? { selection.flatMap(partition) }
+
+    public func partition(_ id: PartitionID) -> EFIPartition? {
+        partitions?.entries.first { $0.partition.id == id }?.partition
+    }
+
+    public var step: Step? {
+        switch screen {
+        case .starting, .askingToRestore: nil
+        case .start, .copying, .identifying, .identified: .copy
+        case .editing: .edit
+        case .reviewing: .review
+        case .writing(let writing): writing.kind == .edit ? .write : nil
+        case .finished(let finished): finished.writing.kind == .edit ? .write : nil
+        }
+    }
+
+    /// Quitting does not stop a write, but then nobody would see how it ends.
+    public var canClose: Bool {
+        if case .writing = screen { false } else { true }
+    }
+
+    private var isBusy: Bool {
+        switch screen {
+        case .starting, .copying, .writing: true
+        default: false
+        }
+    }
+
+    /// Until a damaged EFI is repaired, only a restore leads away from the warning.
+    private var damage: Finished? {
+        if case .finished(let finished) = screen, finished.outcome.mayBeDamaged { finished } else { nil }
+    }
+
+    private var backupInUse: Backup? {
+        switch screen {
+        case .identifying(let copied): copied.session.backup
+        case .identified(let identified): identified.copied.session.backup
+        case .editing(let editing): editing.session.backup
+        case .reviewing(let review): review.editing.session.backup
+        case .writing(let writing): writing.backup
+        case .finished(let finished): finished.outcome.mayBeDamaged || finished.canGoBackToEdit ? finished.writing.backup : nil
+        case .askingToRestore(let question): question.backup
+        case .starting, .start, .copying: nil
+        }
+    }
+
+    // MARK: Starting
+
+    /// Finds out how a write ended that was running when the app quit. Call this once, before anything else.
+    public func launch() async {
+        guard screen == .starting else { return }
+        do {
+            let pending = try await useCases.resumeWrite.pending()
+            let writing = pending.map { Writing(backup: $0.backup, kind: $0.kind == .edit ? .edit : .restore) }
+            if let writing { screen = .writing(writing) }
+            let resumed = try await showingStages { try await useCases.resumeWrite(onStage: $0) }
+            screen = if let resumed, let writing {
+                .finished(Finished(writing: writing, outcome: resumed.outcome, wasResumed: true, editing: nil))
+            } else {
+                .start
+            }
+        } catch {
+            screen = .start
+            message = Texts.message(for: error)
+        }
+    }
+
+    /// Keeps the list of drives up to date, for as long as the window is open.
+    public func followPartitions() async {
+        cannotListDrives = false
+        do {
+            for try await list in await useCases.listPartitions.updates() {
+                partitions = list
+                await chooseDrive()
+            }
+        } catch {
+            cannotListDrives = true
+        }
+    }
+
+    /// Selects a usable drive if the selected one is gone. Work that has begun is not disturbed.
+    private func chooseDrive() async {
+        if case .start = screen {} else if case .starting = screen {} else if selection != nil { return }
+        let usable = partitions?.entries.filter { $0.lock == nil }.map(\.partition.id) ?? []
+        if let selection, usable.contains(selection) { return }
+        selection = usable.first
+        await reloadBackups()
+    }
+
+    // MARK: Sidebar
+
+    public func select(_ id: PartitionID) {
+        guard id != selection, !isBusy, damage == nil, partitions?.entries.contains(where: { $0.partition.id == id && $0.lock == nil }) == true else { return }
+        selection = id
+        backups = []
+        goToStart()
+    }
+
+    public func reloadBackups() async {
+        let selection = selection
+        let loaded = selection == nil ? [] : (try? await useCases.manageBackups.backups(of: selection!)) ?? []
+        totalBackupSize = (try? await useCases.manageBackups.totalSize()) ?? 0
+        freeSpace = await useCases.manageBackups.freeSpace()
+        // Another drive may have been chosen in the meantime.
+        if selection == self.selection { backups = loaded }
+    }
+
+    public func mark(_ backup: Backup, knownGood: Bool) async {
+        await managing { _ = try await self.useCases.manageBackups.mark(backup, knownGood: knownGood) }
+    }
+
+    /// Nil if the backup can be deleted.
+    public func reasonNotToDelete(_ backup: Backup) -> String? {
+        if !backup.canBeDeleted { return "Remove the Known Good mark first." }
+        return backup.id == backupInUse?.id ? "You are working with this backup." : nil
+    }
+
+    public func delete(_ backup: Backup) async {
+        guard reasonNotToDelete(backup) == nil else { return }
+        await managing { try await self.useCases.manageBackups.delete(backup) }
+    }
+
+    public func export(_ backup: Backup, to folder: FolderPath) async {
+        await managing {
+            try await self.useCases.manageBackups.export(backup, to: folder)
+            self.message = "The backup was exported and compared."
+        }
+    }
+
+    private func managing(_ work: () async throws -> Void) async {
+        do { try await work() } catch { message = Texts.message(for: error) }
+        await reloadBackups()
+    }
+
+    // MARK: Copy
+
+    public func copy() async {
+        guard case .start = screen, let selection else { return }
+        let action = begin(.copying(.checking))
+        do {
+            let copied = try await showingStages { try await useCases.copyEFI(selection, onStage: $0) }
+            await reloadBackups()
+            guard action == self.action else { return }
+            await identify(copied)
+        } catch {
+            guard action == self.action else { return }
+            screen = .start
+            message = Texts.message(for: error)
+        }
+    }
+
+    private func identify(_ copied: CopiedEFI, lookForNewReleases: Bool = false) async {
+        let previous = screen
+        let action = begin(.identifying(copied))
+        do {
+            let readiness = try await useCases.prepareOpenCore(for: copied.session.backup, lookForNewReleases: lookForNewReleases)
+            guard action == self.action else { return }
+            screen = .identified(Identified(copied: copied, readiness: readiness))
+        } catch {
+            guard action == self.action else { return }
+            if case .identified = previous { screen = previous } else { screen = .start }
+            message = Texts.message(for: error)
+        }
+    }
+
+    /// After the version was not recognized, or ocvalidate could not be downloaded.
+    public func tryAgain() async {
+        guard case .identified(let identified) = screen, !identified.canContinue else { return }
+        await identify(identified.copied, lookForNewReleases: identified.readiness == .notRecognized)
+    }
+
+    public func continueToEdit() async {
+        guard case .identified(let identified) = screen, let build = identified.build else { return }
+        let action = begin(.editing(Editing(session: identified.copied.session, openCore: build, warnings: identified.copied.warnings)))
+        guard let folder = await useCases.preferences.folder(), action == self.action else { return }
+        await chooseFolder(folder)
+    }
+
+    /// Ends the current work. The backup and the person's folder stay.
+    public func discard() {
+        switch screen {
+        case .identifying, .identified, .editing, .reviewing: goToStart()
+        default: return
+        }
+    }
+
+    // MARK: Edit
+
+    public func chooseFolder(_ folder: FolderPath) async {
+        guard case .editing(var editing) = screen, !editing.isReading else { return }
+        editing.folder = folder
+        await read(editing, folder)
+    }
+
+    public func reload() async {
+        guard case .editing(let editing) = screen, !editing.isReading, let folder = editing.folder else { return }
+        await read(editing, folder)
+    }
+
+    private func read(_ editing: Editing, _ folder: FolderPath) async {
+        var editing = editing
+        editing.reading = .reading
+        let action = begin(.editing(editing))
+        do {
+            let (session, result) = try await useCases.prepareEdit(editing.session, folder: folder, openCore: editing.openCore)
+            editing.session = session
+            switch result {
+            case .success(let edit):
+                editing.reading = .read(edit)
+                await useCases.preferences.remember(folder)
+            case .failure(let error): editing.reading = .failed(Texts.message(for: error) ?? "")
+            }
+        } catch {
+            editing.reading = .failed(Texts.message(for: error) ?? "")
+        }
+        if action == self.action { screen = .editing(editing) }
+    }
+
+    public var canReview: Bool {
+        guard case .editing(let editing) = screen else { return false }
+        return Review(editing, connected: partitions) != nil
+    }
+
+    /// Next to the Review button: how many changes there are, or why it is off.
+    public var reviewHint: String? {
+        guard case .editing(let editing) = screen, let edit = editing.edit else { return nil }
+        let problems = edit.report.problems.count
+        if problems > 0 { return "Fix \(problems) \(problems == 1 ? "problem" : "problems") to continue" }
+        if !edit.report.passed { return "Some checks could not run" }
+        if edit.plan.state == .noChanges { return "No changes" }
+        if !canReview { return "The drive is not connected" }
+        let changes = edit.plan.toWrite.count
+        return "\(changes) \(changes == 1 ? "change" : "changes")"
+    }
+
+    // MARK: Review and write
+
+    public func review() {
+        guard case .editing(let editing) = screen, let review = Review(editing, connected: partitions) else { return }
+        _ = begin(.reviewing(review))
+    }
+
+    public func backToEdit() {
+        switch screen {
+        case .reviewing(let review): _ = begin(.editing(review.editing))
+        case .finished(let finished) where finished.canGoBackToEdit:
+            if let editing = finished.editing { _ = begin(.editing(editing)) }
+        default: return
+        }
+    }
+
+    public func write() async {
+        guard case .reviewing(let review) = screen else { return }
+        let writing = Writing(backup: review.editing.session.backup, kind: .edit)
+        _ = begin(.writing(writing))
+        do {
+            let (session, outcome) = try await showingStages { try await useCases.writeEFI(review.editing.session, onStage: $0) }
+            var editing = review.editing
+            editing.session = session
+            screen = if outcome == .notWritten(.cancelled) {
+                .reviewing(review)
+            } else {
+                .finished(Finished(writing: writing, outcome: outcome, wasResumed: false, editing: editing))
+            }
+        } catch {
+            screen = .reviewing(review)
+            message = Texts.message(for: error)
+        }
+        await reloadBackups()
+    }
+
+    public func done() {
+        guard case .finished = screen, damage == nil else { return }
+        goToStart()
+    }
+
+    public func log() async -> String? {
+        guard case .finished(let finished) = screen else { return nil }
+        return await useCases.log(of: finished.writing.backup)
+    }
+
+    // MARK: Restore
+
+    public func askToRestore(_ backup: Backup) async {
+        guard !isBusy else { return }
+        if case .askingToRestore = screen {} else { screenBeforeQuestion = screen }
+        var question = RestoreQuestion(backup: backup)
+        let action = begin(.askingToRestore(question))
+        do {
+            try await useCases.restoreBackup.check(backup)
+            question.openCore = (try? await useCases.prepareOpenCore.identify(backup)) ?? .notRecognized
+        } catch {
+            question.problem = Texts.message(for: error)
+        }
+        if action == self.action { screen = .askingToRestore(question) }
+    }
+
+    public func cancelRestore() {
+        guard case .askingToRestore = screen else { return }
+        action += 1
+        screen = screenBeforeQuestion
+        if case .start = screen { goToStart() }
+    }
+
+    public func restore() async {
+        guard case .askingToRestore(let question) = screen, question.canRestore else { return }
+        await restore(question.backup, from: screen)
+    }
+
+    /// Puts a damaged EFI back to the backup it was damaged with.
+    public func repair() async {
+        guard let damage else { return }
+        await restore(damage.writing.backup, from: screen)
+    }
+
+    private func restore(_ backup: Backup, from origin: Screen) async {
+        // Decides only what is shown; the use case finds out by itself.
+        let isRepair: Bool = if case .finished = origin { true } else if case .finished(let before) = screenBeforeQuestion { before.outcome.mayBeDamaged } else { false }
+        let writing = Writing(backup: backup, kind: isRepair ? .repair : .restore)
+        _ = begin(.writing(writing))
+        do {
+            let outcome = try await showingStages { try await useCases.restoreBackup(backup, onStage: $0) }
+            // A damaged EFI stays damaged if nothing was written.
+            if case .notWritten(let reason) = outcome, isRepair || reason == .cancelled {
+                screen = origin
+                if reason != .cancelled { message = Texts.title(of: outcome) }
+            } else {
+                screen = .finished(Finished(writing: writing, outcome: outcome, wasResumed: false, editing: nil))
+            }
+        } catch {
+            screen = origin
+            message = Texts.message(for: error)
+        }
+        await reloadBackups()
+    }
+
+    public var canGiveUpDrive: Bool {
+        guard let damage, partitions != nil else { return false }
+        return partition(damage.partition) == nil
+    }
+
+    /// For a damaged drive that is gone for good, so that it no longer blocks the others.
+    public func giveUpDrive() async {
+        guard canGiveUpDrive else { return }
+        do {
+            try await useCases.forgetDamage()
+            goToStart()
+            await chooseDrive()
+        } catch {
+            message = Texts.message(for: error)
+        }
+    }
+
+    // MARK: Moving between screens
+
+    private func begin(_ screen: Screen) -> Int {
+        action += 1
+        self.screen = screen
+        return action
+    }
+
+    private func goToStart() {
+        _ = begin(.start)
+        let usable = partitions?.entries.filter { $0.lock == nil }.map(\.partition.id) ?? []
+        if let selection, !usable.contains(selection) { self.selection = usable.first }
+        Task { await reloadBackups() }
+    }
+
+    /// Runs a copy or a write and shows each stage it reports, in order.
+    private func showingStages<Result: Sendable>(_ work: (@escaping StageHandler) async throws -> Result) async throws -> Result {
+        let (stages, reporter) = AsyncStream.makeStream(of: Stage.self)
+        let action = action
+        let display = Task { for await stage in stages where action == self.action { show(stage) } }
+        defer { reporter.finish() }
+        let result = try await work { reporter.yield($0) }
+        reporter.finish()
+        await display.value
+        return result
+    }
+
+    private func show(_ stage: Stage) {
+        switch screen {
+        case .copying: screen = .copying(stage)
+        case .writing(var writing):
+            writing.advance(to: stage)
+            screen = .writing(writing)
+        default: return
+        }
+    }
+}

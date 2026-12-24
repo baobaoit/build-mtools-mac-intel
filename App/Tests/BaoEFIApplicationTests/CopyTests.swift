@@ -1,5 +1,6 @@
 import BaoEFIApplication
 import BaoEFIDomain
+@testable import BaoEFITestSupport
 import Testing
 
 @Suite("T2.2 List partitions")

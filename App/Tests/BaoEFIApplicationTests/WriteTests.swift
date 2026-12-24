@@ -1,5 +1,6 @@
 import BaoEFIApplication
 import BaoEFIDomain
+@testable import BaoEFITestSupport
 import Synchronization
 import Testing
 
@@ -272,5 +273,54 @@ struct ManageBackupsTests {
         _ = try await RestoreBackup(partitions: mac, device: mac, backups: mac, time: mac)(.sample())
         #expect(await !mac.calls.contains { $0.hasPrefix("delete ") && $0 != "delete working copy" })
         #expect(await mac.saved.contains(.sample()))
+    }
+}
+
+@Suite("T4.6 Giving up on a damaged drive")
+struct ForgetDamageTests {
+    let mac = FakeMac()
+    var forget: ForgetDamage { ForgetDamage(partitions: mac, backups: mac) }
+
+    @Test("A drive that is gone for good no longer blocks the others")
+    func gone() async throws {
+        await mac.set { $0.pending = PendingWrite(backup: .sample(of: .usb), kind: .edit, damage: .damaged); $0.connected = [.ssd] }
+        try await forget()
+        #expect(await mac.pending == nil)
+    }
+
+    @Test("Not while it is connected, because then it can be repaired")
+    func connected() async throws {
+        let write = PendingWrite(backup: .sample(of: .usb), kind: .edit, damage: .damaged)
+        await mac.set { $0.pending = write }
+        await #expect(throws: ForgetDamage.StillConnected.self) { try await forget() }
+        #expect(await mac.pending == write)
+    }
+
+    @Test("Not while it may still be running")
+    func running() async throws {
+        let write = PendingWrite(backup: .sample(of: .usb), kind: .edit)
+        await mac.set { $0.pending = write; $0.connected = [] }
+        await #expect(throws: UnresolvedWrite.self) { try await forget() }
+        #expect(await mac.pending == write)
+    }
+}
+
+@Suite("T4.7 Looking at a backup before it is restored")
+struct CheckBackupTests {
+    let mac = FakeMac()
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, time: mac) }
+
+    @Test("Nothing is written while checking")
+    func good() async throws {
+        try await restore.check(.sample())
+        #expect(await mac.calls.isEmpty)
+    }
+
+    @Test("A changed file or a missing drive is reported")
+    func bad() async throws {
+        await mac.set { $0.backupDigest = FileDigest("ffff") }
+        await #expect(throws: Backup.Unusable.fileChanged) { try await restore.check(.sample()) }
+        await mac.set { $0.connected = [.usb] }
+        await #expect(throws: WriteRefusal.notConnected) { try await restore.check(.sample()) }
     }
 }

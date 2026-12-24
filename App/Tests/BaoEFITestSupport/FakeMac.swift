@@ -2,7 +2,7 @@ import BaoEFIApplication
 import BaoEFIDomain
 
 /// Stands in for the whole outside world and records every call in order.
-actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFolderReader, ReleaseCatalogSource, Validator, TimeSource {
+actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFolderReader, ReleaseCatalogSource, Validator, TimeSource, Preferences {
     struct Failure: Error, Equatable {}
 
     private(set) var calls: [String] = []
@@ -10,10 +10,24 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     func clearCalls() { calls = [] }
     func set(_ change: @Sendable (isolated FakeMac) -> Void) { change(self) }
 
+    /// Calls that start with this text wait until `resume()`, to look at the app in between.
+    var pausePoint: String?
+    private var waiting: CheckedContinuation<Void, Never>?
+    func resume() { pausePoint = nil; waiting?.resume(); waiting = nil }
+    func waitUntilPaused() async { while waiting == nil { await Task.yield() } }
+    private func pause(at call: String) async {
+        guard let pausePoint, call.hasPrefix(pausePoint) else { return }
+        await withCheckedContinuation { waiting = $0 }
+    }
+
     // Partitions
     var connected: [EFIPartition] = [.ssd, .usb]
     private let (changeStream, changeSignal) = AsyncStream.makeStream(of: Void.self)
-    func partitions() async throws -> [EFIPartition] { connected }
+    var listFails = false
+    func partitions() async throws -> [EFIPartition] {
+        if listFails { throw Failure() }
+        return connected
+    }
     func changes() async -> AsyncStream<Void> { changeStream }
     func connect(_ partitions: [EFIPartition]) { connected = partitions; changeSignal.yield() }
     func finishChanges() { changeSignal.finish() }
@@ -25,23 +39,29 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     func copy(_ partition: EFIPartition, to draft: BackupDraft, onStage: @escaping StageHandler) async throws(CopyFailure) -> FileDigest {
         record("copy \(partition.device)")
         onStage(.reading)
+        await pause(at: "copy")
         if let copyFailure { throw copyFailure }
         return FileDigest("0123")
     }
     func write(_ request: WriteRequest, onStage: @escaping StageHandler) async -> WriteOutcome {
         record("write \(request.partition.device)")
         onStage(.writing)
+        await pause(at: "write")
         return outcome
     }
     func restore(_ backup: Backup, to partition: EFIPartition, onStage: @escaping StageHandler) async -> WriteOutcome {
         record("restore \(backup.id) to \(partition.device)")
         onStage(.writing)
+        await pause(at: "restore")
         return outcome
     }
     func status(of write: PendingWrite) async -> WriteStatus {
         record("status")
+        await pause(at: "status")
         return statuses.isEmpty ? .notStarted : statuses.removeFirst()
     }
+
+    func log(of backup: Backup) async -> String { "log of \(backup.id)" }
 
     // Backups
     var saved: [Backup] = []
@@ -64,6 +84,7 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     func pendingWrite() async -> PendingWrite? { pending }
     /// Fails after the partition was written, when the result should be stored.
     var storingResultFails = false
+    func freeSpace() async -> Int? { 1000 }
     func setPendingWrite(_ write: PendingWrite?) async throws {
         if storingResultFails, calls.contains(where: { $0.hasPrefix("write ") || $0.hasPrefix("restore ") }) { throw Failure() }
         record(write == nil ? "forget write" : "remember write")
@@ -98,6 +119,8 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
         }
         if let sabotage { working = sabotage }
     }
+    var versionsOnEFI: [EFIPath: String] = [:]
+    func kextVersions(in image: Image) async throws -> [EFIPath: String] { versionsOnEFI }
     func fileSystemError(in image: Image) async throws -> String? { record("check file system"); return fileSystemMessage }
     func damagedFiles(in image: Image) async throws -> [EFIPath] { record("check files of \(image.isWorkingCopy ? "working copy" : "backup")"); return damaged }
     func digest(of image: Image) async -> FileDigest? { imageDigest }
@@ -106,11 +129,13 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     // Prepared folder
     var folderFiles: [String: String] = [:]
     var config = ConfigDeclarations()
+    var versionsInFolder: [EFIPath: String] = [:]
     var unreadableFolder: UnreadableFolder?
     func read(_ folder: FolderPath) async throws(UnreadableFolder) -> PreparedFolder {
         record("read folder")
+        await pause(at: "read folder")
         if let unreadableFolder { throw unreadableFolder }
-        do { return PreparedFolder(files: try tree(folderFiles), config: config) } catch { throw UnreadableFolder(.noConfigPlist) }
+        do { return PreparedFolder(files: try tree(folderFiles), config: config, kextVersions: versionsInFolder) } catch { throw UnreadableFolder(.noConfigPlist) }
     }
 
     // OpenCore releases and ocvalidate
@@ -130,6 +155,7 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     func isInstalled(for version: OpenCoreVersion) async -> Bool { installed.contains(version) }
     func install(for version: OpenCoreVersion) async throws(DownloadFailure) {
         record("download ocvalidate \(version)")
+        await pause(at: "download")
         if let downloadFailure { throw downloadFailure }
         installed.insert(version)
     }
@@ -138,6 +164,11 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
         if validatorFails { throw Failure() }
         return messages
     }
+
+    // Preferences
+    var lastFolder: FolderPath?
+    func folder() async -> FolderPath? { lastFolder }
+    func remember(_ folder: FolderPath) async { record("remember folder"); lastFolder = folder }
 
     // Time
     func now() async -> Timestamp { Timestamp(secondsSince1970: 1_798_000_000) }

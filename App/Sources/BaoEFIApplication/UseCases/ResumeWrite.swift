@@ -22,6 +22,11 @@ public struct ResumeWrite: Sendable {
         self.time = time
     }
 
+    /// The write to follow, if there is one.
+    public func pending() async throws -> PendingWrite? {
+        try await backups.pendingWrite()
+    }
+
     public func callAsFunction(onStage: @escaping StageHandler = { _ in }) async throws -> ResumedWrite? {
         guard let write = try await backups.pendingWrite() else { return nil }
         var outcome = try await outcome(of: write, onStage: onStage)

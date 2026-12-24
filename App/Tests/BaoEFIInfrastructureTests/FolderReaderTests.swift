@@ -63,6 +63,20 @@ struct FolderReaderTests {
         #expect(try await read().config.drivers == [.init(path: EFIPath("OpenRuntime.efi"), isEnabled: true), .init(path: EFIPath("HfsPlus.efi"), isEnabled: false)])
     }
 
+    @Test("Reads the version of each outermost kext, if it has one")
+    func versions() async throws {
+        func info(_ key: String, _ version: String) -> String { "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>\(key)</key><string>\(version)</string></dict></plist>" }
+        try mac.putInSource([
+            "config.plist": configPlist(), "Kexts/A.kext/Contents/Info.plist": info("CFBundleShortVersionString", "1.7.1"),
+            "Kexts/A.kext/Contents/PlugIns/P.kext/Contents/Info.plist": info("CFBundleShortVersionString", "9"),
+            "Kexts/B.kext/Contents/Info.plist": info("CFBundleVersion", "2.0"), "Kexts/C.kext/Contents/Info.plist": "broken",
+        ])
+        #expect(try await read().kextVersions == [EFIPath("Kexts/A.kext"): "1.7.1", EFIPath("Kexts/B.kext"): "2.0"])
+
+        try mac.sh("mcopy -s -Q -i \"$DEVICE\" 'My OC/Kexts' ::/EFI/ 2>/dev/null; mmd -i \"$DEVICE\" ::/EFI/OC; mcopy -s -Q -i \"$DEVICE\" 'My OC/Kexts' ::/EFI/OC/")
+        #expect(try await mac.images.kextVersions(in: .original(try await mac.backup())) == [EFIPath("Kexts/A.kext"): "1.7.1", EFIPath("Kexts/B.kext"): "2.0"])
+    }
+
     @Test("Hidden files and everything outside config.plist, ACPI, Drivers and Kexts are left out")
     func leftOut() async throws {
         try mac.putInSource([

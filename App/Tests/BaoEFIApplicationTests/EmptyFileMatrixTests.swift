@@ -1,5 +1,6 @@
 import BaoEFIApplication
 import BaoEFIDomain
+@testable import BaoEFITestSupport
 import Testing
 
 /// The table about empty files in docs/PLAN.md, section 4.

@@ -19,8 +19,15 @@ public struct PrepareOpenCore: Sendable {
         self.validator = validator
     }
 
+    /// Only recognizes the version, without downloading anything.
+    public func identify(_ backup: Backup) async throws -> OpenCoreIdentification {
+        try await releases.catalog().identify(try await images.contents(of: .original(backup))[Self.openCore])
+    }
+
+    private static let openCore = EFIPath("OpenCore.efi")
+
     public func callAsFunction(for backup: Backup, lookForNewReleases: Bool = false) async throws -> OpenCoreReadiness {
-        let openCore = try await images.contents(of: .original(backup))[EFIPath("OpenCore.efi")]
+        let openCore = try await images.contents(of: .original(backup))[Self.openCore]
         let catalog = lookForNewReleases ? try await releases.update() : try await releases.catalog()
 
         switch catalog.identify(openCore) {

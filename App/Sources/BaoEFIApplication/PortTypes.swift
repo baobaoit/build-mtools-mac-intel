@@ -67,10 +67,13 @@ public struct BackupDraft: Hashable, Sendable {
 public struct PreparedFolder: Hashable, Sendable {
     public let files: FileTree
     public let config: ConfigDeclarations
+    /// See `ImageStore.kextVersions(in:)`.
+    public let kextVersions: [EFIPath: String]
 
-    public init(files: FileTree, config: ConfigDeclarations) {
+    public init(files: FileTree, config: ConfigDeclarations, kextVersions: [EFIPath: String] = [:]) {
         self.files = files
         self.config = config
+        self.kextVersions = kextVersions
     }
 }
 

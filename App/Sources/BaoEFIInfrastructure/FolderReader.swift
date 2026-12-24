@@ -18,7 +18,7 @@ public struct FolderReader: PreparedFolderReader {
             guard let config = listing.files.first(where: { EFIPath($0) == Self.configFile }) else { throw UnreadableFolder(.noConfigPlist) }
             let data = try Data(contentsOf: listing.url(of: config))
             guard !data.isEmpty else { throw UnreadableFolder(.problem(.emptyFile(Self.configFile))) }
-            return PreparedFolder(files: try await listing.tree(), config: try Self.declarations(in: data))
+            return PreparedFolder(files: try await listing.tree(), config: try Self.declarations(in: data), kextVersions: listing.kextVersions())
         } catch let error as UnreadableFolder {
             throw error
         } catch let error as FileTree.NameClash {

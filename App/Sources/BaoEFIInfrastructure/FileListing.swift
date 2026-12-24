@@ -56,6 +56,19 @@ struct FileListing {
     }
 }
 
+extension FileListing {
+    /// The versions of the outermost kexts, for display only.
+    func kextVersions() -> [EFIPath: String] {
+        var versions: [EFIPath: String] = [:]
+        for path in files {
+            guard let kext = EFIPath(path).outermostKext, EFIPath(path) == kext / EFIPath("Contents/Info.plist"), let data = try? Data(contentsOf: url(of: path)),
+                  let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { continue }
+            versions[kext] = info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String
+        }
+        return versions
+    }
+}
+
 extension FileDigest {
     /// shasum marks unusual file names with a backslash in front of the digest.
     fileprivate init(shasumLine line: Substring) {

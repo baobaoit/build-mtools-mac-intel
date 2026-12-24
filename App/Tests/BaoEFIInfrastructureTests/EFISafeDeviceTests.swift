@@ -130,7 +130,7 @@ struct EFISafeDeviceTests {
     func messages() async throws {
         let backup = try await mac.backup(), request = try await mac.edited(backup)
         _ = await mac.device.write(request) { _ in }
-        #expect(mac.device.log(of: backup).contains("was written and verified"))
+        #expect(await mac.device.log(of: backup).contains("was written and verified"))
     }
 }
 
@@ -190,6 +190,6 @@ struct WriteStatusTests {
         try log("--- today push disk9s1\n@ writing\n@ result written\nfinished\n")
         try await mac.store.setPendingWrite(PendingWrite(backup: backup, kind: .restore))
         #expect(await mac.device.status(of: write) == .notStarted)
-        #expect(mac.device.log(of: backup).contains("--- today push"), "but its messages are kept")
+        #expect(await mac.device.log(of: backup).contains("--- today push"), "but its messages are kept")
     }
 }

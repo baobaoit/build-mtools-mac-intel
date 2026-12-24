@@ -112,6 +112,20 @@ struct FileBackupStoreTests {
         await #expect(throws: (any Error).self) { try await mac.store.pendingWrite() }
     }
 
+    @Test("Knows the free space, even before the first backup")
+    func freeSpace() async throws {
+        #expect(try #require(await mac.store.freeSpace()) > 1_000_000)
+    }
+
+    @Test("Remembers the folder across launches")
+    func preferences() async throws {
+        let name = "BaoEFI.tests.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        #expect(await StoredPreferences(suite: name).folder() == nil)
+        await StoredPreferences(suite: name).remember(FolderPath("/a b/OC"))
+        #expect(await StoredPreferences(suite: name).folder() == FolderPath("/a b/OC"))
+    }
+
     @Test("Other accounts on this Mac cannot read the backups")
     func permissions() async throws {
         _ = try await mac.backup()

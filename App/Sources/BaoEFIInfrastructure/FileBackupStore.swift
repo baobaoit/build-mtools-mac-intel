@@ -73,6 +73,12 @@ public struct FileBackupStore: BackupStore {
         return url
     }
 
+    public func freeSpace() async -> Int? {
+        var place = folders.root
+        while !FileManager.default.fileExists(atPath: place.path), place.path != "/" { place.deleteLastPathComponent() }
+        return try? FileManager.default.attributesOfFileSystem(forPath: place.path)[.systemFreeSize] as? Int
+    }
+
     // MARK: Drafts
 
     public func newDraft() async throws -> BackupDraft {

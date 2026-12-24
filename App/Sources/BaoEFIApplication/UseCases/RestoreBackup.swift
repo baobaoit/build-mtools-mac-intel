@@ -14,13 +14,23 @@ public struct RestoreBackup: Sendable {
         makeBackup = MakeBackup(device: device, backups: backups, time: time)
     }
 
+    /// Finds out whether a backup can be restored right now, without writing anything.
+    public func check(_ backup: Backup) async throws {
+        _ = try await checkedTarget(of: backup)
+    }
+
+    private func checkedTarget(of backup: Backup) async throws -> EFIPartition {
+        let partition = try PartitionList(try await partitions.partitions()).usablePartition(backup.partition)
+        try backup.checkRestore(to: partition, currentDigest: await backups.digest(of: backup))
+        return partition
+    }
+
     public func callAsFunction(_ backup: Backup, onStage: @escaping StageHandler = { _ in }) async throws -> WriteOutcome {
         let unresolved = try await backups.pendingWrite()
         let isRepair = unresolved?.damage != nil && unresolved?.backup.partition == backup.partition
         guard unresolved == nil || isRepair else { throw UnresolvedWrite() }
 
-        let partition = try PartitionList(try await partitions.partitions()).usablePartition(backup.partition)
-        try backup.checkRestore(to: partition, currentDigest: await backups.digest(of: backup))
+        let partition = try await checkedTarget(of: backup)
         // Damaged contents are not worth a backup, and reading them may fail.
         if !isRepair { _ = try await makeBackup(of: partition, onStage: onStage) }
 

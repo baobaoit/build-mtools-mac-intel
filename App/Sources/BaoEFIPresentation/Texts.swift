@@ -1,0 +1,107 @@
+import BaoEFIApplication
+import BaoEFIDomain
+
+/// What the app says. Every message names what happened and what to do about it.
+public enum Texts {
+    // MARK: Errors
+    // The parts are called `text(for:)`: with the same name, `message(for:)` would call itself.
+
+    /// Nil if there is nothing to tell, because the person closed a dialog.
+    public static func message(for error: any Error) -> String? {
+        switch error {
+        case let error as CopyFailure: text(for: error)
+        case let error as DownloadFailure: text(for: error)
+        case let error as UnreadableFolder: text(for: error)
+        case let error as WriteRefusal: text(for: error)
+        case let error as Backup.Unusable: text(for: error)
+        case is UnresolvedWrite: "An earlier write has not been settled yet. Restore the backup of that drive first."
+        case ManageBackups.CannotDelete.knownGood: "Remove the Known Good mark first."
+        case ManageBackups.CannotDelete.neededForRepair: "This backup is needed to repair its drive."
+        case is ManageBackups.ExportFailed: "The exported copy is not the same as the backup. Try again, or choose another drive."
+        case is ForgetDamage.StillConnected: "This drive is connected, so it can be repaired. Restore its backup."
+        default: "Something went wrong: \(error)"
+        }
+    }
+
+    private static func text(for failure: CopyFailure) -> String? {
+        switch failure {
+        case .cancelled: nil
+        case .notEnoughDiskSpace: "There is not enough free space on this Mac."
+        case .unstableReads: "The drive gave different data each time it was read. Check the drive and its connection."
+        case .other(let details): "The EFI could not be copied: \(details)"
+        }
+    }
+
+    public static func text(for failure: DownloadFailure) -> String {
+        switch failure {
+        case .offline: "There is no internet connection. Connect this Mac to the internet and try again."
+        case .wrongVersion: "The downloaded ocvalidate belongs to another version of OpenCore, so it was not used."
+        case .other(let details): "The download failed: \(details)"
+        }
+    }
+
+    private static func text(for folder: UnreadableFolder) -> String {
+        switch folder.reason {
+        case .noConfigPlist: "There is no config.plist in this folder. Choose the folder that contains it."
+        case .problem(let problem): "\(problem.title). \(problem.fix)"
+        }
+    }
+
+    private static func text(for refusal: WriteRefusal) -> String {
+        switch refusal {
+        case .notChecked: "The edited copy has changed since it was checked. Go back to Edit and choose Reload."
+        case .checksFailed: "Some checks did not pass."
+        case .noChanges: "There is nothing to write."
+        case .notConnected: "The drive is not connected."
+        case .sharedID: "Two connected drives have the same ID, so it is not clear which one to use. Disconnect one of them."
+        case .sessionEnded, .needsNewCopy: "This copy is out of date. Copy the EFI again."
+        case .needsRestore: "The EFI may be damaged. Restore a backup first."
+        }
+    }
+
+    private static func text(for backup: Backup.Unusable) -> String {
+        switch backup {
+        case .otherPartition: "This backup belongs to another drive."
+        case .partitionResized: "The EFI partition had another size when this backup was made, so it cannot be used."
+        case .fileChanged: "This backup file has changed since it was made, so it cannot be used."
+        }
+    }
+
+    public static func reason(for lock: PartitionList.Lock) -> String {
+        switch lock {
+        case .sharedID(let devices): "\(devices.joined(separator: " and ")) have the same ID, usually because one drive was cloned. Disconnect one of them."
+        }
+    }
+
+    // MARK: How a write ended
+
+    public static func title(of outcome: WriteOutcome) -> String {
+        switch outcome {
+        case .written: "Written and verified"
+        case .restored: "Backup restored and verified"
+        case .notWritten(.blocked): "macOS did not allow the write"
+        case .notWritten(.changed): "The EFI has changed since it was copied"
+        case .notWritten(.busy): "Another write is still running"
+        case .notWritten(.cancelled): "Cancelled"
+        case .notWritten(.other): "The write did not start"
+        case .rolledBack: "The write failed. Your original EFI was put back."
+        case .damaged: "The EFI is damaged. Do not restart this Mac."
+        case .interrupted: "The write was cut off. The EFI may be damaged."
+        }
+    }
+
+    public static func details(of outcome: WriteOutcome, drive: String) -> String {
+        switch outcome {
+        case .written: "The EFI of \(drive) now matches your edited copy, byte for byte."
+        case .restored: "The EFI of \(drive) now matches the backup, byte for byte."
+        case .notWritten(.blocked): "Nothing was written. \(drive) still has its original EFI."
+        case .notWritten(.changed): "Nothing was written. Copy the EFI again, then choose your folder again."
+        case .notWritten(.busy): "Nothing was written. Wait until the other write has finished, then try again."
+        case .notWritten(.cancelled): "Nothing was written."
+        case .notWritten(.other): "Nothing was written. The log says why."
+        case .rolledBack: "\(drive) matches the backup that was made before the edit. Your folder has not been changed."
+        case .damaged: "Writing to \(drive) failed, and so did putting the original back. Restore the backup now."
+        case .interrupted: "Restore the backup now. If this Mac starts from \(drive), do not restart it before that."
+        }
+    }
+}

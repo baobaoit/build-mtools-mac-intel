@@ -45,7 +45,8 @@ struct FullFlow {
         // Write.
         let write = WriteEFI(partitions: partitions, device: efi, backups: store, images: images)
         let (_, outcome) = try await write(session)
-        #expect(outcome == .written, "\(efi.log(of: copied.session.backup))")
+        let writeLog = await efi.log(of: copied.session.backup)
+        #expect(outcome == .written, "\(writeLog)")
         let written = try deviceDigest()
         #expect(written != original)
 
@@ -57,7 +58,8 @@ struct FullFlow {
 
         // Restore.
         let restored = try await RestoreBackup(partitions: partitions, device: efi, backups: store, time: time)(copied.session.backup)
-        #expect(restored == .restored, "\(efi.log(of: copied.session.backup))")
+        let restoreLog = await efi.log(of: copied.session.backup)
+        #expect(restored == .restored, "\(restoreLog)")
         #expect(try deviceDigest() == original)
         #expect(try await store.pendingWrite() == nil)
         #expect(try await store.backups().count == 3, "restoring first makes a backup of what is there")

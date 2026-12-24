@@ -17,6 +17,8 @@ public protocol EFIDevice: Sendable {
     func restore(_ backup: Backup, to partition: EFIPartition, onStage: @escaping StageHandler) async -> WriteOutcome
     /// Writes continue when the app quits, so their state can always be asked for.
     func status(of write: PendingWrite) async -> WriteStatus
+    /// The messages of all writes with this backup, for the person to read.
+    func log(of backup: Backup) async -> String
 }
 
 public protocol BackupStore: Sendable {
@@ -30,6 +32,8 @@ public protocol BackupStore: Sendable {
     func digest(of backup: Backup) async -> FileDigest?
     /// Copies the backup to another folder and returns the digest of the new file.
     func export(_ backup: Backup, to folder: FolderPath) async throws -> FileDigest
+    /// On the disk that holds the backups, nil if unknown.
+    func freeSpace() async -> Int?
     /// Throws rather than forgetting a write whose record cannot be read.
     func pendingWrite() async throws -> PendingWrite?
     func setPendingWrite(_ write: PendingWrite?) async throws
@@ -39,6 +43,8 @@ public protocol BackupStore: Sendable {
 public protocol ImageStore: Sendable {
     /// The files in `EFI/OC`.
     func contents(of image: Image) async throws -> FileTree
+    /// The version of each outermost kext, by path in `EFI/OC`. Kexts without a readable version are left out.
+    func kextVersions(in image: Image) async throws -> [EFIPath: String]
     /// Creates a fresh working copy from the backup, replacing an earlier one.
     func makeWorkingCopy(of backup: Backup) async throws
     func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, toWorkingCopyOf backup: Backup) async throws(ApplyFailure)
@@ -65,6 +71,12 @@ public protocol Validator: Sendable {
     func install(for version: OpenCoreVersion) async throws(DownloadFailure)
     /// Checks the config.plist inside an image. Returns the messages of ocvalidate, none if it is fine.
     func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [String]
+}
+
+/// What the app remembers for the person's convenience.
+public protocol Preferences: Sendable {
+    func folder() async -> FolderPath?
+    func remember(_ folder: FolderPath) async
 }
 
 public protocol TimeSource: Sendable {

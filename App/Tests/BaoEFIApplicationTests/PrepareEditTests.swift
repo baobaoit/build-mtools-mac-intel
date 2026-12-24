@@ -1,5 +1,6 @@
 import BaoEFIApplication
 import BaoEFIDomain
+@testable import BaoEFITestSupport
 import Testing
 
 @Suite("T2.5 Prepare edit")
@@ -104,6 +105,15 @@ struct PrepareEditTests {
         let second = try await run().1
         #expect(second.unusedBrokenFiles == [old])
         #expect(second.report.problems(of: .undamagedFiles) == [.damagedFile(runtime)])
+    }
+
+    @Test("Shows the version of each kext on the EFI and in the folder")
+    func versions() async throws {
+        let path = EFIPath("Kexts/Lilu.kext")
+        await mac.set { $0.versionsOnEFI = [path: "1.7.0"]; $0.versionsInFolder = [path: "1.7.1"] }
+        let edit = try await run().1
+        #expect(edit.versionsOnEFI == [path: "1.7.0"])
+        #expect(edit.versionsInFolder == [path: "1.7.1"])
     }
 
     @Test("A missing kext is reported once")
