@@ -28,7 +28,9 @@ U
 }
 # Messages must never stop the script: the terminal may already be gone.
 say() { echo "$*" 2>/dev/null || true; }
-die() { echo "efi-safe: $*" >&2 || true; exit 1; }
+# Exit codes: 1 error, 2 wrong usage, 3 password dialog closed, 4 not enough
+# space on this Mac, 5 two reads of the partition differ.
+die() { echo "efi-safe: $*" >&2 || true; exit "${CODE:-1}"; }
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 # In a dry run these must be unreachable; stop if a bug ever gets here.
 real_run_only() { [ -z "$DRY" ] || die "internal error: '$1' attempted in a dry run"; }
@@ -40,11 +42,16 @@ as_root() {
 }
 # macOS shows its own password dialog; the password never reaches this script.
 with_dialog() {
+  local rc=0
   osascript -e 'on run argv' -e 'set c to ""' \
     -e 'repeat with a in argv' -e 'set c to c & quoted form of a & " "' -e 'end repeat' \
     -e 'do shell script c with prompt "BaoEFI needs to access the EFI partition." with administrator privileges' \
-    -e 'end run' "$@" >/dev/null
+    -e 'end run' "$@" >/dev/null 2>"$TMP/dialog" || rc=$?
+  cat "$TMP/dialog" >&2 || true
+  ! grep -q -- '(-128)' "$TMP/dialog" || CANCELLED=3
+  return "$rc"
 }
+CANCELLED=
 
 # Accept --dry-run anywhere; reject other options so a typo never runs for real.
 DRY=
@@ -95,7 +102,7 @@ need_space() {
   while [ ! -e "$at" ]; do at=$(dirname "$at"); done
   free=$(df -Pk "$at" | awk 'NR==2 {print $4}')
   [ "$((free * 1024))" -gt "$2" ] ||
-    die "not enough free space: $(($2 / 1048576)) MiB needed, $((free / 1024)) MiB free at $at"
+    CODE=4 die "not enough free space: $(($2 / 1048576)) MiB needed, $((free / 1024)) MiB free at $at"
 }
 
 prop() { /usr/libexec/PlistBuddy -c "Print :$1" "$TMP/info.plist" 2>/dev/null || true; }
@@ -371,12 +378,15 @@ cmd_pull() {
   as_root /bin/bash "$SELF" __read "$DEV" "$UUID" "$dir/original.img" "$dir/efi-safe.log" || {
     show_log "$dir/efi-safe.log" 0 >&2
     rm -f "$dir/original.img" "$dir/efi-safe.log"; rmdir "$dir"
-    die "cannot read /dev/r$DEV"
+    CODE=$CANCELLED die "cannot read /dev/r$DEV"
   }
   same_size "$dir/original.img"
   first=$(sha "$dir/original.img")
   second=$(sed -n 's/^second-read //p' "$dir/efi-safe.log")
-  [ "$first" = "$second" ] || die "two reads of $DEV differ; do not use $dir"
+  if [ "$first" != "$second" ]; then
+    rm -f "$dir/original.img" "$dir/efi-safe.log"; rmdir "$dir"
+    CODE=5 die "two reads of $DEV differ; nothing was kept. Check the drive and its connection"
+  fi
   clone_image "$dir/original.img" "$dir/work.img"
   chmod 444 "$dir/original.img"
   echo "$UUID $SIZE $first $DEV" > "$dir/partition.txt"
@@ -402,6 +412,8 @@ cmd_push() {
   clone_image "$dir/work.img" "$TMP/new.img"
   check_all "$TMP/new.img" "${2:-}"
   new=$(sha "$TMP/new.img")
+  # The app passes the hash of the image that passed its own checks.
+  [ "$new" = "${EFI_SAFE_EXPECT:-$new}" ] || die "$dir/work.img is not the image that was checked"
   [ "$new" != "$ORIGINAL_SHA" ] || { echo "No changes to write."; return 0; }
   confirm "$dir/work.img"
   run_writer push "$dir" "$TMP/new.img" "$new"
@@ -454,7 +466,7 @@ run_writer() { # run_writer <push|restore> <dir> <image> <image sha>
   as_root /bin/bash "$SELF" __write "$1" "$DEV" "$UUID" "$SIZE" "$2/original.img" "$ORIGINAL_SHA" "$3" "$4" "$log" || rc=$?
   show_log "$log" "$before"
   if [ "$(wc -l < "$log")" -eq "$before" ]; then
-    die "the write process did not start; nothing was written"
+    CODE=$CANCELLED die "the write process did not start; nothing was written"
   elif ! tail -n "+$((before + 1))" "$log" | grep -q '^finished$'; then
     die "lost contact with the write process. It may still be running: do not turn off the Mac. Look for 'finished' in $log"
   fi

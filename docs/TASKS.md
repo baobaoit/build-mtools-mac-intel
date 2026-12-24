@@ -63,7 +63,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 3. Chỉ ghi lên USB. Nếu USB không boot được, vào máy từ SSD và khôi phục USB từ backup.
 4. Chỉ khi USB đã boot lại được thì nó mới được coi là USB cứu hộ, và SSD mới được phép ghi (T5.4).
 
-**Cổng:** T0.8 đạt mới đi tiếp sang giai đoạn 3 đến 5. Giai đoạn 1 và 2 không phụ thuộc cổng này nên làm song song được.
+**Cổng (đã đổi ngày 2026-12-24):** bạn chưa có máy và USB bên cạnh nên giai đoạn 3 đến 5 được làm trước. Nếu T0.8 cho thấy macOS không cho ghi thẳng vào EFI thật thì chỉ phần gọi `efi-safe` (T3.2) phải đổi. **Chưa đạt T0.8 thì chưa được dùng app để ghi lên SSD.**
 
 ## Giai đoạn 1: Domain
 

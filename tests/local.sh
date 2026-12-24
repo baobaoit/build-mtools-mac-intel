@@ -5,40 +5,11 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/bin" "$W/dev" "$W/run"
+# shellcheck source=tests/standins.sh
+. "$ROOT/tests/standins.sh"
+make_standins "$W"
 DEVICE="$W/dev/rdisk9s1"
 export PATH="$W/bin:$PATH" EFI_SAFE_YES=1
-
-sed -e 's#/usr/libexec/PlistBuddy#PlistBuddy#; s#/sbin/fsck_msdos#fsck_msdos#' \
-    -e "s#/dev/r\\\$DEV#$W/dev/r\$DEV#g; s#/var/run#$W/run#" \
-    "$ROOT/scripts/efi-safe" > "$W/efi-safe"
-chmod +x "$W/efi-safe"
-
-fake() { printf '#!/bin/bash\n%s\n' "$2" > "$W/bin/$1"; chmod +x "$W/bin/$1"; }
-fake uname 'echo Darwin'
-fake id 'echo 501'
-fake mount true
-# -lint accepts everything; -convert prints the file, which the tests write as XML.
-fake plutil '[ "$1" = -lint ] || cat "$5"'
-fake fsck_msdos true
-fake caffeinate 'shift; exec "$@"'
-fake stat 'exec /usr/bin/stat -c %s "$3"'
-fake diskutil '[ "$1" != list ] || printf "<key>DiskUUID</key>\n<string>U-1</string>\n"'
-fake PlistBuddy 'case "$2" in
-  *DeviceIdentifier*) echo disk9s1 ;; *Content*) echo EFI ;; *DiskUUID*) echo U-1 ;;
-  *IOKitSize*) echo 8388608 ;; *) exit 1 ;; esac'
-# sudo counts its calls and how much its command prints.
-fake sudo "echo x >> $W/sudo-calls; \"\$@\" | tee -a $W/sudo-output; exit \${PIPESTATUS[0]}"
-# dd: device writes fail as many times as $W/faults says, damaging the device.
-fake dd "a=(); for x in \"\$@\"; do a+=(\"\${x/bs=1m/bs=1M}\"); done
-case \"\$*\" in *of=$W/dev/r*)
-  n=\$(cat $W/faults 2>/dev/null || echo 0)
-  if [ \"\$n\" = blocked ]; then exit 1; fi
-  if [ \"\$n\" -gt 0 ]; then echo \$((n - 1)) > $W/faults; /bin/dd \"\${a[@]}\" count=1 conv=notrunc; exit 1; fi
-  exec /bin/dd \"\${a[@]}\" conv=notrunc ;;
-*if=$W/dev/r*) [ ! -e $W/unreadable ] || exit 1 ;;
-esac
-exec /bin/dd \"\${a[@]}\""
 
 FAILED=0
 ok() { if [ "$1" = "$2" ]; then echo "  ok   $3"; else echo "  FAIL $3: expected '$2', got '$1'"; FAILED=1; fi; }
