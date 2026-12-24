@@ -41,11 +41,26 @@ parse_partition() {
 }
 prop() { /usr/libexec/PlistBuddy -c "Print :$1" "$TMP/info.plist" 2>/dev/null || true; }
 
+mounted() {
+  fetch_partition "$DEV" || die "cannot query $DEV"
+  [ -z "$(prop MountPoint)" ] || return 0
+  case "$(mount)" in *"/dev/$DEV on "*) return 0 ;; esac
+  return 1
+}
+
+# This tool never mounts anything. If something else mounted the partition,
+# unmount it so that the macOS FAT driver is out of the way.
 unmount_partition() {
+  mounted || return 0
+  echo "$DEV is mounted; unmounting it first."
   diskutil unmount "$DEV" >/dev/null 2>&1 || true
-  if mount | grep -q "^/dev/$DEV "; then
-    die "$DEV is still mounted; close whatever is using it and try again"
-  fi
+  ! mounted || die "$DEV is still mounted; close whatever is using it and try again"
+}
+
+# Duplicate an image file on the Mac's own disk and verify the copy.
+clone_image() {
+  dd if="$1" of="$2" bs=1m 2>/dev/null || die "cannot copy $1"
+  [ "$(sha "$1")" = "$(sha "$2")" ] || die "copy of $1 does not match"
 }
 
 read_device() {
@@ -126,7 +141,7 @@ cmd_pull() {
   first=$(sha "$dir/original.img")
   second=$(device_sha)
   [ "$first" = "$second" ] || die "two reads of $DEV differ; do not use $dir"
-  cp "$dir/original.img" "$dir/work.img"
+  clone_image "$dir/original.img" "$dir/work.img"
   chmod 444 "$dir/original.img"
   echo "$UUID $SIZE $first $DEV" > "$dir/partition.txt"
   ( check_image "$dir/work.img" ) || echo "WARNING: the EFI partition already has the problem above; fix it in work.img." >&2
@@ -137,7 +152,7 @@ cmd_push() {
   local dir=$1 new
   load_dir "$dir"
   # Work on a private copy, so what was checked is exactly what gets written.
-  cp "$dir/work.img" "$TMP/new.img"
+  clone_image "$dir/work.img" "$TMP/new.img"
   same_size "$TMP/new.img"
   check_image "$TMP/new.img"
   new=$(sha "$TMP/new.img")

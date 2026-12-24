@@ -13,6 +13,7 @@ refuses() { # refuses <expected message> <command...>
   if out=$("$@" 2>&1); then fail "should have failed: $*"; fi
   echo "$out" | grep -q "$want" || fail "expected '$want', got: $out"
 }
+flat() { "$@" 2>&1 | tr "\n" " "; } # one-line output, keeps the exit status (pipefail)
 
 hdiutil create -size 4g -type SPARSE -layout NONE "$W/disk" >/dev/null
 DISK=$(hdiutil attach -nomount "$W/disk.sparseimage" | awk 'NR==1{print $1}')
@@ -37,12 +38,21 @@ core)
 echo "== refuses a non-EFI partition"
 refuses "not an EFI partition" efi-safe pull "$(basename "$DISK")s2" "$W/no"
 
-echo "== pull, edit, push"
-efi-safe pull "$EFI" "$W/a"
+echo "== pull, edit, push (without cp, Finder or a mount)"
+mkdir "$W/trap"
+for c in cp ditto rsync open osascript mount_msdos; do
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\nexit 1\n' "$c" "$W/forbidden" > "$W/trap/$c"
+done
+chmod +x "$W/trap/"*
+REAL_PATH=$PATH
+PATH="$W/trap:$REAL_PATH" efi-safe pull "$EFI" "$W/a"
 before=$(hash_dev)
 add_files "$W/a"
 efi-safe check "$W/a"
-efi-safe push "$W/a"
+PATH="$W/trap:$REAL_PATH" efi-safe push "$W/a"
+[ ! -e "$W/forbidden" ] || fail "forbidden command used: $(cat "$W/forbidden")"
+diskutil info -plist "$EFI" > "$W/info.plist"
+[ -z "$(/usr/libexec/PlistBuddy -c 'Print :MountPoint' "$W/info.plist" 2>/dev/null)" ] || fail "$EFI is mounted"
 
 echo "== macOS sees the file and the file system is clean"
 sudo /sbin/fsck_msdos -n "/dev/r$EFI"
@@ -50,10 +60,9 @@ sudo diskutil mount readOnly "$EFI"
 MP=$(diskutil info "$EFI" | sed -n 's/^ *Mount Point: *//p')
 sudo diff -r "$W/OC/Kexts" "$MP/EFI/OC/Kexts"
 sudo cmp "$W/payload" "$MP/EFI/OC/a long file name.bin"
-diskutil unmount "$EFI"
 
-echo "== refuses when the partition changed since pull"
-refuses "changed since pull" efi-safe push "$W/a"
+echo "== unmounts a mounted EFI, then refuses because it changed since pull"
+refuses "is mounted; unmounting.*changed since pull" flat efi-safe push "$W/a"
 
 echo "== restore brings back the first backup"
 efi-safe restore "$W/a"

@@ -10,6 +10,16 @@ Build [GNU mtools](https://www.gnu.org/software/mtools/) cho Mac Intel (x86_64),
 
 `push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, có file rỗng trong kext hay `.efi` rỗng, `config.plist` sai cú pháp, hoặc EFI đã thay đổi kể từ lúc `pull`.
 
+### Không dùng Finder, `cp` hay driver FAT của macOS
+
+| Việc | Công cụ | Đụng tới driver FAT của macOS? |
+|---|---|---|
+| Đọc/ghi phân vùng EFI | `dd` trên `/dev/rdiskNsM` (thiết bị thô, EFI đã unmount) | Không |
+| Đọc/sửa file trong image | mtools | Không |
+| Kiểm tra image | `fsck_msdos -n` (chỉ đọc, chạy trên file image) | Không |
+
+`efi-safe` không bao giờ mount EFI. Nếu EFI đang được mount sẵn (bởi bạn, OCAT, Hackintool...) thì nó unmount trước khi đọc. Lần unmount đó buộc phải qua driver của macOS, nên hãy tránh mount EFI ngay từ đầu.
+
 ## Cài đặt
 
 Lấy file `.tar.gz` từ Releases, hoặc tự build (cần Xcode Command Line Tools):
