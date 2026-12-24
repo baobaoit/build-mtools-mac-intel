@@ -12,7 +12,8 @@ swift build --package-path App --product BaoEFIScreens
 
 # An empty window makes a very small file.
 drawn=$(find "$OUT" -name '*.png' -size +20k | wc -l | tr -d ' ')
-[ "$drawn" = 26 ] || { echo "Expected 26 pictures, but only $drawn show something" >&2; exit 1; }
+expected=$((2 * $(grep -c 'Screen(name: "' App/Sources/BaoEFIScreens/Screens.swift)))   # Light and Dark Mode
+[ "$drawn" = "$expected" ] || { echo "Expected $expected pictures, but only $drawn show something" >&2; exit 1; }
 
 # Small copies in the log, for whoever can read the log but not download files.
 small=$(mktemp -d)

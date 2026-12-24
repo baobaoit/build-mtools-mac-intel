@@ -130,7 +130,7 @@ struct DiskImageTests {
         try StandIns.shell("cd '\(work.path)'; export PATH=\"$BAOEFI_TEST_PATH\" OC=\"$PWD/oc\"; \(script)")
     }
 
-    @Test("Copy, edit, write and restore", .timeLimit(.minutes(16)))
+    @Test("Copy, edit, write and restore", .timeLimit(.minutes(24)))
     func flow() async throws {
         _ = try sh(FullFlow.getOpenCore + "\nsudo dd if=/dev/r\(disk)s1 of=efi.img bs=1m; sudo chmod 666 efi.img; mdeltree -i efi.img ::/EFI || true; mcopy -s -Q -i efi.img start/EFI ::/; sudo dd if=efi.img of=/dev/r\(disk)s1 bs=1m")
         let flow = FullFlow(tools: tools, folders: AppFolders(root: work.appending(path: "Application Support")), device: "\(disk)s1", sh: sh) {

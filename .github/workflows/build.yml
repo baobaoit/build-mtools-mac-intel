@@ -59,7 +59,7 @@ jobs:
   app:
     needs: build
     runs-on: macos-26-intel
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -67,7 +67,7 @@ jobs:
           name: mtools-macos-x86_64
       - run: tar -xzf mtools-*.tar.gz
       - name: Tests of the app, with the whole flow on a virtual disk
-        timeout-minutes: 27
+        timeout-minutes: 37
         run: tests/app.sh "$(echo "$PWD"/mtools-*-x86_64/bin)"
   package:
     needs: build

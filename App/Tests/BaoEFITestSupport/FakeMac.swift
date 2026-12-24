@@ -12,12 +12,12 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
 
     /// Calls that start with this text wait until `resume()`, to look at the app in between.
     var pausePoint: String?
-    private var waiting: CheckedContinuation<Void, Never>?
-    func resume() { pausePoint = nil; waiting?.resume(); waiting = nil }
-    func waitUntilPaused() async { while waiting == nil { await Task.yield() } }
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    func resume() { pausePoint = nil; waiting.forEach { $0.resume() }; waiting = [] }
+    func waitUntilPaused() async { while waiting.isEmpty { await Task.yield() } }
     private func pause(at call: String) async {
         guard let pausePoint, call.hasPrefix(pausePoint) else { return }
-        await withCheckedContinuation { waiting = $0 }
+        await withCheckedContinuation { waiting.append($0) }
     }
 
     // Partitions
