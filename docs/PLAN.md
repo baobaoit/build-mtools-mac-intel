@@ -204,10 +204,12 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 |---|---|---|
 | `tests/all.sh`, trên Linux | Trước mỗi lần push, và trước khi tạo tag | Mọi test không cần Mac |
 | Workflow `screens` | Tự chạy khi push có sửa code của app (`App/Sources`, `App/Package.swift`) | Build app, chụp mọi màn hình ở cả Light và Dark Mode. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
-| Workflow `release` | Chỉ khi có tag dạng `v0.1.0` | Build mtools và app, mở thử app, tạo bản nháp trong Releases. Bạn thử xong rồi tự bấm Publish |
+| Workflow `app` | Khi bạn bấm **Run workflow** trên trang Actions. Tự chạy khi sửa chính file workflow này trên nhánh khác `main` | Build mtools và app, mở thử app, đưa lên Artifacts trong 30 ngày. Có ô bật thêm bài thử ghi và khôi phục trên ổ ảo |
+| Workflow `release` | Chỉ khi có tag dạng `v0.1.0` | Build bằng workflow `app`, rồi tạo bản nháp trong Releases. Bạn thử xong rồi tự bấm Publish |
 
 - GitHub không chặn giúp khi test tại chỗ chưa đạt. `tests/all.sh` chưa đạt thì không push.
 - Workflow fail thì dừng, báo bạn, không tự chạy lại.
+- Bản từ workflow `app` mang số `0.0.x`, tăng sau mỗi lượt. File chỉ có để tải khi mọi bước đã đạt. Trước khi bấm Write hay Restore trên USB, dùng bản có đuôi `write-tested`.
 - Mỗi lần tạo tag phải hỏi bạn trước.
 - Test cần Mac (`tests/e2e.sh`, `tests/app.sh`) không tự chạy. Muốn chạy lại trên GitHub thì phải hỏi bạn. **Không chạy nhóm `dialog` và `quit` trên máy thật của bạn:** chúng tạo một tài khoản admin tạm và không xoá.
 - `tests/all.sh` cần quyền root và tự mount, nên nếu sau này chạy trong container thì phải dùng chế độ `--privileged`. Chưa thử.
@@ -216,12 +218,12 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 
 | Tag | Khi nào |
 |---|---|
-| `v0.1.0` | Bản đầu tiên để cài và thử trên USB |
+| `v0.1.0` | Bản đầu tiên đã thử USB đạt (T5.3). Trước đó dùng bản `0.0.x` từ Artifacts |
 | `v0.1.1`, `v0.1.2`… | Sửa lỗi |
 | `v0.2.0`, `v0.3.0`… | Có tính năng mới, hoặc đổi cách ghi EFI |
 | `v1.0.0` | Đã thử USB, đã ghi và khôi phục được trên SSD thật (T5.3 đến T5.5) |
 
-- Chỉ tạo tag khi cần một bản app để cài và thử, không phải sau mỗi lần sửa code.
+- Bản để thử thì lấy từ workflow `app`, không cần tag. Bạn tự tạo tag: phiên làm việc trên cloud không push được tag.
 - Không dùng lại tag cũ. Bản có lỗi thì sửa rồi lên số tiếp theo.
 - Chỉ dùng số, không có đuôi như `-beta`. Tag có đuôi không làm workflow chạy.
 
@@ -245,3 +247,4 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q14 | Workflow làm gì | Chỉ đóng gói sản phẩm cuối, không chạy test cần Mac. Riêng giao diện vẫn được chụp ảnh khi có sửa |
 | Q15 | Phát hành thế nào | Tag tạo bản nháp trong Releases chỉ bạn thấy. Đánh số theo mục 9 |
 | Q16 | Test `crash` và `clone` trên Mac | Bỏ, chỉ chạy trên Linux |
+| Q17 | Lấy app để thử khi chưa có tag | Workflow `app`, tải từ Artifacts, giữ 30 ngày. Có ô bật bài thử ghi trên ổ ảo |

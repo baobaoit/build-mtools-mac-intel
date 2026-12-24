@@ -1,0 +1,70 @@
+# Makes the app, to download and try it without a tag or a release.
+# Started by hand: Actions > app > Run workflow. release.yml builds the finished product with the same job.
+# It does not run the tests that work without a Mac: run tests/all.sh before every push.
+name: app
+on:
+  workflow_dispatch:
+    inputs:
+      write_test:
+        description: Also write and restore an EFI on a virtual disk (about 16 minutes more)
+        type: boolean
+        default: false
+  push:   # only a change to this file, to see that it works before it is merged
+    branches-ignore: [main]
+    paths: [.github/workflows/app.yml]
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag of the release, such as v0.1.0
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: ${{ inputs.write_test && 70 || 35 }}   # a Mac that hangs is not stopped by the limits of a step
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose the version
+        id: product
+        env:
+          TAG: ${{ inputs.tag }}
+          WRITE_TEST: ${{ inputs.write_test }}
+        run: |
+          version=${TAG#v}
+          [ -n "$version" ] || version=0.0.$GITHUB_RUN_NUMBER   # below every release, and new each time
+          name=BaoEFI-$version-${GITHUB_SHA:0:7}
+          [ "$WRITE_TEST" != true ] || name=$name-write-tested
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "$name"
+      - name: Build mtools
+        timeout-minutes: 10
+        run: scripts/build.sh
+      - name: Build the app
+        timeout-minutes: 15
+        run: scripts/build-app.sh dist/mtools-*-x86_64
+        env:
+          BAOEFI_VERSION: ${{ steps.product.outputs.version }}
+      - name: Open it from a folder with a space in its name
+        timeout-minutes: 5
+        run: tests/open-app.sh dist/BaoEFI.zip screen.png
+      - name: Write and restore an EFI on a virtual disk
+        if: inputs.write_test
+        timeout-minutes: 37
+        run: tests/app.sh dist/mtools-*-x86_64/bin
+      # Last, so that there is nothing to download unless every step has passed.
+      # The app stays a zip inside the download: without it, the tools in it could no longer be run.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.product.outputs.name }}
+          path: dist/BaoEFI.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtools-macos-x86_64
+          path: dist/mtools-*.tar.gz*
+          if-no-files-found: error
+          retention-days: 30
