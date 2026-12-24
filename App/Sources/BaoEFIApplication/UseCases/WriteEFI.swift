@@ -15,7 +15,7 @@ public struct WriteEFI: Sendable {
     }
 
     public func callAsFunction(_ session: EditSession, onStage: @escaping StageHandler = { _ in }) async throws -> (EditSession, WriteOutcome) {
-        guard await backups.pendingWrite() == nil else { throw UnresolvedWrite() }
+        guard try await backups.pendingWrite() == nil else { throw UnresolvedWrite() }
         let request = try session.writeRequest(connected: PartitionList(try await partitions.partitions()))
         // The files on this Mac must still be the ones that were copied and checked.
         try request.backup.checkRestore(to: request.partition, currentDigest: await backups.digest(of: request.backup))

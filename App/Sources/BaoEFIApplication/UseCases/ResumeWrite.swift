@@ -23,7 +23,7 @@ public struct ResumeWrite: Sendable {
     }
 
     public func callAsFunction(onStage: @escaping StageHandler = { _ in }) async throws -> ResumedWrite? {
-        guard let write = await backups.pendingWrite() else { return nil }
+        guard let write = try await backups.pendingWrite() else { return nil }
         var outcome = try await outcome(of: write, onStage: onStage)
         try await WriteJournal(backups: backups).end(write, outcome)
         if case .notWritten = outcome, let damage = write.damage { outcome = damage }

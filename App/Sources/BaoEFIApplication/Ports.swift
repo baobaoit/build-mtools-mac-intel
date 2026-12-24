@@ -30,7 +30,8 @@ public protocol BackupStore: Sendable {
     func digest(of backup: Backup) async -> FileDigest?
     /// Copies the backup to another folder and returns the digest of the new file.
     func export(_ backup: Backup, to folder: FolderPath) async throws -> FileDigest
-    func pendingWrite() async -> PendingWrite?
+    /// Throws rather than forgetting a write whose record cannot be read.
+    func pendingWrite() async throws -> PendingWrite?
     func setPendingWrite(_ write: PendingWrite?) async throws
 }
 

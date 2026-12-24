@@ -33,7 +33,7 @@ public struct ManageBackups: Sendable {
 
     public func delete(_ backup: Backup) async throws {
         guard backup.canBeDeleted else { throw CannotDelete.knownGood }
-        guard await store.pendingWrite()?.backup.id != backup.id else { throw CannotDelete.neededForRepair }
+        guard try await store.pendingWrite()?.backup.id != backup.id else { throw CannotDelete.neededForRepair }
         try await store.delete(backup)
     }
 

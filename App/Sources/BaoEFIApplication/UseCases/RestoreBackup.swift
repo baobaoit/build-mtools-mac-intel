@@ -15,7 +15,7 @@ public struct RestoreBackup: Sendable {
     }
 
     public func callAsFunction(_ backup: Backup, onStage: @escaping StageHandler = { _ in }) async throws -> WriteOutcome {
-        let unresolved = await backups.pendingWrite()
+        let unresolved = try await backups.pendingWrite()
         let isRepair = unresolved?.damage != nil && unresolved?.backup.partition == backup.partition
         guard unresolved == nil || isRepair else { throw UnresolvedWrite() }
 

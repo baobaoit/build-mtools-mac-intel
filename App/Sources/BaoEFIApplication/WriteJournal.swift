@@ -10,7 +10,7 @@ struct WriteJournal: Sendable {
     let backups: any BackupStore
 
     func begin(_ backup: Backup, _ kind: PendingWrite.Kind) async throws -> PendingWrite {
-        let write = PendingWrite(backup: backup, kind: kind, damage: await backups.pendingWrite()?.damage)
+        let write = PendingWrite(backup: backup, kind: kind, damage: try await backups.pendingWrite()?.damage)
         try await backups.setPendingWrite(write)
         return write
     }

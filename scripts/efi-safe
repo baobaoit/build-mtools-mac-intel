@@ -492,6 +492,7 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
   RESULT="not-written other"; TMP=
   # The lock goes last: no lock and no "finished" means that the writer was cut off.
   trap 'stage "result $RESULT"; say finished; [ -z "$TMP" ] || rm -rf "$TMP" "$LOCK"' EXIT
+  stage checking
   if ! mkdir "$LOCK" 2>/dev/null; then
     [ -s "$LOCK/pid" ] || sleep 1   # the other process may have only just started
     if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then
@@ -515,7 +516,6 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
   require_unique_uuid
   unmount_partition
 
-  stage checking
   before=$(device_sha)
   [ -n "$before" ] || die "cannot read /dev/r$DEV; nothing was written"
 

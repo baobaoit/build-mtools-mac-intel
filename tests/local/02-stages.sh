@@ -19,7 +19,7 @@ setup; mcopy -i "$DEVICE" "$W/file" ::/other; run push w >/dev/null
 ok "$(stages)" "checking,result not-written changed" "the partition changed since pull"
 
 setup; mkdir "$W/run/efi-safe-U-1.lock"; echo $$ > "$W/run/efi-safe-U-1.lock/pid"; run push w >/dev/null
-ok "$(stages)" "result not-written busy" "another write is running"
+ok "$(stages)" "checking,result not-written busy" "another write is running"
 rm -r "$W/run/efi-safe-U-1.lock"
 
 setup; run push w >/dev/null; rm "$W/w/efi-safe.log"

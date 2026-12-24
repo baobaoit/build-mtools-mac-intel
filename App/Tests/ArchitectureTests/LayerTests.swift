@@ -14,7 +14,7 @@ struct LayerTests {
         Layer(module: "BaoEFIDomain", mayImport: []),
         Layer(module: "BaoEFIApplication", mayImport: ["BaoEFIDomain"]),
         Layer(module: "BaoEFIInfrastructure", mayImport: [
-            "BaoEFIDomain", "BaoEFIApplication", "Foundation", "FoundationNetworking", "DiskArbitration",
+            "BaoEFIDomain", "BaoEFIApplication", "Foundation", "FoundationNetworking", "Synchronization", "DiskArbitration",
         ]),
         Layer(module: "BaoEFIPresentation", mayImport: ["BaoEFIDomain", "BaoEFIApplication", "Observation"]),
     ]

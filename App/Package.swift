@@ -12,5 +12,6 @@ let package = Package(
         .testTarget(name: "ArchitectureTests"),
         .testTarget(name: "BaoEFIDomainTests", dependencies: ["BaoEFIDomain"]),
         .testTarget(name: "BaoEFIApplicationTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication"]),
+        .testTarget(name: "BaoEFIInfrastructureTests", dependencies: ["BaoEFIDomain", "BaoEFIApplication", "BaoEFIInfrastructure"]),
     ]
 )
