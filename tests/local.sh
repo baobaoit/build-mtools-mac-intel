@@ -18,7 +18,8 @@ fake() { printf '#!/bin/bash\n%s\n' "$2" > "$W/bin/$1"; chmod +x "$W/bin/$1"; }
 fake uname 'echo Darwin'
 fake id 'echo 501'
 fake mount true
-fake plutil true
+# -lint accepts everything; -convert prints the file, which the tests write as XML.
+fake plutil '[ "$1" = -lint ] || cat "$5"'
 fake fsck_msdos true
 fake caffeinate 'shift; exec "$@"'
 fake stat 'exec /usr/bin/stat -c %s "$3"'

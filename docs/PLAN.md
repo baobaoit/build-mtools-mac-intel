@@ -172,3 +172,4 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q6 | Kext bị tắt mà thiếu file thì không chặn | Đồng ý |
 | Q7 | Khôi phục có thể hỏi mật khẩu hai lần | Chấp nhận |
 | Q8 | USB để thử | Chỉ có một USB cứu hộ. Quy tắc thử nằm ở `TASKS.md`, T0.8 |
+| Q9 | File rỗng trên EFI mà `config.plist` không khai báo (`ACPI`, `Drivers`, `Tools`) | Chỉ cảnh báo, không chặn, không xoá |

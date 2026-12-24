@@ -79,6 +79,15 @@ struct PrepareEditTests {
         #expect(throws: WriteRefusal.checksFailed) { try session.writeRequest(connected: connected) }
     }
 
+    @Test("An unused empty file on the EFI is shown, but does not block")
+    func unusedEmptyFile() async throws {
+        await mac.set { $0.efi["ACPI/SSDT-OLD.aml"] = FileDigest.emptyFile.description }
+        let (session, edit) = try await run()
+        #expect(edit.unusedEmptyFiles == [EFIPath("ACPI/SSDT-OLD.aml")])
+        #expect(edit.report.passed)
+        #expect(throws: Never.self) { try session.writeRequest(connected: connected) }
+    }
+
     @Test("A missing kext is reported once")
     func noDuplicates() async throws {
         await mac.set { $0.config = ConfigDeclarations(kexts: [lilu, needed]) }

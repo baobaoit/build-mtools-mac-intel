@@ -40,7 +40,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F9 | Reload mà đọc thư mục thất bại thì kết quả kiểm tra cũ vẫn còn dùng được | Kết quả cũ luôn bị huỷ, kể cả khi đọc lại thất bại | T2.5 |
 | F10 | EFI đang hỏng, bấm khôi phục rồi Cancel ở hộp mật khẩu: app có thể quên là EFI đang hỏng | Nhớ tình trạng hỏng cho tới khi khôi phục thành công, kể cả qua các lần mở app | T1.11, T2.7, T2.8 |
 | F11 | EFI đang hỏng thì không cần, và có thể không đọc được, để sao lưu hiện trạng | Khôi phục khi EFI đang hỏng thì bỏ qua bước sao lưu hiện trạng | T2.8 |
-| F12 | File rỗng không được khai báo trong `ACPI`, `Drivers` hay `Tools` trên EFI sẽ chặn ghi, mà app lại không xoá file ở đó (D7) | **Chờ bạn quyết định** | T3.6 |
+| F12 | File rỗng không được khai báo trong `ACPI`, `Drivers` hay `Tools` trên EFI sẽ chặn ghi, mà app lại không xoá file ở đó (D7) | Bạn chọn: chỉ cảnh báo, không chặn, không xoá. File rỗng **có** được khai báo vẫn bị chặn. `efi-safe` cũng theo luật này | T1.8, T2.5 |
 | F13 | `efi-safe` xoá khoá trước khi ghi `finished` vào log, nên app có thể báo nhầm là bị mất điện | Ghi `finished` trước, xoá khoá sau. Ai cũng đọc được mã tiến trình đang ghi | T0.4, T2.7 |
 
 ## Giai đoạn 0: Gỡ rủi ro
@@ -170,3 +170,4 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | Giai đoạn 1 xong: 73 test. Thêm so với danh sách: từ chối hai tên FAT không phân biệt được, bắt kext rỗng nằm trong kext khác, bỏ qua kết quả kiểm tra về muộn sau khi Reload |
 | 2026-12-24 | Giai đoạn 2 xong: tổng cộng 126 test. Thêm F9 đến F12 |
 | 2026-12-24 | CI cuối giai đoạn 0 (51524142764): 8/9 job đạt, `dialog` fail. Chép và ghi qua hộp thoại mật khẩu đạt. Phần "app bị tắt khi đang khôi phục" bị test dừng ở giây 230, khi việc ghi đã xong và đang so khớp. Có thể do giới hạn chờ quá ngắn (lần ghi trước trên cùng máy mất 232 giây), **chưa chứng minh được**. Test đã sửa để phân biệt "chậm" với "đã chết", tách thành nhóm `quit`. Chờ duyệt chạy lại CI |
+| 2026-12-24 | F12 đã quyết định và làm xong ở cả app lẫn `efi-safe`. Bạn cho chạy lại CI một lượt |

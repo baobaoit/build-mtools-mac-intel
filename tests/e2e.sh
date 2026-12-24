@@ -104,10 +104,15 @@ cp "$W/b/good.img" "$W/b/work.img"
 mcopy -o -i "$W/b/work.img" "$W/broken" ::/EFI/OC/config.plist
 refuses "Invalid plist: .*config.plist" efi-safe push "$W/b"
 
-echo "== hole 2: refuses an empty .aml file"
+echo "== hole 2: refuses an empty .aml file that config.plist uses, warns about others"
 cp "$W/b/good.img" "$W/b/work.img"
 mmd -i "$W/b/work.img" ::/EFI/OC/ACPI
 mcopy -i "$W/b/work.img" "$W/empty" ::/EFI/OC/ACPI/SSDT-EC.aml
+efi-safe check "$W/b" > "$W/out" 2>&1 || { cat "$W/out"; fail "an unused empty file was refused"; }
+grep -q "Warning: empty, but not used by config.plist: .*SSDT-EC.aml" "$W/out" || fail "no warning"
+cp "$W/OC/config.plist" "$W/declares.plist"
+plutil -insert ACPI -json '{"Add":[{"Path":"SSDT-EC.aml","Enabled":true}]}' "$W/declares.plist"
+mcopy -o -i "$W/b/work.img" "$W/declares.plist" ::/EFI/OC/config.plist
 refuses "Empty file: .*SSDT-EC.aml" efi-safe push "$W/b"
 
 echo "== hole 2: refuses files that differ from the source folder"

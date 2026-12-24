@@ -10,7 +10,7 @@ Build [GNU mtools](https://www.gnu.org/software/mtools/) cho Mac Intel (x86_64),
 
 Việc ghi, đối chiếu và khôi phục chạy trong một tiến trình riêng, chỉ hỏi mật khẩu một lần. Nếu cửa sổ Terminal bị đóng giữa chừng, tiến trình này vẫn chạy đến hết. Kết quả nằm trong `efi-safe.log` ở thư mục làm việc, dòng cuối là `finished` khi đã xong.
 
-`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, có file rỗng (kext, `.efi`, `.aml`), `config.plist` sai cú pháp, máy không đủ chỗ trống, có hai ổ trùng UUID (ổ nhân bản), hoặc EFI đã thay đổi kể từ lúc `pull`.
+`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, có file rỗng (kext, `.efi`, `.aml`; file rỗng trong `ACPI`, `Drivers`, `Tools` mà `config.plist` không nhắc tới thì chỉ cảnh báo), `config.plist` sai cú pháp, máy không đủ chỗ trống, có hai ổ trùng UUID (ổ nhân bản), hoặc EFI đã thay đổi kể từ lúc `pull`.
 
 ### Không dùng Finder, `cp` hay driver FAT của macOS
 

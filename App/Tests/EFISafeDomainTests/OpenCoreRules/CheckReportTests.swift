@@ -92,26 +92,45 @@ struct EFIContentsCheckTests {
         #expect(try config.missingFiles(on: tree([:])).isEmpty)
     }
 
-    @Test("Empty files that OpenCore or macOS would load are found", arguments: [
-        "config.plist", "OpenCore.efi", "ACPI/A.aml", "Drivers/Other.EFI", "Tools/T.efi",
+    @Test("Empty files that are used are a problem", arguments: [
+        "config.plist", "OpenCore.efi", "ACPI/A.aml", "Drivers/D.efi", "Tools/T.efi",
         "Kexts/Lilu.kext/Contents/Info.plist", "Kexts/Lilu.kext/Contents/MacOS/Lilu",
     ])
     func empty(path: String) throws {
         var files = good
         files[path] = FileDigest.emptyFile.description
-        #expect(try tree(files).emptyFiles == [.emptyFile(EFIPath(path))])
+        #expect(try config.emptyFiles(on: tree(files)) == [.emptyFile(EFIPath(path))])
+        #expect(try config.unusedEmptyFiles(on: tree(files)).isEmpty)
+    }
+
+    @Test("Empty files that config.plist does not mention are only worth a warning", arguments: [
+        "ACPI/SSDT-OLD.aml", "Drivers/Old/Other.EFI", "Tools/Other.efi",
+    ])
+    func unused(path: String) throws {
+        let files = try tree(good.merging([path: FileDigest.emptyFile.description]) { $1 })
+        #expect(config.emptyFiles(on: files).isEmpty)
+        #expect(config.unusedEmptyFiles(on: files) == [EFIPath(path)])
+    }
+
+    @Test("A disabled entry still counts as mentioned")
+    func disabledButEmpty() throws {
+        let config = ConfigDeclarations(acpi: [file("off.aml", enabled: false)])
+        #expect(try config.emptyFiles(on: tree(["ACPI/OFF.aml": FileDigest.emptyFile.description])) == [.emptyFile(EFIPath("ACPI/off.aml"))])
     }
 
     @Test("Other empty files are harmless")
     func harmless() throws {
-        #expect(try tree(["Resources/Audio/x.txt": FileDigest.emptyFile.description]).emptyFiles.isEmpty)
+        let files = try tree(good.merging(["Resources/Audio/x.txt": FileDigest.emptyFile.description]) { $1 })
+        #expect(files.emptyFiles.isEmpty)
+        #expect(config.emptyFiles(on: files).isEmpty)
+        #expect(config.unusedEmptyFiles(on: files).isEmpty)
     }
 
     @Test("A kext folder without Info.plist is an empty kext, also inside another kext")
     func emptyKext() throws {
         let inner = "Kexts/Lilu.kext/Contents/PlugIns/P.kext"
-        #expect(try tree(good.merging(["Kexts/Old.kext/": ""]) { $1 }).emptyFiles == [.emptyKext(EFIPath("Kexts/Old.kext"))])
-        #expect(try tree(good.merging([inner + "/Contents/MacOS/P": "7"]) { $1 }).emptyFiles == [.emptyKext(EFIPath(inner))])
+        #expect(try config.emptyFiles(on: tree(good.merging(["Kexts/Old.kext/": ""]) { $1 })) == [.emptyKext(EFIPath("Kexts/Old.kext"))])
+        #expect(try config.emptyFiles(on: tree(good.merging([inner + "/Contents/MacOS/P": "7"]) { $1 })) == [.emptyKext(EFIPath(inner))])
     }
 }
 

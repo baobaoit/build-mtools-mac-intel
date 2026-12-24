@@ -13,17 +13,34 @@ extension ConfigDeclarations {
     }
 }
 
+extension ConfigDeclarations {
+    /// Empty files and kexts, except the unused ones.
+    public func emptyFiles(on efi: FileTree) -> [Problem] {
+        let unused = Set(unusedEmptyFiles(on: efi))
+        return efi.emptyFiles.filter { $0.path.map(unused.contains) != true }
+    }
+
+    /// Empty files that this config.plist does not mention. OpenCore never loads them, so they are harmless.
+    public func unusedEmptyFiles(on efi: FileTree) -> [EFIPath] {
+        let folders = [("ACPI", acpi), ("Drivers", drivers), ("Tools", tools)].map { (EFIPath($0), $1) }
+        let mentioned = Set(folders.flatMap { folder, files in files.map { folder / $0.path } })
+        return efi.emptyFiles.compactMap(\.path).filter { path in
+            folders.contains { path.isInside($0.0) } && !mentioned.contains(path)
+        }
+    }
+}
+
 extension FileTree {
-    /// Empty files and kexts that OpenCore or macOS would try to load.
+    /// Empty kexts, and empty files of the kinds that OpenCore or macOS load.
     public var emptyFiles: [Problem] {
-        let files = paths.filter { self[$0] == .emptyFile && $0.isLoadedAtBoot }.sorted()
+        let files = paths.filter { self[$0] == .emptyFile && $0.isLoadable }.sorted()
         let kexts = allKexts.filter { self[$0 / EFIPath("Contents/Info.plist")] == nil }.sorted()
         return files.map { .emptyFile($0) } + kexts.map { .emptyKext($0) }
     }
 }
 
 extension EFIPath {
-    fileprivate var isLoadedAtBoot: Bool {
+    fileprivate var isLoadable: Bool {
         let folders = components.dropLast().map { $0.lowercased() }
         return [".efi", ".aml", ".plist"].contains(where: name.lowercased().hasSuffix)
             || (folders.last == "macos" && folders.contains { $0.hasSuffix(".kext") })

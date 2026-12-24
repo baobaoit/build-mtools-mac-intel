@@ -136,13 +136,33 @@ check_image() {
 }
 
 # Catch damage a file system check cannot see, such as kexts that became empty.
+# Every text in config.plist, one per line, after a first line that shows it could be read.
+config_strings() { # config_strings <folder with the files of the image>
+  local cfg xml
+  cfg=$(find "$1" -ipath "$1/EFI/OC/config.plist" -type f -size +0)
+  [ -n "$cfg" ] && xml=$(plutil -convert xml1 -o - "$cfg" 2>/dev/null) && [ -n "$xml" ] || return 1
+  echo "/"
+  echo "$xml" | sed -n 's:.*<string>\(.*\)</string>.*:\1:p' | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g' | tr '\\' /
+}
+# OpenCore loads files from these folders only if config.plist mentions them. When in doubt, they count as used.
+is_unused() { # is_unused <path on the EFI> <output of config_strings>
+  case "$(echo "$1" | tr '[:upper:]' '[:lower:]')" in
+    /efi/oc/acpi/*|/efi/oc/drivers/*|/efi/oc/tools/*) ;;
+    *) return 1 ;;
+  esac
+  [ -n "$2" ] && ! grep -iqxF -- "$(echo "$1" | cut -d/ -f5-)" <<<"$2"
+}
+
 check_files() {
-  local tree="$TMP/tree" bad=0 f
+  local tree="$TMP/tree" bad=0 f used
   mdir -i "$1" ::/EFI >/dev/null 2>&1 || return 0
   rm -rf "$tree"; mkdir "$tree"
   mcopy -s -n -i "$1" ::/EFI "$tree/" </dev/null || die "cannot read every file in $1"
+  used=$(config_strings "$tree") || used=
   while IFS= read -r f; do
-    echo "Empty file: ${f#"$tree"}" >&2; bad=1
+    f=${f#"$tree"}
+    if is_unused "$f" "$used"; then say "Warning: empty, but not used by config.plist: $f"
+    else echo "Empty file: $f" >&2; bad=1; fi
   done < <(find "$tree" -type f -size 0 ! -name '._*' \
              \( -iname '*.efi' -o -iname '*.aml' -o -iname '*.plist' -o -ipath '*.kext/Contents/MacOS/*' \))
   while IFS= read -r f; do
