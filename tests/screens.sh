@@ -6,8 +6,8 @@ OUT=$1; mkdir "$OUT"; OUT=$(cd "$OUT" && pwd)
 cd "$(dirname "$0")/.."
 # shellcheck source=tests/watchdog.sh
 . tests/watchdog.sh
-watchdog 540   # the CI step is stopped after 10 minutes
-swift build --package-path App --product BaoEFIScreens
+watchdog 780   # the CI step is stopped after 15 minutes
+swift build --package-path App   # with the app itself, because nothing else compiles it between releases
 "$(swift build --package-path App --show-bin-path)/BaoEFIScreens" "$OUT"
 
 # An empty window makes a very small file.

@@ -99,10 +99,14 @@ Dry run không biết được EFI trên SSD có thay đổi kể từ lúc `pul
 - Công cụ không kiểm tra cấu hình có đúng với OpenCore hay không. Hãy chạy thêm `ocvalidate` với `config.plist`.
 - Image chứa số serial/SMBIOS trong `config.plist`. Đừng đưa lên mạng.
 - Nếu macOS báo `Operation not permitted`, quyền ghi thẳng vào ổ đang bị chặn. `efi-safe` không tìm cách vượt qua.
-- CI chỉ kiểm thử trên ổ ảo, chưa kiểm thử trên SSD trong của máy thật.
+- Mới kiểm thử trên ổ ảo của macOS 26 Intel, chưa kiểm thử trên SSD trong của máy thật.
 
 ## Phát hành
 
-Push tag dạng `v*` để GitHub Actions build, kiểm thử và tạo Release.
+1. Chạy `tests/all.sh` trên Linux. GitHub không chạy test, nên bước này là bắt buộc.
+2. Push tag dạng `v*`. GitHub Actions build mtools và app BaoEFI, mở thử app, rồi tạo một bản nháp trong Releases.
+3. Tải bản nháp về thử, rồi bấm **Publish**.
+
+Test cần máy Mac không tự chạy. Sau khi sửa phần đọc hoặc ghi EFI, nên chạy lại `tests/e2e.sh` và `tests/app.sh` trên một máy Mac không dùng cho việc khác.
 
 mtools dùng giấy phép GPL-3.0-or-later, xem `COPYING` trong gói tải về.

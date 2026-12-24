@@ -142,24 +142,6 @@ private final class ActiveWindow: NSWindow {
     override var isMainWindow: Bool { true }
 }
 
-private extension NSWindow {
-    /// The window as it is on screen, or as it draws itself if the screen cannot be read.
-    func picture() -> NSBitmapImageRep? {
-        // The replacement, ScreenCaptureKit, needs a permission that nobody can give on a build server.
-        typealias CreateImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> UnsafeRawPointer?
-        let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1 << 0, bestResolution: UInt32 = 1 << 3
-        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
-           let address = unsafeBitCast(symbol, to: CreateImage.self)(.null, onlyThisWindow, UInt32(windowNumber), withoutShadow | bestResolution) {
-            let image = Unmanaged<CGImage>.fromOpaque(address).takeRetainedValue()
-            if image.width > 100 { return NSBitmapImageRep(cgImage: image) }
-        }
-        print("The screen cannot be read, so the window draws itself.")
-        guard let view = contentView?.superview ?? contentView, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        view.cacheDisplay(in: view.bounds, to: picture)
-        return picture
-    }
-}
-
 private extension EFIPartition {
     static let demoSSD = EFIPartition(id: EFIPartition.ssd.id, device: "disk0s1", driveName: "Internal SSD", connection: .internal, size: 209_715_200, isMounted: false)
     static let demoUSB = EFIPartition(id: EFIPartition.usb.id, device: "disk4s1", driveName: "USB Drive", connection: .usb, size: 209_715_200, isMounted: false)

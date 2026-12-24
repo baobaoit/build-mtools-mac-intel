@@ -8,7 +8,7 @@
 
 **Ký hiệu trạng thái:** ⬜ chưa làm · 🟥 Red · 🟨 Yellow · 🟩 Green, xong · ⛔ đang bị chặn
 
-**Chạy ở đâu:** `Tại đây` = môi trường này · `CI` = máy macOS 26 Intel của GitHub · `Bạn` = máy của bạn
+**Chạy ở đâu:** `Tại đây` = môi trường này · `CI` = máy macOS 26 Intel của GitHub, từ nay chỉ để chụp giao diện và đóng gói · `Bạn` = máy của bạn
 
 Cột "Test viết trước" là bước Red: test này phải fail trước khi viết code.
 
@@ -226,3 +226,4 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | Rà soát code tìm được 9 lỗi (F25 đến F33). Bạn chốt cách sửa, nút Refresh kiểu A và khôi phục riêng `EFI/OC` (F34). Đã làm xong R1 đến R9 và T4.10, test viết trước: 359 test của app, `tests/local.sh`, `tests/linux.sh` đều đạt tại đây. Giao diện SwiftUI mới chỉ được kiểm tra kiểu dữ liệu tại đây, **chưa biên dịch trên Mac**. Lượt CI và giai đoạn 5 chờ bạn cho phép |
 | 2026-12-24 | Bạn cho chạy một lượt CI cho các bản sửa sau rà soát. Kiểm tra lại trước khi chạy, thấy hai chỗ chắc chắn hoặc rất dễ làm lượt này fail và đã sửa: `tests/screens.sh` đòi đúng 26 ảnh trong khi giờ có 17 màn hình (34 ảnh). Trọn luồng trên ổ ảo giờ ghi 3 lần thay vì 2, mỗi lần khoảng 4 phút, nên nới giới hạn của job `app` thêm 10 phút |
 | 2026-12-24 | CI cho các bản sửa sau rà soát (51573827784): **đạt toàn bộ** sau khoảng 28 phút, gồm cả `mounted`. 359 test của app không có lỗi trên macOS 26 Intel, trọn luồng trên ổ ảo gồm khôi phục riêng `EFI/OC` rồi cả phân vùng. Đủ 34 ảnh của 17 màn hình. Xem ảnh thì thấy F35, đã sửa. SwiftUI không chạy được tại đây nên chỉ kiểm tra được kiểu dữ liệu, **chờ ảnh chụp mới để xác nhận**. Tên nút cho VoiceOver vẫn chưa đọc được (T4.9) |
+| 2026-12-24 | Theo ý bạn, GitHub chỉ còn hai việc: `screens` chụp ảnh khi sửa giao diện (1 máy Mac), `package` đóng gói khi có tag `v*` và tạo bản nháp gồm `BaoEFI.zip` và mtools. Mọi test không cần Mac gom vào `tests/all.sh`, chạy tại đây khoảng 75 giây. Phần kiểm tra code giao diện trên Linux (`tests/views.sh`) trước đây chỉ nằm trong thư mục tạm, nay có trong repo: thử cố ý viết sai 4 kiểu, cả 4 đều bị bắt. `package` **chưa chạy lần nào** vì chưa có tag |

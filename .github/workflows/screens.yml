@@ -1,0 +1,32 @@
+# Builds the interface of the app and draws every screen, because SwiftUI runs only on a Mac.
+# Runs only if the interface has changed. All other tests: tests/all.sh.
+name: screens
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - App/Sources/BaoEFI/**
+      - App/Sources/BaoEFIViews/**
+      - App/Sources/BaoEFIScreens/**
+      - tests/screens.sh
+      - .github/workflows/screens.yml
+concurrency:   # a newer push replaces a run that is not needed any more
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app and draw the screens
+        timeout-minutes: 15
+        run: tests/screens.sh screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-screens
+          path: screens
+          if-no-files-found: ignore

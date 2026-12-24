@@ -29,12 +29,13 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D11 | Bố cục 11 màn hình đã duyệt |
 | D12 | Backup không bao giờ tự xoá. Bạn tự quyết định khi nào xoá |
 | D13 | Code viết theo Red, Yellow, Green (mục 5) |
-| D14 | Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên CI |
+| D14 | Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên máy Mac của GitHub |
 | D15 | App không bao giờ thấy mật khẩu của bạn: hộp thoại hỏi mật khẩu là của macOS |
 | D16 | App tên là **BaoEFI**: "Bao" từ `baobaoit`, và cũng là "bảo" trong bảo vệ, bảo toàn. Lệnh `efi-safe` giữ nguyên tên. "EFI Safe Spike" là app thử nghiệm, làm nhanh rồi bỏ, chỉ để trả lời câu hỏi của T0.8 |
 | D17 | Chỉ `EFI/OC` là việc của app. File ngoài `EFI/OC` không bị xét, không bị cảnh báo và không bao giờ bị sửa. Trước khi ghi, app chỉ đọc để chắc chắn chúng còn nguyên |
 | D18 | Khôi phục mặc định chỉ thay `EFI/OC`. Chỉ khi cả phân vùng hỏng mới khôi phục cả phân vùng, và phải hỏi lại (mục 4) |
 | D19 | Backup, bản xuất ra và log được ép xuống hẳn ổ đĩa. Backup không có mặt trong danh sách khi chưa ép xong |
+| D20 | GitHub chỉ dùng cho hai việc: chụp ảnh giao diện, và đóng gói sản phẩm cuối. Mọi test không cần Mac chạy tại chỗ trên Linux (mục 9) |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -146,10 +147,11 @@ File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi c�
 | Domain | Mọi luật ở mục 3 và 4 | Tại đây (Linux) |
 | Application | Use case với các port giả | Tại đây (Linux) |
 | Infrastructure | mtools và `ocvalidate` thật trên image | Tại đây (Linux) |
-| `efi-safe` | Từ chối, dry run, khôi phục khi ghi lỗi, ổ nhân bản, bị ngắt giữa chừng. Lệnh riêng của macOS được thay bằng lệnh giả | Tại đây và CI Linux (`tests/linux.sh`) |
-| Infrastructure | `efi-safe`, `diskutil`, quyền admin trên ổ ảo | CI macOS |
+| `efi-safe` | Từ chối, dry run, khôi phục khi ghi lỗi, ổ nhân bản, bị ngắt giữa chừng. Lệnh riêng của macOS được thay bằng lệnh giả | Tại đây (`tests/local.sh`, `tests/linux.sh`) |
+| Infrastructure | `efi-safe`, `diskutil`, quyền admin trên ổ ảo | Mac (`tests/e2e.sh`, `tests/app.sh`), **không tự chạy nữa** |
 | View model | Trạng thái nút, thông báo, chuyển bước | Tại đây (Linux) |
-| SwiftUI view | Ảnh chụp từng màn hình để so với mockup | CI macOS |
+| SwiftUI view | Tên, kiểu dữ liệu | Tại đây (`tests/views.sh`) |
+| SwiftUI view | Ảnh chụp từng màn hình để so với mockup | GitHub, workflow `screens` |
 | Máy thật | USB trước, SSD sau, có boot thử | Máy của bạn |
 
 **SwiftUI**
@@ -159,7 +161,7 @@ File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi c�
 - Mỗi màn hình có trạng thái dạng `enum`, để không tồn tại trạng thái vô lý như "đang ghi" và "chưa chép" cùng lúc.
 - Swift 6 strict concurrency, `async/await`. Việc nặng không chạy trên luồng giao diện.
 - Truyền phụ thuộc qua initializer, không dùng singleton.
-- Mỗi màn hình có dữ liệu giả để chụp ảnh trên CI (thay cho Xcode Preview), hỗ trợ VoiceOver, bàn phím, Dark Mode.
+- Mỗi màn hình có dữ liệu giả để chụp ảnh trên GitHub (thay cho Xcode Preview), hỗ trợ VoiceOver, bàn phím, Dark Mode.
 - Không dùng thư viện ngoài.
 
 ## 6. Các giai đoạn
@@ -180,7 +182,8 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Rủi ro | Cách xử lý |
 |---|---|
 | macOS chặn ghi vào EFI hoặc chặn app không chữ ký xin quyền admin | Thử ở giai đoạn 0. Phương án lùi: app chuẩn bị mọi thứ, bạn chạy lệnh ghi trong Terminal |
-| Test CI trên macOS đôi khi bị đơ, chưa rõ nguyên nhân | Không chạy lại CI khi chưa được bạn đồng ý. Tìm nguyên nhân ở giai đoạn 0 |
+| Test CI trên macOS đôi khi bị đơ, chưa rõ nguyên nhân | Không chạy lại CI khi chưa được bạn đồng ý. Từ 2026-12-24, các test này không còn tự chạy trên GitHub |
+| Lỗi chỉ xảy ra trên macOS lộ ra muộn, vì test cần Mac không còn tự chạy | Khi sửa phần đọc hoặc ghi EFI thì nhắc bạn cân nhắc chạy lại `tests/e2e.sh` và `tests/app.sh`. Luôn thử trên USB trước SSD |
 | Mất điện lúc ghi | Không loại bỏ được. Có backup và USB cứu hộ |
 | Tắt app khi hộp thoại mật khẩu còn mở, rồi mới nhập mật khẩu | Ngay trước khi ghi, `efi-safe` kiểm tra app còn mở. Không còn thì không ghi. Đã bắt đầu ghi thì luôn ghi đến hết |
 | OpenCore ra bản mới | App tải gói chính thức mới và tính mã băm để nhận diện |
@@ -192,13 +195,21 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 - Đúng tầng kiến trúc, không phụ thuộc ngược.
 - `TASKS.md` được cập nhật.
 
-## 9. Quy tắc chạy CI
+## 9. Quy tắc chạy test và workflow
 
-- Commit thường ngày không chạy CI (ghi `[skip ci]`).
-- Chỉ chạy một lượt ở các mốc ghi "CI" trong `TASKS.md`.
-- Lượt đó fail thì dừng, báo bạn, không tự chạy lại.
-- Test trên Linux chạy trước. Đạt hết thì mới dùng tới máy macOS, vì tài khoản Free chỉ chạy cùng lúc 5 job macOS.
-- Trước khi phát hành, mọi nhóm test đều chạy lại trên macOS.
+Áp dụng từ ngày 2026-12-24, thay cho quy tắc chạy CI trước đó.
+
+| | Khi nào | Làm gì |
+|---|---|---|
+| `tests/all.sh`, trên Linux | Trước mỗi lần push, và trước khi tạo tag | Mọi test không cần Mac |
+| Workflow `screens` | Tự chạy khi push có sửa code giao diện | Build app, chụp mọi màn hình ở cả Light và Dark Mode. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
+| Workflow `package` | Chỉ khi có tag `v*` | Build mtools và app, mở thử app, tạo bản nháp. Bạn thử xong rồi tự bấm Publish |
+
+- GitHub không chặn giúp khi test tại chỗ chưa đạt. `tests/all.sh` chưa đạt thì không push.
+- Workflow fail thì dừng, báo bạn, không tự chạy lại.
+- Mỗi lần tạo tag phải hỏi bạn trước.
+- Test cần Mac (`tests/e2e.sh`, `tests/app.sh`) không tự chạy. Muốn chạy lại trên GitHub thì phải hỏi bạn. **Không chạy nhóm `dialog` và `quit` trên máy thật của bạn:** chúng tạo một tài khoản admin tạm và không xoá.
+- `tests/all.sh` cần quyền root và tự mount, nên nếu sau này chạy trong container thì phải dùng chế độ `--privileged`. Chưa thử.
 
 ## 10. Câu hỏi đã trả lời
 
@@ -217,3 +228,6 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q11 | File hỏng nằm ngoài `EFI/OC` | Bỏ qua. `EFI/BOOT/BOOTx64.efi` là file mặc định khi cài Windows |
 | Q12 | Khôi phục phần nào | Chỉ lỗi OC thì khôi phục OC, lỗi cả phân vùng thì khôi phục cả phân vùng |
 | Q13 | Nút Refresh | Cách A: cạnh tiêu đề "EFI Partitions" |
+| Q14 | Workflow làm gì | Chỉ đóng gói sản phẩm cuối, không chạy test cần Mac. Riêng giao diện vẫn được chụp ảnh khi có sửa |
+| Q15 | Phát hành thế nào | Tag `v*` tạo bản nháp chỉ bạn thấy |
+| Q16 | Test `crash` và `clone` trên Mac | Bỏ, chỉ chạy trên Linux |

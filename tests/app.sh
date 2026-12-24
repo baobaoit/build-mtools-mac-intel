@@ -10,7 +10,7 @@ cleanup() { [ -z "$DISK" ] || hdiutil detach -force "$DISK" >/dev/null 2>&1 || t
 trap cleanup EXIT
 # shellcheck source=tests/watchdog.sh
 . tests/watchdog.sh
-watchdog 2100   # the CI step is stopped after 37 minutes
+watchdog 2100   # took 20 minutes on a hosted Mac
 hdiutil create -size 4g -type SPARSE -layout NONE "$W/disk" >/dev/null
 DISK=$(hdiutil attach -nomount "$W/disk.sparseimage" | awk 'NR==1{print $1}')
 diskutil info "$DISK" | grep -Eq 'Virtual: +Yes|Disk Image' || { echo "$DISK is not a virtual disk" >&2; exit 1; }

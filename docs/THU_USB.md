@@ -6,7 +6,7 @@ Mục đích: biết chắc macOS cho phép ghi thẳng vào EFI, và USB vẫn 
 
 ## 1. Cài app thử nghiệm
 
-1. Mở [lần chạy CI 51529044479](https://github.com/baobaoit/build-mtools-mac-intel/actions/runs/51529044479), kéo xuống mục **Artifacts**, tải `spike-app`. Bạn cần đăng nhập GitHub. Đừng dùng bản của lần chạy cũ hơn.
+1. Mở [lần chạy CI 51529044479](https://github.com/baobaoit/build-mtools-mac-intel/actions/runs/51529044479), kéo xuống mục **Artifacts**, tải `spike-app`. Bạn cần đăng nhập GitHub. Đừng dùng bản của lần chạy cũ hơn. GitHub xoá bản tải này vào ngày 24/3/2027, nên hãy tải trước ngày đó.
 2. Giải nén tới khi thấy `EFI Safe Spike.app`, kéo vào thư mục **Applications**.
 3. Mở app. macOS sẽ chặn vì app không có chữ ký trả phí. Vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway**.
 
