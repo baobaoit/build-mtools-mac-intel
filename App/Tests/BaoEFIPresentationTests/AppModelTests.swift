@@ -688,6 +688,26 @@ struct BackupModelTests {
         #expect(app.model.canReview)
     }
 
+    @Test("Only the backup that the current work started from is called that, not one that is being restored")
+    func notes() async {
+        await app.model.mark(.sample(), knownGood: true)
+        let good = app.model.backups[0]
+        await app.model.askToRestore(good)
+        #expect(app.model.note(for: good) == "Known good")
+        app.model.cancelRestore()
+
+        await app.model.copy()
+        let before = app.model.backupInUse!
+        #expect(app.model.note(for: before) == "Before the current work")
+        await app.model.askToRestore(good)
+        #expect(app.model.note(for: before) == "Before the current work", "going back is still possible")
+        #expect(app.model.note(for: good) == "Known good")
+
+        await app.mac.set { $0.outcome = .restored }
+        await app.during("restore", { await app.model.restore() }) { #expect(app.model.note(for: good) == "Known good") }
+        #expect(app.model.note(for: good) == "Known good")
+    }
+
     @Test("A known good backup, and the one in use, cannot be deleted")
     func delete() async {
         await app.model.mark(.sample(), knownGood: true)

@@ -89,8 +89,12 @@ struct Screens {
         await app.fillWithDemoData()
         await screen.prepare(app)
 
-        let window = NSWindow(contentViewController: NSHostingController(rootView: MainView(model: app.model)))
-        window.styleMask.insert(.fullSizeContentView)
+        let window = ActiveWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1160, height: 760),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: MainView(model: app.model))
         window.title = "BaoEFI"
         window.setContentSize(NSSize(width: 1160, height: 760))
         window.center()
@@ -103,25 +107,19 @@ struct Screens {
             try picture.write(to: folder.appending(path: "\(screen.name)-\(suffix).png"))
             print("\(screen.name)-\(suffix): \(picture.count) bytes")
         }
-        // Only reported: whether SwiftUI answers without VoiceOver running is not certain.
-        let buttons = buttonNames(in: window)
-        print("\(screen.name): \(buttons.count) buttons for VoiceOver, \(buttons.count { $0.isEmpty }) without a name: \(buttons)")
         window.orderOut(nil)
         await app.mac.resume()
-    }
-
-    @MainActor
-    private static func buttonNames(in element: Any, depth: Int = 0) -> [String] {
-        guard depth < 60, let element = element as? any NSAccessibilityProtocol else { return [] }
-        let inside = (element.accessibilityChildren() ?? []).flatMap { buttonNames(in: $0, depth: depth + 1) }
-        guard element.accessibilityRole() == .button else { return inside }
-        let names = [element.accessibilityLabel(), element.accessibilityTitle()].compactMap { $0 }
-        return [names.first { !$0.isEmpty } ?? ""] + inside
     }
 
     struct CannotDraw: Error {
         let name: String
     }
+}
+
+/// Looks like the window that is being used. macOS does not bring a tool without an app bundle to the front.
+private final class ActiveWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }
 
 private extension NSWindow {
@@ -159,6 +157,7 @@ private extension TestApp {
     func fillWithDemoData() async {
         await mac.set {
             $0.connected = [.demoSSD, .demoUSB]
+            $0.space = 84_000_000_000
             $0.saved = [
                 Backup(id: "good", partition: EFIPartition.ssd.id, size: 209_715_200, digest: FileDigest("0123"), createdAt: Timestamp(secondsSince1970: 1_797_800_000), isKnownGood: true),
                 Backup(id: "older", partition: EFIPartition.ssd.id, size: 209_715_200, digest: FileDigest("0123"), createdAt: Timestamp(secondsSince1970: 1_797_000_000), isKnownGood: false),

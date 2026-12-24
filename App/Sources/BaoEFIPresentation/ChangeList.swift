@@ -50,6 +50,7 @@ public struct ChangeList: Hashable, Sendable {
     public let groups: [Group]
     /// Only what will be written.
     public let toWrite: [Row]
+    private let hasProblems: Bool
     /// What was found in the folder, such as "config.plist, 3 drivers, 4 kexts".
     public let folderSummary: String
 
@@ -60,6 +61,7 @@ public struct ChangeList: Hashable, Sendable {
             let inside = rows.filter { $0.path.isInside(EFIPath(title)) }
             return inside.isEmpty ? nil : Group(title: title, rows: inside)
         }
+        hasProblems = !edit.report.passed || rows.contains { $0.tone == .problem }
         let written = Set(edit.plan.toWrite.map(\.path))
         toWrite = rows.filter { written.contains($0.path) }
 
@@ -68,6 +70,12 @@ public struct ChangeList: Hashable, Sendable {
             return count == 0 ? nil : Self.count(count, noun)
         }
         folderSummary = ([Self.configFile.name] + found).joined(separator: ", ")
+    }
+
+    /// Groups without changes start closed. While there are problems, only their groups start open,
+    /// so that the explanation below the list is in view.
+    public func startsOpen(_ group: Group) -> Bool {
+        hasProblems ? group.tone == .problem : group.tone != .neutral
     }
 
     private static let configFile = EFIPath("config.plist")

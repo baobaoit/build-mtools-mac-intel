@@ -13,7 +13,8 @@ struct Sidebar: View {
                 ForEach(model.partitions?.entries ?? [], id: \.partition.device) { entry in
                     PartitionRow(partition: entry.partition, subtitle: model.subtitle(of: entry.partition), lock: entry.lock)
                         .tag(entry.partition.id)
-                        .selectionDisabled(entry.lock != nil || !model.canChooseDrive)
+                        // The selected drive stays highlighted, also while no other can be chosen.
+                        .selectionDisabled(entry.lock != nil || !model.canChooseDrive && entry.partition.id != model.selection)
                 }
             }
             if model.selection != nil {
@@ -45,10 +46,10 @@ private struct PartitionRow: View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
                 Text(partition.driveName).lineLimit(1)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Text("\(partition.connectionName), \(partition.size.asFileSize)").font(.caption).foregroundStyle(.secondary)
                 if let lock {
-                    Text(Texts.reason(for: lock)).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Text(Texts.reason(for: lock)).font(.caption).foregroundStyle(.orange).lineLimit(6)
                 }
             }
         } icon: {
@@ -72,7 +73,7 @@ private struct BackupRow: View {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(backup.createdAt.text).lineLimit(1)
-                        if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                        if let note = model.note(for: backup) { Text(note).font(.caption).foregroundStyle(.secondary) }
                     }
                 } icon: {
                     Image(systemName: backup.isKnownGood ? "checkmark.seal" : "clock.arrow.circlepath")
@@ -97,11 +98,6 @@ private struct BackupRow: View {
         } message: {
             Text("You cannot restore the EFI to this state afterwards.")
         }
-    }
-
-    private var note: String? {
-        if backup.id == model.backupInUse?.id { return "Before the current work" }
-        return backup.isKnownGood ? "Known good" : nil
     }
 
     @ViewBuilder private var actions: some View {

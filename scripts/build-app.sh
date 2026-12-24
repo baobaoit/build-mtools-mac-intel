@@ -4,6 +4,11 @@
 set -euo pipefail
 MTOOLS=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  # shellcheck source=tests/watchdog.sh
+  . tests/watchdog.sh
+  watchdog 780   # the CI step is stopped after 15 minutes, without its log
+fi
 VERSION=${BAOEFI_VERSION:-0.1.0}
 APP=dist/BaoEFI.app
 rm -rf "$APP" dist/BaoEFI.zip; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

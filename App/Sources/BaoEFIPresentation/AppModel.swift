@@ -197,6 +197,22 @@ public final class AppModel {
         await managing { _ = try await self.useCases.manageBackups.mark(backup, knownGood: knownGood) }
     }
 
+    /// What the sidebar says below a backup.
+    public func note(for backup: Backup) -> String? {
+        if backup.id == backupBeforeEdit?.id { return "Before the current work" }
+        return backup.isKnownGood ? "Known good" : nil
+    }
+
+    /// The state that the current edit started from. A backup that is being restored is not that.
+    private var backupBeforeEdit: Backup? {
+        let work = if case .askingToRestore = screen { screenBeforeQuestion } else { screen }
+        return switch work {
+        case .writing(let writing) where writing.kind != .edit: nil
+        case .finished(let finished) where finished.writing.kind != .edit: nil
+        default: self.backup(of: work)
+        }
+    }
+
     /// Nil if the backup can be deleted.
     public func reasonNotToDelete(_ backup: Backup) -> String? {
         if !backup.canBeDeleted { return "Remove the Known Good mark first." }

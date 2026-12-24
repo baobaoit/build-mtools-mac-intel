@@ -46,6 +46,7 @@ struct ChangeListTests {
         #expect(kexts.map(\.inFolder) == ["–", "Present", "–", "Present", "1.7.1"])
         #expect(kexts.map(\.tone) == [.neutral, .add, .remove, .neutral, .change])
         #expect(list.folderSummary == "config.plist, 1 ACPI file, 1 driver, 3 kexts")
+        #expect(list.groups.map(list.startsOpen) == [true, false, true], "groups with changes")
     }
 
     @Test("A problem marks the row it belongs to, also deep inside a kext, and its group")
@@ -60,6 +61,25 @@ struct ChangeListTests {
         #expect(list.groups.first?.rows.first?.tone == .problem)
         #expect(list.groups.first?.summary == "1 problem")
         #expect(list.groups.first?.tone == .problem)
+    }
+
+    @Test("While there are problems, only their groups start open, so that the explanation below is in view")
+    func openGroups() async throws {
+        await app.mac.set {
+            $0.efi["ACPI/A.aml"] = "1"
+            $0.folderFiles["ACPI/A.aml"] = "2"
+            $0.config = ConfigDeclarations(kexts: [TestApp.lilu], acpi: [.init(path: EFIPath("A.aml"), isEnabled: true)])
+            $0.messages = ["Bad key"]
+        }
+        let onlyConfig = try #require(await list())
+        #expect(onlyConfig.groups.map(\.tone) == [.change, .change])
+        #expect(onlyConfig.groups.map(onlyConfig.startsOpen) == [false, false])
+
+        await app.mac.set { $0.folderFiles["Kexts/Lilu.kext/Contents/MacOS/Lilu"] = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+        await app.model.reload()
+        guard case .editing(let editing) = app.model.screen, let edit = editing.edit else { Issue.record("\(app.model.screen)"); return }
+        let inKext = ChangeList(edit)
+        #expect(inKext.groups.map(inKext.startsOpen) == [false, true])
     }
 
     @Test("Kexts that do not match config.plist say so")

@@ -1,6 +1,12 @@
 import BaoEFIApplication
 import BaoEFIInfrastructure
+import BaoEFIPresentation
 import Foundation
+
+extension AppModel {
+    /// The only one, shared by the window and the app delegate.
+    static let live = AppModel(useCases: .live)
+}
 
 extension UseCases {
     /// Connected to the real drives, files and tools. efi-safe and mtools are inside the app.

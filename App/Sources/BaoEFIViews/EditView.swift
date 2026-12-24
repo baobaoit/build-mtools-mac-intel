@@ -120,7 +120,7 @@ private struct Comparison: View {
 
 private struct ChangeTable: View {
     let list: ChangeList
-    /// Groups without changes start closed.
+    /// The groups that the person opened or closed.
     @State private var toggled: Set<String> = []
 
     var body: some View {
@@ -149,7 +149,7 @@ private struct ChangeTable: View {
     }
 
     private func isOpen(_ group: ChangeList.Group) -> Bool {
-        (group.tone != .neutral) != toggled.contains(group.id)
+        list.startsOpen(group) != toggled.contains(group.id)
     }
 }
 

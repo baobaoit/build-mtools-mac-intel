@@ -23,6 +23,21 @@ if [ -s "$PICTURE" ]; then
   sips -Z 1200 -s format jpeg -s formatOptions 50 "$PICTURE" --out "$W/small.jpg" >/dev/null
   echo "::group::Picture"; echo "PICTURE app"; base64 -b 160 -i "$W/small.jpg"; echo "END app"; echo "::endgroup::"
 fi
+# Only reported: whether a CI machine lets a script read this is not certain.
+echo "Names of the buttons for VoiceOver:"
+osascript <<'A' || echo "The names could not be read"
+with timeout of 40 seconds
+  tell application "System Events" to tell (first process whose bundle identifier is "io.github.baobaoit.baoefi")
+    set report to ""
+    repeat with element in (entire contents of window 1)
+      try
+        if role of element is in {"AXButton", "AXMenuButton", "AXPopUpButton"} then set report to report & "  " & (role of element) & ": " & (name of element as text) & " / " & (description of element as text) & linefeed
+      end try
+    end repeat
+    return report
+  end tell
+end timeout
+A
 # Nothing is running in the app, so it must agree to quit.
 osascript -e 'with timeout of 20 seconds' -e 'tell application id "io.github.baobaoit.baoefi" to quit' -e 'end timeout' || echo "Could not ask the app to quit"
 for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || { PID=; break; }; sleep 0.5; done

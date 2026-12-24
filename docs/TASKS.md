@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong. Chờ kết quả CI |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong. CI đang dừng, chờ bạn cho chạy lại |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -50,6 +50,9 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F19 | USB bị hỏng khi đang ghi rồi vứt đi: app chờ khôi phục nó mãi và chặn ghi mọi ổ khác | Ổ không còn cắm thì có nút **Give Up This Drive**, có hỏi lại | T4.6 |
 | F20 | Bấm Discard thì bản để sửa (200 MB) vẫn nằm lại trên máy, F5 chỉ mới lo trường hợp ghi xong | Kết thúc phiên bằng cách nào cũng xoá. Bản còn sót khi app bị tắt thì xoá ở lần mở sau | T4.4 |
 | F21 | Đang đọc thư mục mà mở một Backup rồi Cancel thì màn hình kẹt ở "Reading" | Không mở được Backup khi đang đọc thư mục hoặc đang tải `ocvalidate` | T4.4, T4.7 |
+| F22 | Ảnh chụp thật: bản Backup sắp khôi phục bị ghi nhầm là "Before the current work", mất nhãn "Known good" | Chỉ bản mà phiên sửa bắt đầu từ đó mới có nhãn này | T4.7 |
+| F23 | Ảnh chụp thật: khi có lỗi, phần giải thích lỗi nằm khuất dưới danh sách, phải cuộn mới thấy | Còn lỗi thì chỉ mở sẵn nhóm có lỗi, giống mockup | T4.4 |
+| F24 | Ảnh chụp thật: lý do khoá ổ nhân bản bị cắt cụt. Khi đang ghi thì ổ đang chọn mất tô sáng. Giá trị dính sát vào tên mục | Cho xuống dòng, giữ tô sáng, canh phải như mockup | T4.2, T4.8 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -137,7 +140,7 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 🟨 | T4.5 | Review | Hiện đủ thay đổi, ổ đích, Backup | 7 | US-08 |
 | 🟨 | T4.6 | Write | Đang ghi thì không đóng, không thoát được. Đủ 3 kiểu lỗi. Khôi phục thất bại thì cảnh báo đừng khởi động lại | 8 đến 10 | US-09 đến 11 |
 | 🟨 | T4.7 | Restore và quản lý Backup | Xoá phải hỏi lại. Backup hỏng thì khoá nút | 11 | US-12, 13 |
-| ⬜ | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
+| 🟨 | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
 | ⬜ | T4.9 | VoiceOver, bàn phím | Mọi nút có nhãn. Đi hết luồng chỉ bằng bàn phím | CI, Bạn | tất cả |
 
 ## Giai đoạn 5: Đóng gói, thử thật
@@ -185,3 +188,5 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | CI cuối giai đoạn 3 (51537855946): job `app` đạt 225 test. Theo dõi cắm rút ổ và trọn luồng Copy, Edit, Write, Restore trên ổ đĩa ảo đã chạy trên macOS 26 Intel với công cụ thật. **Cả lượt vẫn tính là fail**: 11/12 job đạt, `test (core)` bị giới hạn 900 giây của test cắt ngang khi bước cuối (khôi phục) còn đang đọc ổ ảo. Không có phép so sánh nào sai. Máy CI lần này chậm hơn từ trước khi `efi-safe` chạy (tạo ổ ảo 76 giây so với 42 giây), và phần `efi-safe` đã đổi không thêm lần đọc ghi ổ nào. Vì vậy nhiều khả năng là do máy chậm, nhưng **chưa chứng minh được** cho tới khi chạy lại |
 | 2026-12-24 | Tách nhóm `core` làm hai (`core` và `mounted`) để chạy song song, không bỏ bước nào. Bạn cho chạy một lượt CI, dùng chung cho bản sửa này và cuối giai đoạn 4 |
 | 2026-12-24 | Giai đoạn 4: đã viết xong view model (64 test) và các màn hình SwiftUI. Thêm F18 đến F21. Đã thử cố ý làm hỏng view model 13 kiểu, bổ sung test cho một kiểu chưa bị bắt. Màn hình SwiftUI chỉ biên dịch được trên Mac, nên chờ CI. Đóng gói `.app` cũng chờ lượt CI này |
+| 2026-12-24 | CI cuối giai đoạn 4 (51544788579): **fail**. Hai nhóm `core` và `mounted` vừa tách đều đạt, mỗi nhóm khoảng 8 phút. Job `screens` đạt: đủ 13 màn hình, mỗi màn hình có ảnh Light và Dark. Job `app` lỗi biên dịch ở `BaoEFIApp.swift`, nên test của app chưa chạy trong lượt này. Job `package` bị cắt sau 24 phút ở bước build và GitHub không giữ log, nên **chưa biết nguyên nhân** |
+| 2026-12-24 | Sửa tại đây, chưa chạy trên CI: lỗi biên dịch, F22 đến F24. Bước đóng gói giờ tự dừng sau 13 phút và in ra đang kẹt ở lệnh nào. Danh sách tên nút cho VoiceOver trong job `screens` chỉ đọc được nút của cửa sổ, không đọc được nút của app, nên chuyển sang đọc từ app thật trong job `package`. CI đang dừng, chờ bạn cho phép |

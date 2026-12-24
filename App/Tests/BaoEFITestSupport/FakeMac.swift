@@ -84,7 +84,8 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     func pendingWrite() async -> PendingWrite? { pending }
     /// Fails after the partition was written, when the result should be stored.
     var storingResultFails = false
-    func freeSpace() async -> Int? { 1000 }
+    var space: Int? = 1000
+    func freeSpace() async -> Int? { space }
     func setPendingWrite(_ write: PendingWrite?) async throws {
         if storingResultFails, calls.contains(where: { $0.hasPrefix("write ") || $0.hasPrefix("restore ") }) { throw Failure() }
         record(write == nil ? "forget write" : "remember write")

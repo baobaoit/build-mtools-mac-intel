@@ -85,8 +85,10 @@ struct FactBox: View {
 
     var body: some View {
         Box(items: facts) { fact in
-            LabeledContent(fact.name) {
-                Text(fact.value).foregroundStyle(fact.color)
+            HStack(alignment: .firstTextBaseline) {
+                Text(fact.name).foregroundStyle(.secondary)
+                Spacer()
+                Text(fact.value).foregroundStyle(fact.color).multilineTextAlignment(.trailing)
             }
             .accessibilityElement(children: .combine)
         }

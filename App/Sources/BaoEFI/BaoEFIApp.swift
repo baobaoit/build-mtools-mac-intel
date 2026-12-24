@@ -9,19 +9,18 @@ struct BaoEFIApp: App {
 
     var body: some Scene {
         Window("BaoEFI", id: "main") {
-            MainView(model: delegate.model)
+            MainView(model: .live)
         }
         .defaultSize(width: 1160, height: 760)
         .windowResizability(.contentMinSize)
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = AppModel(useCases: .live)
-
     /// The write would go on, but then nobody would see how it ends.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        model.askToClose() ? .terminateNow : .terminateCancel
+        AppModel.live.askToClose() ? .terminateNow : .terminateCancel
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
