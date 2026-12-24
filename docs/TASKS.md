@@ -180,7 +180,7 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R11 | Khôi phục EFI không đọc được (F37) | Khôi phục xong giống từng byte. Ghi lỗi mà vẫn không đọc được thì báo hỏng, không báo "chưa thay đổi" | Ổ hỏng thật |
 | 🟩 | R12 | Không quên EFI đang hỏng (F38) | Log cũ ghi "đã xong" không thay được log của lần ghi hỏng. Sửa xong thì tự quên | |
 | 🟩 | R13 | `ocvalidate` của bản OpenCore cũ (F39) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với file đúng và file sai | Bản 0.6.7 và 0.6.8 chỉ có cho Mac |
-| 🟩 | R14 | Bộ lọc của workflow `screens` (F40) | | Lần push này |
+| 🟩 | R14 | Bộ lọc của workflow `screens` (F40) | Push chỉ sửa code ngoài phần giao diện, workflow vẫn chạy (51591391152) | |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
@@ -240,3 +240,4 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | Workflow đóng gói đổi tên từ `package` thành `release`. Chốt cách đánh số `v0.x.y` cho tới khi ghi và khôi phục được trên SSD thật, lúc đó là `v1.0.0` (mục 9 của kế hoạch) |
 | 2026-12-24 | Lượt đầu tiên của workflow `screens` (51583818724): đạt, 1 máy Mac, 3 phút 39 giây. Đã xem đủ 34 ảnh, F35 đã hết. Còn một điểm chưa rõ: ảnh "Getting ready" ở Dark Mode có một chấm tròn tối, trống ở góc phải thanh tiêu đề, 16 ảnh Dark Mode khác không có. App không đặt nút nào ở đó. Theo dõi ở lượt sau |
 | 2026-12-24 | Review PR 1 thấy 5 lỗi (F36 đến F40), đã ghi trong PR. Đã sửa, test viết trước và đã thấy fail trước khi sửa (trừ R14, là cấu hình). Cố ý phá 7 chỗ sửa thì test bắt được cả 7. Chưa thử: ổ hỏng thật, và `efi-safe` mới trên máy Mac |
+| 2026-12-24 | Workflow `screens` cho các bản sửa của PR 1 (51591391152): đạt, 1 máy Mac, 3 phút. Đã xem đủ 34 ảnh, giống lượt trước. Chấm tròn tối ở "Getting ready" không còn, nên nhiều khả năng chỉ do lúc chụp |
