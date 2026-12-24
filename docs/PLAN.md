@@ -1,0 +1,155 @@
+# Kế hoạch: app EFI Safe (SwiftUI)
+
+| | |
+|---|---|
+| Trạng thái | **Bản nháp, chờ duyệt** |
+| Cập nhật | 2026-12-24 |
+| Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), `TASKS.md` (viết sau khi kế hoạch và user story được duyệt) |
+
+## 1. Mục tiêu
+
+Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân vùng EFI mà không mount EFI, và không để lại EFI hỏng khi có lỗi.
+
+**Không làm trong bản đầu:** sửa nội dung `config.plist`, nâng cấp OpenCore, tự tải kext, hỗ trợ Vault, USB định dạng MBR, phát hành cho người khác.
+
+## 2. Những gì đã chốt
+
+| # | Quyết định |
+|---|---|
+| D1 | App là lớp vỏ. Mọi thao tác đọc, ghi, khôi phục phân vùng do `efi-safe` làm |
+| D2 | Không mount EFI, không dùng Finder, `cp` hay driver FAT của macOS |
+| D3 | Luồng 4 bước: Copy, Edit, Review, Write |
+| D4 | Bước Edit: chọn thư mục chứa `config.plist`. App chỉ đọc thư mục này |
+| D5 | Chép `config.plist`, `Kexts`, `ACPI`, `Drivers`. Bỏ qua `OpenCore.efi`, `Tools`, `Resources` |
+| D6 | `config.plist` quyết định kext nào được chép, giữ, xoá hay chặn (mục 4) |
+| D7 | ACPI và Drivers: chỉ chép file được khai báo, bỏ qua file thừa, không xoá gì trên EFI |
+| D8 | Tự nhận diện phiên bản OpenCore từ `OpenCore.efi`, tự tải `ocvalidate` đúng phiên bản. Không có danh sách để chọn |
+| D9 | Không nhận diện được phiên bản, `ocvalidate` báo lỗi, hoặc bất kỳ kiểm tra nào hỏng: **chặn ghi** |
+| D10 | Giao diện tiếng Anh, chỉ bạn dùng, không có tài khoản Apple Developer |
+| D11 | Bố cục 11 màn hình đã duyệt |
+
+## 3. Kiến trúc (Domain-Driven Design)
+
+```
+Presentation     SwiftUI views, view models
+     │
+Application      use case: CopyEFI, PrepareEdit, WriteEFI, RestoreBackup...
+     │
+Domain           luật nghiệp vụ, Swift thuần, không biết gì về ổ đĩa, mạng, giao diện
+     ▲
+Infrastructure   gọi efi-safe, mtools, ocvalidate, tải từ GitHub, đọc thư mục
+```
+
+Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai báo protocol (port), Infrastructure hiện thực chúng. Nhờ vậy test được toàn bộ luật nghiệp vụ mà không cần ổ đĩa thật.
+
+### Hai vùng nghiệp vụ (bounded context)
+
+| Vùng | Trách nhiệm | Khái niệm chính |
+|---|---|---|
+| **EFI Safety** | Chép, sao lưu, ghi, khôi phục | `EFIPartition`, `Backup`, `EditSession`, `WriteOutcome` |
+| **OpenCore Rules** | Hiểu nội dung EFI và quyết định thay đổi | `OpenCoreVersion`, `SourceFolder`, `ConfigDeclarations`, `ChangePlan`, `CheckReport` |
+
+### Từ vựng chung
+
+| Từ | Nghĩa |
+|---|---|
+| EFI Partition | Phân vùng EFI trên SSD hoặc USB, xác định bằng UUID, không bằng tên `disk0s1` |
+| Backup | Bản chép nguyên trạng của EFI, không bao giờ bị sửa |
+| Working Copy | Bản chép để sửa |
+| Source Folder | Thư mục của bạn có `config.plist` |
+| Change Plan | Danh sách thay đổi: Replace, Update, Add, Remove, Keep, Unchanged, Blocked |
+| Check Report | Kết quả mọi kiểm tra. Có một lỗi là không được ghi |
+| Edit Session | Một lần làm việc, từ Copy đến Write, trên một phân vùng |
+
+### Luật bất biến (mỗi luật phải có test)
+
+1. Không thể tạo yêu cầu ghi nếu Check Report còn lỗi.
+2. Không thể tạo yêu cầu ghi nếu chưa có Backup.
+3. Đọc lại Source Folder thì kết quả kiểm tra cũ hết hiệu lực.
+4. Edit Session chỉ ghi được vào đúng phân vùng đã chép ra.
+5. Sau khi ghi xong, Edit Session kết thúc. Muốn sửa tiếp phải Copy lại.
+
+## 4. Luật thay đổi file
+
+**Kext**
+
+| Trong thư mục | `config.plist` khai báo | Trên EFI | Kết quả |
+|---|---|---|---|
+| Có | Có | Không | Add |
+| Có | Có | Có, khác | Update |
+| Có | Có | Có, giống | Unchanged |
+| Không | Có | Có | Keep |
+| Không | Không | Có | Remove |
+| Có | Không | Bất kỳ | **Blocked** |
+| Không | Có | Không | **Blocked** |
+
+Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext con (PlugIns) nào của nó được khai báo. Update nghĩa là xoá hẳn bản cũ rồi chép bản mới.
+
+**Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục, không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, `ocvalidate` không báo lỗi.
+
+## 5. Cách viết code
+
+**TDD theo Red, Yellow, Green** cho từng hành vi nhỏ:
+
+| Bước | Việc làm | Điều kiện sang bước sau |
+|---|---|---|
+| Red | Viết test trước | Test chạy và fail đúng lý do |
+| Yellow | Viết lượng code ít nhất để test đạt | Test đạt |
+| Green | Dọn code, bỏ trùng lặp | Toàn bộ test vẫn đạt, rồi mới commit |
+
+**Các tầng test**
+
+| Tầng | Kiểm tra gì | Cần máy Mac? |
+|---|---|---|
+| Domain | Mọi luật ở mục 3 và 4 | Không |
+| Application | Use case với các port giả | Không |
+| Infrastructure | Gọi `efi-safe`, mtools, `ocvalidate` thật trên image và ổ ảo | Có |
+| Presentation | View model: trạng thái nút, thông báo, chuyển bước | Có |
+| Máy thật | USB trước, SSD sau, có boot thử | Máy của bạn |
+
+**SwiftUI**
+
+- `NavigationSplitView`, `Form`, `Table` và các thành phần có sẵn của macOS 26, không tự vẽ lại.
+- View nhỏ, không chứa luật nghiệp vụ. Trạng thái nằm trong model `@Observable` chạy trên `@MainActor`.
+- Mỗi màn hình có trạng thái dạng `enum`, để không tồn tại trạng thái vô lý như "đang ghi" và "chưa chép" cùng lúc.
+- Swift 6 strict concurrency, `async/await`. Việc nặng không chạy trên luồng giao diện.
+- Truyền phụ thuộc qua initializer, không dùng singleton.
+- Mỗi màn hình có Preview với dữ liệu giả, hỗ trợ VoiceOver, bàn phím, Dark Mode.
+- Không dùng thư viện ngoài.
+
+## 6. Các giai đoạn
+
+| GĐ | Nội dung | Xong khi |
+|---|---|---|
+| 0 | **Gỡ rủi ro trước.** Thử xin quyền admin từ app không có chữ ký. Thử `efi-safe` trên USB thật. Làm rõ vì sao test CI đôi khi bị đơ | Ghi được USB thật từ một app thử nghiệm, và boot được USB đó |
+| 1 | Domain | Mọi luật ở mục 3 và 4 có test đạt |
+| 2 | Application | Chạy trọn luồng Copy đến Write bằng port giả, gồm cả các nhánh lỗi |
+| 3 | Infrastructure | Chạy trọn luồng trên ổ ảo với công cụ thật |
+| 4 | Presentation | Đủ 11 màn hình, đúng mockup, nút bị khoá đúng lúc |
+| 5 | Đóng gói và thử thật | Ghi SSD thật thành công, máy boot được, khôi phục được từ backup |
+
+Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì các giai đoạn sau phải thiết kế lại.
+
+## 7. Rủi ro
+
+| Rủi ro | Cách xử lý |
+|---|---|
+| macOS chặn ghi vào EFI hoặc chặn app không chữ ký xin quyền admin | Thử ở giai đoạn 0. Phương án lùi: app chuẩn bị mọi thứ, bạn chạy lệnh ghi trong Terminal |
+| Test CI trên macOS đôi khi bị đơ, chưa rõ nguyên nhân | Không chạy lại CI khi chưa được bạn đồng ý. Tìm nguyên nhân ở giai đoạn 0 |
+| Mất điện lúc ghi | Không loại bỏ được. Có backup và USB cứu hộ |
+| OpenCore ra bản mới | App tải gói chính thức mới và tính mã băm để nhận diện |
+
+## 8. Một task được coi là xong khi
+
+- Có test viết trước, đã thấy fail, rồi đạt.
+- Toàn bộ test cũ vẫn đạt.
+- Đúng tầng kiến trúc, không phụ thuộc ngược.
+- `TASKS.md` được cập nhật.
+
+## 9. Câu hỏi đang mở
+
+| # | Câu hỏi | Trả lời |
+|---|---|---|
+| Q1 | "Red, Yellow, Green" ở mục 5 có đúng ý bạn không? | |
+| Q2 | Chạy test Swift ở đâu? | |
+| Q3 | Backup giữ bao lâu? | |
