@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong, chờ CI |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong. CI đang dừng, chờ bạn cho chạy lại |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -182,5 +182,6 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | CI (51529044479) đạt toàn bộ: `build`, `local`, `spike` và 8 nhóm test trên macOS 26 Intel. App bị tắt khi đang khôi phục thì việc khôi phục vẫn chạy đến hết. Giai đoạn 0 chỉ còn T0.8 |
 | 2026-12-24 | Chốt tên app là BaoEFI. Đã đổi tên các module, hộp thoại mật khẩu và tài liệu. App thử nghiệm giữ tên cũ vì đang được dùng để thử USB |
 | 2026-12-24 | Giai đoạn 3: xong T3.1 đến T3.3 và T3.5 đến T3.11, tổng cộng 225 test. Trọn luồng Copy, Edit, Write, Restore đã chạy tại đây với OpenCore 1.0.8, `ocvalidate`, mtools và `efi-safe` thật, chỉ lệnh riêng của macOS là giả. Phép kiểm tra file bị cắt cụt đã thử trên 258 file thật (driver OpenCore, Lilu, VirtualSMC, WhateverGreen, AppleALC, NVMeFix, RTL8111, IntelMausi, HfsPlus): không báo nhầm file nào. T3.4 và T3.12 chờ lượt CI cuối giai đoạn 3. Thêm F14 đến F17 |
-| 2026-12-24 | CI cuối giai đoạn 3 (51537855946): job `app` đạt 225 test. Theo dõi cắm rút ổ và trọn luồng Copy, Edit, Write, Restore trên ổ đĩa ảo đã chạy trên macOS 26 Intel với công cụ thật. Giai đoạn 3 xong |
+| 2026-12-24 | CI cuối giai đoạn 3 (51537855946): job `app` đạt 225 test. Theo dõi cắm rút ổ và trọn luồng Copy, Edit, Write, Restore trên ổ đĩa ảo đã chạy trên macOS 26 Intel với công cụ thật. **Cả lượt vẫn tính là fail**: 11/12 job đạt, `test (core)` bị giới hạn 900 giây của test cắt ngang khi bước cuối (khôi phục) còn đang đọc ổ ảo. Không có phép so sánh nào sai. Máy CI lần này chậm hơn từ trước khi `efi-safe` chạy (tạo ổ ảo 76 giây so với 42 giây), và phần `efi-safe` đã đổi không thêm lần đọc ghi ổ nào. Vì vậy nhiều khả năng là do máy chậm, nhưng **chưa chứng minh được** cho tới khi chạy lại |
+| 2026-12-24 | Tách nhóm `core` làm hai (`core` và `mounted`) để chạy song song, không bỏ bước nào. Chưa chạy trên CI, chờ bạn cho phép |
 | 2026-12-24 | Giai đoạn 4: đã viết xong view model (64 test) và các màn hình SwiftUI. Thêm F18 đến F21. Đã thử cố ý làm hỏng view model 13 kiểu, bổ sung test cho một kiểu chưa bị bắt. Màn hình SwiftUI chỉ biên dịch được trên Mac, nên chờ CI. Đóng gói `.app` cũng chờ lượt CI này |

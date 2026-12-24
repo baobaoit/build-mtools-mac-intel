@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
 # Never touches a physical disk.
-# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun|crash|clone|dialog|quit>
+# Usage: tests/e2e.sh <dir containing the binaries> <core|mounted|guards|faults|dryrun|crash|clone|dialog|quit>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
 W=$(mktemp -d); DISK=
@@ -71,19 +71,30 @@ sudo diskutil mount readOnly "$EFI"
 MP=$(diskutil info "$EFI" | sed -n 's/^ *Mount Point: *//p')
 sudo diff -r "$W/OC/Kexts" "$MP/EFI/OC/Kexts"
 sudo cmp "$W/payload" "$MP/EFI/OC/a long file name.bin"
+sudo diskutil unmount "$EFI"
+
+echo "== restore brings back the first backup"
+efi-safe restore "$W/a"
+[ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
+;;
+mounted)
+efi-safe pull "$EFI" "$W/a"
+add_files "$W/a"
+# Something else changes the EFI after the pull.
+sudo dd if="$W/a/work.img" of="/dev/r$EFI" bs=1m 2>/dev/null
+changed=$(hash_dev)
+[ "$changed" = "$(shasum -a 256 < "$W/a/work.img")" ] || fail "the EFI was not changed"
+sudo diskutil mount readOnly "$EFI"
 
 echo "== unmounts a mounted EFI, then refuses because it changed since pull"
 refuses "is mounted; unmounting.*changed since pull" flat efi-safe push "$W/a"
+[ "$(hash_dev)" = "$changed" ] || fail "partition was modified"
 
 echo "== pulls from an EFI that is mounted"
 sudo diskutil mount readOnly "$EFI"
 diskutil info -plist "$EFI" | grep -A1 Size
 efi-safe pull "$EFI" "$W/m"
 mdir -i "$W/m/work.img" ::/EFI/OC/config.plist
-
-echo "== restore brings back the first backup"
-efi-safe restore "$W/a"
-[ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
 ;;
 guards)
 efi-safe pull "$EFI" "$W/b"
