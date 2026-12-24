@@ -5,7 +5,6 @@ import SwiftUI
 /// The whole window.
 public struct MainView: View {
     @Bindable private var model: AppModel
-    @State private var listAttempt = 0
 
     public init(model: AppModel) {
         _model = Bindable(model)
@@ -28,12 +27,13 @@ public struct MainView: View {
             Button("OK") {}
         }
         .task { await model.launch() }
-        .task(id: listAttempt) { await model.followPartitions() }
+        .task { await model.followPartitions() }
     }
 
     @ViewBuilder private var screen: some View {
         switch model.screen {
         case .starting: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .unsettled: UnsettledView(model: model)
         case .start: start
         case .copying(let stage): CopyingView(model: model, stage: stage)
         case .identifying: IdentifyingView(model: model)
@@ -53,7 +53,7 @@ public struct MainView: View {
             ContentUnavailableView {
                 Label("The drives could not be listed", systemImage: "exclamationmark.triangle")
             } actions: {
-                Button("Try Again") { listAttempt += 1 }
+                Button("Try Again") { Task { await model.refresh() } }.disabled(!model.canRefresh)
             }
         } else if model.partitions?.entries.isEmpty == false {
             ContentUnavailableView(

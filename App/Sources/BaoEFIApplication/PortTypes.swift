@@ -23,6 +23,8 @@ public enum ApplyFailure: Error, Hashable {
 
 public enum DownloadFailure: Error, Hashable {
     case offline
+    /// Stopped because it took too long, twice.
+    case tooSlow
     /// The downloaded ocvalidate reports another version than the one asked for.
     case wrongVersion
     case other(String)
@@ -80,7 +82,9 @@ public struct PreparedFolder: Hashable, Sendable {
 /// Remembered before a write starts, so that its result can be shown even if the app quits.
 public struct PendingWrite: Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
-        case edit, restore
+        case edit, restoreOpenCore
+        /// Of the whole partition.
+        case restore
     }
 
     public let backup: Backup
@@ -95,10 +99,28 @@ public struct PendingWrite: Hashable, Sendable {
     }
 }
 
+/// How a write to a partition ended.
+public struct FinishedWrite: Hashable, Sendable {
+    public let write: PendingWrite
+    public let outcome: WriteOutcome
+
+    public init(write: PendingWrite, outcome: WriteOutcome) {
+        self.write = write
+        // For efi-safe, an image with another EFI/OC is an edited one.
+        self.outcome = write.kind == .restoreOpenCore && outcome == .written ? .restored : outcome
+    }
+}
+
+/// There is a record of a write, but it cannot be read. The write may have damaged a partition.
+public struct UnreadableRecord: Error, Hashable {
+    public init() {}
+}
+
 public enum WriteStatus: Hashable, Sendable {
+    /// Or cut off before anything was written.
     case notStarted
     case running(Stage)
     case finished(WriteOutcome)
-    /// Not finished and no longer running.
+    /// It had begun to write, did not finish and is no longer running.
     case cutOff
 }

@@ -24,6 +24,34 @@ struct WritingView: View {
     }
 }
 
+/// The record of the last write cannot be read, and its log does not tell enough.
+struct UnsettledView: View {
+    let model: AppModel
+    @State private var isAskingToIgnore = false
+
+    var body: some View {
+        ScreenLayout {
+            VStack(spacing: 16) {
+                Hero(
+                    symbol: "questionmark.circle", color: .orange, title: "It is not known how the last write ended",
+                    text: "The record of that write cannot be read. If it was cut off, the EFI of that drive may be damaged."
+                )
+                Callout(symbol: "clock.arrow.circlepath", color: .orange, text: "To be safe, choose the drive and then a backup on the left. The whole EFI partition goes back to that backup.")
+                Callout(symbol: "info.circle", text: "If this Mac and your other drives start without problems, you can ignore this.")
+            }
+            .frame(maxWidth: 480)
+        } buttons: {
+            Spacer()
+            Button("Ignore…") { isAskingToIgnore = true }
+        }
+        .confirmationDialog("Ignore the last write?", isPresented: $isAskingToIgnore) {
+            Button("Ignore", role: .destructive) { Task { await model.ignoreUnreadableRecord() } }
+        } message: {
+            Text("The app will no longer remember that an EFI may be damaged. Your backups are kept.")
+        }
+    }
+}
+
 struct FinishedView: View {
     let model: AppModel
     let finished: AppModel.Finished
@@ -39,7 +67,7 @@ struct FinishedView: View {
     var body: some View {
         ScreenLayout {
             VStack(spacing: 16) {
-                Hero(symbol: symbol, color: color, title: Texts.title(of: finished.outcome), text: Texts.details(of: finished.outcome, drive: drive))
+                Hero(symbol: symbol, color: color, title: Texts.title(of: finished.outcome, kind), text: Texts.details(of: finished.outcome, kind, drive: drive))
                 StepBox(steps: ProgressStep.finished(finished, device: partition?.device ?? "the drive"))
                 if finished.wasResumed {
                     Callout(symbol: "info.circle", text: "This is the result of a write from the last time the app was open.")
@@ -50,7 +78,7 @@ struct FinishedView: View {
         } buttons: {
             Button("Show Log") { Task { log = await model.log().map { Log(text: $0) } } }
             if finished.outcome == .written {
-                Button("Export Backup…") { isExporting = true }
+                Button("Export Backup…") { isExporting = true }.disabled(!model.canExport)
             }
             Spacer()
             if finished.canGoBackToEdit { Button("Back to Edit") { model.backToEdit() } }
@@ -72,6 +100,7 @@ struct FinishedView: View {
         }
     }
 
+    private var kind: AppModel.Writing.Kind { finished.writing.kind }
     private var partition: EFIPartition? { model.partition(finished.partition) }
     private var drive: String { partition?.driveName ?? "the drive" }
 

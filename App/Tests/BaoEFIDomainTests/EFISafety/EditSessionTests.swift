@@ -118,7 +118,7 @@ struct EditSessionTests {
         #expect(session.state == .open)
     }
 
-    @Test("A cancelled repair does not make the partition safe again", arguments: WriteOutcome.Reason.allCases)
+    @Test("A cancelled repair does not make the partition safe again", arguments: WriteOutcome.Reason.all)
     func cancelledRepair(reason: WriteOutcome.Reason) throws {
         var session = try checkedSession()
         session.finishWrite(.damaged)
@@ -128,7 +128,7 @@ struct EditSessionTests {
 
     @Test("Only two outcomes leave the partition in doubt")
     func doubt() {
-        let all: [WriteOutcome] = [.written, .restored, .rolledBack, .damaged, .interrupted] + WriteOutcome.Reason.allCases.map { .notWritten($0) }
+        let all: [WriteOutcome] = [.written, .restored, .rolledBack, .damaged, .interrupted] + WriteOutcome.Reason.all.map { .notWritten($0) }
         #expect(all.filter(\.mayBeDamaged) == [.damaged, .interrupted])
     }
 }

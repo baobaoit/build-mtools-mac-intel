@@ -42,9 +42,11 @@ final class StandIns: Sendable {
     var source: FolderPath { FolderPath(folder.appending(path: "My OC").path) }
 
     func fake(_ command: String, _ script: String) throws {
-        let file = folder.appending(path: "bin/\(command)")
-        try Data("#!/bin/bash\n\(script)\n".utf8).write(to: file)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        let text = folder.appending(path: "\(command).txt")
+        try Data("#!/bin/bash\n\(script)\n".utf8).write(to: text)
+        // A process that another test starts right now can keep a file open that this one is writing, and
+        // such a file cannot be run. So the one to run is written by a process of its own.
+        try sh("install -m 755 '\(command).txt' 'bin/\(command)'; rm '\(command).txt'")
     }
 
     /// Runs a script in the folder; `$DEVICE` is the partition.
@@ -89,8 +91,8 @@ final class StandIns: Sendable {
     struct ShellFailed: Error { let script: String }
 
     /// A saved backup of the partition.
-    func backup() async throws -> Backup {
-        let store = store
+    func backup(in other: FileBackupStore? = nil) async throws -> Backup {
+        let store = other ?? store
         let draft = try await store.newDraft()
         let digest = try await device.copy(partition, to: draft) { _ in }
         let backup = Backup(id: draft.id, partition: partition.id, size: partition.size, digest: digest, createdAt: Timestamp(secondsSince1970: 1_798_000_000), isKnownGood: false)
@@ -99,9 +101,13 @@ final class StandIns: Sendable {
     }
 
     /// Changes the working copy like an edit would, and returns the request to write it.
-    func edited(_ backup: Backup) async throws -> WriteRequest {
+    func edited(_ backup: Backup, adding folder: String? = nil) async throws -> WriteRequest {
         let work = folders.image(.workingCopy(backup)).path
         try sh("cp '\(folders.image(.original(backup)).path)' '\(work)'; chmod u+w '\(work)'; echo new > new.txt; mcopy -i '\(work)' new.txt ::/EFI/new.txt")
+        if let folder {
+            let folders = folder.split(separator: "/").indices.map { "'::/" + folder.split(separator: "/")[...$0].joined(separator: "/") + "'" }.dropFirst()
+            try sh("mmd -D s -i '\(work)' \(folders.joined(separator: " ")) </dev/null || true; mdir -i '\(work)' '::\(folder)' >/dev/null")
+        }
         let digest = FileDigest(try sh("sha256sum '\(work)'").split(separator: " ")[0].description)
         var session = try EditSession(partition: partition, backup: backup)
         let edit = try session.startEdit()

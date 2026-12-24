@@ -150,8 +150,11 @@ struct StepListTests {
     @Test("While a restore first backs up the current EFI, nothing looks written yet")
     func restoreSteps() {
         let steps = ProgressStep.writing(writing(.restore, [.checking, .reading, .verifying]), device: drive)
-        #expect(steps.map(\.title) == ["Back up the current EFI", "Write the backup to disk0s1", "Read it back and compare"])
+        #expect(steps.map(\.title) == ["Check the backup", "Write the backup to disk0s1", "Read it back and compare"])
         #expect(steps.map(\.state) == [.current, .waiting, .waiting])
+        let openCore = ProgressStep.writing(writing(.restoreOpenCore, [.checking, .reading, .verifying]), device: drive)
+        #expect(openCore.map(\.title) == ["Back up the current EFI", "Write EFI/OC from the backup to disk0s1", "Read it back and compare"])
+        #expect(openCore.map(\.state) == [.current, .waiting, .waiting])
     }
 
     @Test("The step that waits for the password says so")
@@ -207,10 +210,9 @@ struct NameTests {
     @Test("After a restore, the version is the one of the backup")
     func openCoreAfterRestore() async {
         let app = await TestApp()
-        await app.mac.set { $0.saved = [.sample()]; $0.outcome = .restored }
+        await app.mac.set { $0.saved = [.sample()]; $0.backupFiles["old"] = ["OpenCore.efi": "77"] }
         await app.go(to: .start)
         await app.model.copy()
-        await app.mac.set { $0.efi["OpenCore.efi"] = "77" }
         await app.model.askToRestore(.sample())
         await app.model.restore()
         #expect(app.model.subtitle(of: .ssd) == "OpenCore not recognized · disk0s1")
@@ -226,7 +228,32 @@ struct NameTests {
         (WriteOutcome.written, false), (.rolledBack, false), (.notWritten(.changed), false), (.damaged, true), (.interrupted, true),
     ])
     func restart(outcome: WriteOutcome, warns: Bool) {
-        let text = Texts.title(of: outcome) + " " + Texts.details(of: outcome, drive: "Internal SSD")
-        #expect(text.lowercased().contains("not restart") == warns)
+        for kind in [AppModel.Writing.Kind.edit, .restoreOpenCore, .restore, .repair] {
+            let text = Texts.title(of: outcome, kind) + " " + Texts.details(of: outcome, kind, drive: "Internal SSD")
+            #expect(text.lowercased().contains("not restart") == warns)
+        }
+    }
+
+    @Test("When efi-safe refuses to write, its reason is shown")
+    func refused() {
+        let outcome = WriteOutcome.notWritten(.refused("Empty kext: /EFI/OC/Kexts/A.kext"))
+        #expect(Texts.title(of: outcome, .edit) == "The last check stopped the write")
+        #expect(Texts.details(of: outcome, .edit, drive: "Internal SSD") == "Nothing was written. Empty kext: /EFI/OC/Kexts/A.kext")
+    }
+
+    @Test("A restore says how much of the EFI it put back")
+    func restored() {
+        #expect(Texts.title(of: .restored, .restoreOpenCore) == "EFI/OC restored and verified")
+        #expect(Texts.details(of: .restored, .restoreOpenCore, drive: "Internal SSD") == "EFI/OC of Internal SSD is again as it was in the backup. The files outside it have not changed.")
+        #expect(Texts.title(of: .restored, .restore) == "Backup restored and verified")
+        #expect(Texts.details(of: .rolledBack, .restoreOpenCore, drive: "Internal SSD") == "Internal SSD is as it was before the restore.")
+    }
+
+    @Test("Why a restore was not possible")
+    func restoreErrors() {
+        #expect(Texts.message(for: ApplyFailure.full(needed: 5_000_000, available: 2_000_000)) == "There is not enough free space on the EFI partition. 2930 KB more are needed.")
+        #expect(Texts.message(for: ApplyFailure.full(needed: 1025, available: 1024)) == "There is not enough free space on the EFI partition. 1 KB more is needed.")
+        #expect(Texts.message(for: OpenCoreRestore.Refusal.alreadyTheSame) == "EFI/OC is already the same as in this backup. Nothing was written.")
+        #expect(Texts.message(for: OpenCoreRestore.Refusal.notInBackup) == "This backup contains no files in EFI/OC.")
     }
 }

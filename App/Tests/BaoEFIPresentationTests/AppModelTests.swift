@@ -128,9 +128,83 @@ struct SidebarTests {
         #expect(app.model.partitions == nil)
         #expect(app.model.cannotListDrives)
         await app.mac.set { $0.listFails = false }
-        await app.model.followPartitions()
+        await app.model.refresh()
         #expect(app.model.partitions?.entries.count == 2)
         #expect(!app.model.cannotListDrives)
+        #expect(app.model.selection == EFIPartition.ssd.id)
+    }
+
+    @Test("Refresh lists the drives again and keeps the old list until then")
+    func refresh() async {
+        let app = await TestApp()
+        await app.go(to: .start)
+        #expect(app.model.canRefresh)
+        #expect(!app.model.isRefreshing)
+        await app.mac.set { $0.connected = [.ssd] }
+        await app.during("list drives", { await app.model.refresh() }) {
+            #expect(app.model.isRefreshing)
+            #expect(!app.model.canRefresh)
+            #expect(app.model.partitions?.entries.count == 2)
+        }
+        #expect(!app.model.isRefreshing)
+        #expect(app.model.partitions?.entries.count == 1)
+    }
+
+    @Test("When a refresh fails, the old list stays, with the time it was made")
+    func refreshFails() async {
+        let app = await TestApp()
+        await app.go(to: .start)
+        await app.mac.set { $0.listFails = true }
+        await app.model.refresh()
+        #expect(app.model.cannotListDrives)
+        #expect(app.model.partitions?.entries.count == 2)
+        #expect(app.model.listedAt == Timestamp(secondsSince1970: 1_798_000_000))
+        #expect(app.model.canRefresh)
+        #expect(app.model.message == nil, "it is said next to the list")
+        await app.mac.set { $0.listFails = false }
+        await app.model.refresh()
+        #expect(!app.model.cannotListDrives)
+    }
+
+    @Test("The list still follows the drives after it could not be made once")
+    func followsAfterError() async {
+        let app = await TestApp()
+        await app.mac.set { $0.listFails = true }
+        await app.model.launch()
+        let task = Task { await app.model.followPartitions() }
+        while !app.model.cannotListDrives { await Task.yield() }
+        await app.mac.set { $0.listFails = false }
+        await app.mac.connect([.ssd, .usb])
+        while app.model.partitions == nil { await Task.yield() }
+        #expect(!app.model.cannotListDrives)
+        await app.mac.finishChanges()
+        await task.value
+    }
+
+    @Test("An older list that arrives late does not replace a newer one")
+    func lateList() async {
+        let app = await TestApp()
+        await app.go(to: .start)
+        await app.during("list drives", { await app.model.refresh() }) {
+            await app.mac.set { $0.pausePoint = nil; $0.connected = [.ssd] }
+            await app.model.followPartitions()
+            #expect(app.model.partitions?.entries.count == 1)
+        }
+        #expect(app.model.partitions?.entries.count == 1)
+        #expect(!app.model.isRefreshing)
+    }
+
+    @Test("No refresh while copying or writing", arguments: ["copy", "write"])
+    func noRefresh(during call: String) async {
+        let app = await TestApp()
+        await app.go(to: call == "copy" ? .start : .review)
+        await app.during(call, { if call == "copy" { await app.model.copy() } else { await app.model.write() } }) {
+            #expect(!app.model.canRefresh)
+            await app.mac.set { $0.connected = [.ssd] }
+            await app.model.refresh()
+            #expect(app.model.partitions?.entries.count == 2)
+        }
+        #expect(app.model.canRefresh)
     }
 
     @Test("Shows only the backups of the selected drive, newest first, and the size of all")
@@ -356,15 +430,16 @@ struct EditModelTests {
         default: app.model.done()
         }
         await app.model.cleanUp?.value
-        #expect(await app.mac.calls.filter { $0 == "delete working copy" }.count == 1)
+        // A restore has a working copy of its own.
+        #expect(await app.mac.calls.filter { $0 == "delete working copy" }.count == (end == "restore" ? 2 : 1))
     }
 
-    @Test("Working copies that were left behind are deleted at the next start")
+    @Test("Drafts and working copies that were left behind are deleted at the next start")
     func leftovers() async {
         let app = await TestApp()
         await app.mac.set { $0.saved = [.sample(), .sample(of: .usb, id: "usb")] }
         await app.model.launch()
-        #expect(await app.mac.calls == ["delete working copy", "delete working copy"])
+        #expect(await app.mac.calls == ["remove forgotten drafts", "delete working copy", "delete working copy"])
     }
 
     @Test("Discarding while the folder is being read deletes the working copy afterwards")
@@ -537,7 +612,7 @@ struct WriteModelTests {
         // A backup of another drive does not repair this one.
         await app.model.askToRestore(.sample())
         guard case .askingToRestore(let question) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
-        #expect(!question.isRepair)
+        #expect(question.scope != .repair)
         app.model.cancelRestore()
 
         await app.mac.set { $0.connected = [.ssd, .usb] }
@@ -654,15 +729,57 @@ struct BackupModelTests {
         #expect(await app.mac.calls.isEmpty)
     }
 
-    @Test("Restoring backs up the current EFI first, then says how it ended")
+    @Test("Restoring backs up the current EFI first, replaces EFI/OC, then says how it ended")
     func restore() async {
-        await app.mac.set { $0.outcome = .restored }
         await app.model.askToRestore(.sample())
-        await app.during("restore", { await app.model.restore() }) { #expect(!app.model.canClose) }
+        #expect(asking?.scope == .openCore)
+        await app.during("write", { await app.model.restore() }) { #expect(!app.model.canClose) }
         guard case .finished(let finished) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
         #expect(finished.outcome == .restored)
+        #expect(finished.writing.kind == .restoreOpenCore)
         #expect(app.model.step == nil)
         #expect(app.model.backups.map(\.id).sorted() == ["draft", "old"])
+        #expect(await app.model.log() == "log of draft", "the write belongs to the backup made right before it")
+    }
+
+    @Test("If more than EFI/OC is damaged, it asks before the whole partition is restored")
+    func wholePartition() async {
+        await app.mac.set { $0.fileSystemMessage = "bad chain" }
+        await app.model.askToRestore(.sample())
+        await app.model.restore()
+        guard case .wholePartition(let damaged)? = asking?.scope else { Issue.record("\(app.model.screen)"); return }
+        #expect(damaged.finding == .fileSystem)
+        #expect(asking?.canRestore == true)
+        #expect(app.model.message == nil)
+        #expect(await !app.mac.calls.contains { $0.hasPrefix("write") || $0.hasPrefix("restore") })
+        #expect(app.model.reasonNotToDelete(app.model.backups.first { $0.id == "draft" }!) != nil)
+
+        await app.mac.set { $0.outcome = .restored }
+        await app.model.restore()
+        guard case .finished(let finished) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(finished.outcome == .restored)
+        #expect(finished.writing.kind == .restore)
+        #expect(await app.mac.calls.contains("restore old to disk0s1"))
+        #expect(await app.mac.calls.filter { $0.hasPrefix("copy") }.count == 1)
+    }
+
+    @Test("The whole partition is not restored if the person changes their mind")
+    func notWholePartition() async {
+        await app.mac.set { $0.efiUnreadable = true }
+        await app.model.askToRestore(.sample())
+        await app.model.restore()
+        app.model.cancelRestore()
+        #expect(app.model.screen == .start)
+        #expect(await !app.mac.calls.contains { $0.hasPrefix("write") || $0.hasPrefix("restore") })
+    }
+
+    @Test("When there is nothing to restore, it says so and stays at the question")
+    func same() async {
+        await app.mac.set { $0.efi = $0.backupFiles["old"]! }
+        await app.model.askToRestore(.sample())
+        await app.model.restore()
+        #expect(asking != nil)
+        #expect(app.model.message == "EFI/OC is already the same as in this backup. Nothing was written.")
     }
 
     @Test("Closing the password dialog leads back to the question")
@@ -703,8 +820,7 @@ struct BackupModelTests {
         #expect(app.model.note(for: before) == "Before the current work", "going back is still possible")
         #expect(app.model.note(for: good) == "Known good")
 
-        await app.mac.set { $0.outcome = .restored }
-        await app.during("restore", { await app.model.restore() }) { #expect(app.model.note(for: good) == "Known good") }
+        await app.during("write", { await app.model.restore() }) { #expect(app.model.note(for: good) == "Known good") }
         #expect(app.model.note(for: good) == "Known good")
     }
 
@@ -735,10 +851,82 @@ struct BackupModelTests {
 
     @Test("An export is compared, and says how it went")
     func export() async {
-        await app.model.export(.sample(), to: FolderPath("/Volumes/USB"))
-        #expect(app.model.message == "The backup was exported and compared.")
+        await app.during("export", { await app.model.export(.sample(), to: FolderPath("/Volumes/USB")) }) {
+            #expect(app.model.note(for: .sample()) == "Exporting…")
+            #expect(!app.model.canExport)
+            #expect(app.model.reasonNotToDelete(.sample()) == "This backup is being exported.")
+            #expect(!app.model.askToClose())
+            #expect(app.model.message == "Wait until the export has finished before you close the app.")
+        }
+        #expect(app.model.note(for: .sample()) == nil)
+        #expect(app.model.canExport)
+        #expect(app.model.message == "The backup was exported and compared with the original. If it is on another drive, eject that drive in Finder before you unplug it.")
         await app.mac.set { $0.exportDigest = FileDigest("ffff") }
         await app.model.export(.sample(), to: FolderPath("/Volumes/USB"))
         #expect(app.model.message == "The exported copy is not the same as the backup. Try again, or choose another drive.")
+    }
+}
+
+@MainActor
+@Suite("T4.11 The record of the last write cannot be read")
+struct UnreadableRecordTests {
+    let app: TestApp
+
+    init() async {
+        app = await TestApp()
+        await app.mac.set { $0.recordIsUnreadable = true; $0.saved = [.sample(), .sample(of: .usb, id: "usb")] }
+        await app.go(to: .start)
+    }
+
+    @Test("It asks, and the person can look at the backups of each drive")
+    func asks() async {
+        #expect(app.model.screen == .unsettled)
+        #expect(app.model.message == nil)
+        #expect(app.model.backups.map(\.id) == ["old"])
+        await app.model.copy()
+        app.model.select(EFIPartition.usb.id)
+        await app.model.reloadBackups()
+        #expect(app.model.screen == .unsettled)
+        #expect(app.model.backups.map(\.id) == ["usb"])
+    }
+
+    @Test("Ignoring it leads to the start")
+    func ignore() async {
+        await app.model.ignoreUnreadableRecord()
+        #expect(app.model.screen == .start)
+        #expect(await !app.mac.recordIsUnreadable)
+    }
+
+    @Test("Restoring a backup restores the whole partition and settles it")
+    func restore() async {
+        await app.mac.set { $0.outcome = .restored }
+        await app.model.askToRestore(.sample())
+        guard case .askingToRestore(let question) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(question.scope == .repair)
+        await app.model.restore()
+        guard case .finished(let finished) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(finished.outcome == .restored)
+        #expect(await app.mac.calls.contains("restore old to disk0s1"))
+        app.model.done()
+        #expect(app.model.screen == .start)
+        #expect(await app.mac.pending == nil)
+    }
+
+    @Test("Changing one's mind before the restore leads back to the question")
+    func cancel() async {
+        await app.model.askToRestore(.sample())
+        app.model.cancelRestore()
+        #expect(app.model.screen == .unsettled)
+    }
+
+    @Test("After a restore that did not happen, the drive that was chosen is the one to repair")
+    func cancelledRestore() async {
+        await app.mac.set { $0.outcome = .notWritten(.cancelled) }
+        await app.model.askToRestore(.sample())
+        await app.model.restore()
+        app.model.cancelRestore()
+        guard case .finished(let finished) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(finished.outcome == .interrupted)
+        #expect(finished.partition == EFIPartition.ssd.id)
     }
 }

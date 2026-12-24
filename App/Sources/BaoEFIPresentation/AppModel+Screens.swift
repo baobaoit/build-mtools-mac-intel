@@ -7,6 +7,8 @@ extension AppModel {
     public enum Screen: Hashable, Sendable {
         /// Finding out whether a write was still running when the app quit.
         case starting
+        /// Nobody but the person can tell how the last write ended.
+        case unsettled
         /// The selected drive, ready to be copied.
         case start
         case copying(Stage)
@@ -67,13 +69,15 @@ extension AppModel {
     public struct Writing: Hashable, Sendable {
         public enum Kind: Hashable, Sendable {
             case edit
+            case restoreOpenCore
+            /// Of the whole partition, after it was backed up.
             case restore
-            /// A restore of a damaged EFI, which is not backed up first.
+            /// Of the whole partition, which is not backed up because an earlier write has damaged it.
             case repair
         }
 
         public enum Phase: Hashable, Sendable {
-            /// Nothing has been written. A restore is backing up the current EFI.
+            /// Nothing has been written. A restore of EFI/OC is backing up the current EFI.
             case before
             case writing, verifying
             /// The write failed and the original is being put back.
@@ -114,9 +118,16 @@ extension AppModel {
     }
 
     public struct RestoreQuestion: Hashable, Sendable {
+        public enum Scope: Hashable, Sendable {
+            case openCore
+            /// Found out while restoring EFI/OC, which has backed up the current EFI but written nothing.
+            case wholePartition(RestoreBackup.WholePartitionDamaged)
+            /// An earlier write may have damaged the EFI, so it is not backed up first.
+            case repair
+        }
+
         public let backup: Backup
-        /// The EFI may be damaged, so it is not backed up first.
-        public let isRepair: Bool
+        public internal(set) var scope: Scope
         /// Nil while the backup is being checked.
         public internal(set) var openCore: OpenCoreIdentification?
         /// Why the backup cannot be restored.

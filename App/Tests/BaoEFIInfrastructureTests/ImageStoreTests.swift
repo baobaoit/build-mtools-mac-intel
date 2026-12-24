@@ -156,6 +156,65 @@ struct ImageStoreTests {
     }
 }
 
+@Suite("T4.10 Putting EFI/OC of a backup into an image", .enabled(if: StandIns.isSupported))
+struct ReplaceOpenCoreTests {
+    let mac: StandIns
+    init() throws { mac = try StandIns() }
+
+    /// Two backups with different files; returns the working copy of the second with EFI/OC of the first.
+    private func replace(old: [String: String], new: [String: String]) async throws -> Backup {
+        try mac.sh("mmd -i \"$DEVICE\" ::/EFI/BOOT; echo 1 > b; mcopy -i \"$DEVICE\" b ::/EFI/BOOT/BOOTx64.efi")
+        if !old.isEmpty { try mac.putOnEFI(old) }
+        let backup = try await mac.backup()
+        try mac.sh("mdeltree -i \"$DEVICE\" ::/EFI/OC 2>/dev/null || true; echo 2 > b; mcopy -o -i \"$DEVICE\" b ::/EFI/BOOT/BOOTx64.efi")
+        if !new.isEmpty { try mac.putOnEFI(new) }
+        let current = try await mac.backup()
+        try await mac.images.makeWorkingCopy(of: current)
+        try await mac.images.replaceOpenCore(inWorkingCopyOf: current, with: backup)
+        #expect(try await mac.images.contents(of: .workingCopy(current)) == mac.images.contents(of: .original(backup)))
+        #expect(try await mac.images.fileSystemError(in: .workingCopy(current)) == nil)
+        #expect(await mac.store.digest(of: current) == current.digest, "the backups themselves never change")
+        #expect(await mac.store.digest(of: backup) == backup.digest)
+        return current
+    }
+
+    @Test("EFI/OC is exactly the one of the backup, and everything else stays")
+    func replaces() async throws {
+        let current = try await replace(
+            old: ["config.plist": "old", "Kexts/A.kext/Contents/Info.plist": "a", "ACPI/Tiếng Việt [1].aml": "b", "Drivers/Empty.efi": "", ".hidden": "h"],
+            new: ["config.plist": "new", "Kexts/B.kext/Contents/Info.plist": "b", "Resources/a.png": "a"]
+        )
+        #expect(try mac.list(.workingCopy(current)) == [
+            "EFI/BOOT/BOOTx64.efi=2", "EFI/OC/.hidden=h", "EFI/OC/ACPI/Tiếng Việt [1].aml=b", "EFI/OC/Drivers/Empty.efi=", "EFI/OC/Kexts/A.kext/Contents/Info.plist=a", "EFI/OC/config.plist=old",
+        ])
+    }
+
+    @Test("Also when there is no EFI/OC any more")
+    func missing() async throws {
+        let current = try await replace(old: ["config.plist": "old"], new: [:])
+        #expect(try mac.list(.workingCopy(current)) == ["EFI/BOOT/BOOTx64.efi=2", "EFI/OC/config.plist=old"])
+    }
+
+    @Test("When there is no room for it, it says how much is needed and free")
+    func full() async throws {
+        try mac.sh("mkdir -p new/EFI/OC; head -c 5000000 /dev/zero > new/EFI/OC/big; mcopy -s -Q -i \"$DEVICE\" new/EFI ::/")
+        let backup = try await mac.backup()
+        try mac.sh("mdeltree -i \"$DEVICE\" ::/EFI/OC; head -c 6000000 /dev/zero > other; mcopy -i \"$DEVICE\" other ::/other")
+        let current = try await mac.backup()
+        try await mac.images.makeWorkingCopy(of: current)
+        await #expect { try await mac.images.replaceOpenCore(inWorkingCopyOf: current, with: backup) } throws: { error in
+            guard case .full(let needed, let available)? = error as? ApplyFailure else { return false }
+            return needed > 5_000_000 && needed < 5_100_000 && available > 2_000_000 && available < 2_400_000
+        }
+    }
+
+    @Test("Files outside EFI/OC must stay as they are")
+    func outside() async throws {
+        try mac.fake("mcopy", "/usr/bin/mcopy \"$@\" || exit; case \"$*\" in *' ::/') /usr/bin/mdel -i \"$5\" ::/EFI/BOOT/BOOTx64.efi ;; esac")
+        await #expect(throws: ApplyFailure.other("EFI/BOOT/BOOTx64.efi was changed by mistake.")) { try await replace(old: ["config.plist": "old"], new: ["config.plist": "new"]) }
+    }
+}
+
 @Suite("T3.7 Checking an image", .enabled(if: StandIns.isSupported))
 struct ImageCheckTests {
     let mac: StandIns
@@ -211,10 +270,17 @@ enum FileSamples {
         return start + Data(count: 500 - start.count)
     }()
 
-    static let fatMachO: Data = {
-        let header = [0xcafebabe, 1, 0x01000007, 3, 64, machO.count, 0].map { number($0, bytes: 4, bigEndian: true) }.reduce(Data(), +)
-        return header + Data(count: 64 - header.count) + machO
-    }()
+    static let fatMachO = fat([(0x01000007, machO)])
+
+    static func fat(_ parts: [(kind: Int, data: Data)]) -> Data {
+        var header = [0xcafebabe, parts.count], offset = 64
+        for part in parts {
+            header += [part.kind, 3, offset, part.data.count, 0]
+            offset += part.data.count
+        }
+        let start = header.map { number($0, bytes: 4, bigEndian: true) }.reduce(Data(), +)
+        return parts.reduce(start + Data(count: 64 - start.count)) { $0 + $1.data }
+    }
 
     /// DOS header, PE header and one section.
     static let efi: Data = {
@@ -246,6 +312,15 @@ struct FileFormatTests {
         #expect(FileFormat.efi.isDamaged(FileSamples.efi.prefix(length)))
         if length < 60 { #expect(FileFormat.aml.isDamaged(FileSamples.aml.prefix(length))) }
         if length < 300 { #expect(FileFormat.plist.isDamaged(Data(configPlist().utf8).prefix(length))) }
+    }
+
+    @Test("Old kexts also hold a program for PowerPC, which no Mac with OpenCore runs", arguments: [18, 0x01000012])
+    func powerPC(kind: Int) {
+        let old = Data([0xfe, 0xed, 0xfa, 0xce]) + Data(count: 96)
+        #expect(!FileFormat.machO.isDamaged(FileSamples.fat([(kind, old), (0x01000007, FileSamples.machO)])))
+        #expect(FileFormat.machO.isDamaged(FileSamples.fat([(kind, old), (0x01000007, FileSamples.machO)]).dropLast(1)))
+        #expect(FileFormat.machO.isDamaged(FileSamples.fat([(kind, old), (0x01000007, Data(count: 500))])), "the program for Intel is still checked")
+        #expect(FileFormat.machO.isDamaged(FileSamples.fat([(kind, old)])), "nothing that this Mac could run")
     }
 
     @Test("Filled with zeros, as after a write that never reached the disk")

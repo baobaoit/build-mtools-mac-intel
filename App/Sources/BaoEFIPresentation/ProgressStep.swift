@@ -92,7 +92,7 @@ extension ProgressStep {
         case .rolledBack: [before, failed, ProgressStep(putBack, .done)]
         case .damaged: [before, failed, ProgressStep(putBack, .failed)]
         case .interrupted: [before, ProgressStep(steps.write, detail: "This step did not finish", .failed)]
-        case .notWritten: [ProgressStep(steps.before, detail: Texts.title(of: finished.outcome), .failed)]
+        case .notWritten: [ProgressStep(steps.before, detail: Texts.title(of: finished.outcome, finished.writing.kind), .failed)]
         }
     }
 
@@ -101,8 +101,8 @@ extension ProgressStep {
     private static func titles(_ kind: AppModel.Writing.Kind, _ device: String) -> (before: String, write: String, compare: String) {
         switch kind {
         case .edit: ("Check that the EFI has not changed", "Write the edited copy to \(device)", "Read it back and compare")
-        case .restore: ("Back up the current EFI", "Write the backup to \(device)", "Read it back and compare")
-        case .repair: ("Check the backup", "Write the backup to \(device)", "Read it back and compare")
+        case .restoreOpenCore: ("Back up the current EFI", "Write EFI/OC from the backup to \(device)", "Read it back and compare")
+        case .restore, .repair: ("Check the backup", "Write the backup to \(device)", "Read it back and compare")
         }
     }
 }

@@ -1,6 +1,6 @@
 import BaoEFIApplication
 import BaoEFIDomain
-import BaoEFIInfrastructure
+@testable import BaoEFIInfrastructure
 import Foundation
 import Testing
 
@@ -34,6 +34,50 @@ private func release(_ mac: StandIns, _ version: String, validatorVersion: Strin
         printf 'core \(version) \(type)' > z/X64/EFI/OC/OpenCore.efi; printf 'runtime \(version)' > z/X64/EFI/OC/Drivers/OpenRuntime.efi
         cd z; rm -f ../downloads/OpenCore-\(version)-\(type).zip; zip -qr ../downloads/OpenCore-\(version)-\(type).zip .
         """)
+}
+
+@Suite("T4.13 Downloads that do not move", .enabled(if: StandIns.isSupported))
+struct DownloadLimitTests {
+    let mac: StandIns
+    init() throws { mac = try StandIns() }
+
+    /// A curl that writes down its arguments and ends each time with the next of these codes.
+    private func download(_ exitCodes: [Int]) async throws -> (failure: DownloadFailure?, calls: [String]) {
+        try mac.sh("rm -f calls")
+        try mac.fake("curl", """
+            echo "$*" >> '\(mac.folder.path)/calls'; codes=(\(exitCodes.map(String.init).joined(separator: " ")))
+            exit "${codes[$(wc -l < '\(mac.folder.path)/calls') - 1]}"
+            """)
+        var failure: DownloadFailure?
+        do throws(DownloadFailure) { try await ReleaseDownload(tools: mac.tools).file("https://example.com/a", to: mac.folder.appending(path: "a")) } catch { failure = error }
+        return (failure, try mac.sh("cat calls").split(separator: "\n").map(String.init))
+    }
+
+    @Test("Stops when there is no connection within 20 seconds, no progress for 30, or no end after 5 minutes")
+    func limits() async throws {
+        let (failure, calls) = try await download([0])
+        #expect(failure == nil)
+        #expect(calls == ["-sSfL --connect-timeout 20 --speed-limit 1000 --speed-time 30 --max-time 300 -o \(mac.folder.path)/a https://example.com/a"])
+    }
+
+    @Test("Tries once more by itself", arguments: [28, 18, 56])
+    func again(code: Int) async throws {
+        let (failure, calls) = try await download([code, 0])
+        #expect(failure == nil)
+        #expect(calls.count == 2)
+    }
+
+    @Test("Gives up after the second time", arguments: [(28, DownloadFailure.tooSlow), (6, .offline), (56, .offline)])
+    func givesUp(code: Int, expected: DownloadFailure) async throws {
+        let (failure, calls) = try await download([code, code, 0])
+        #expect(failure == expected)
+        #expect(calls.count == 2)
+    }
+
+    @Test("Does not ask again when the server has answered")
+    func answered() async throws {
+        #expect(try await download([22, 0]).calls.count == 1)
+    }
 }
 
 @Suite("T3.8 Known OpenCore releases")

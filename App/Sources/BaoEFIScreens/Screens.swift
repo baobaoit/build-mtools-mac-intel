@@ -73,6 +73,16 @@ struct Screens {
             await app.go(to: .start)
             await app.model.askToRestore(app.model.backups[0])
         },
+        Screen(name: "11b-restore-whole-partition") { app in
+            await app.mac.set { $0.fileSystemMessage = "bad chain" }
+            await app.go(to: .start)
+            await app.model.askToRestore(app.model.backups[0])
+            await app.model.restore()
+        },
+        Screen(name: "11c-last-write-unknown") { app in
+            await app.mac.set { $0.recordIsUnreadable = true }
+            await app.go(to: .start)
+        },
         Screen(name: "12-cloned-drives") { app in
             await app.mac.set {
                 var clone = EFIPartition.demoSSD
@@ -80,6 +90,15 @@ struct Screens {
                 $0.connected = [.demoSSD, clone, .demoUSB]
             }
             await app.go(to: .start)
+        },
+        Screen(name: "13-refreshing") { app in
+            await app.go(to: .start)
+            await app.pause(at: "list drives") { await app.model.refresh() }
+        },
+        Screen(name: "13b-refresh-failed") { app in
+            await app.go(to: .start)
+            await app.mac.set { $0.listFails = true }
+            await app.model.refresh()
         },
     ]
 

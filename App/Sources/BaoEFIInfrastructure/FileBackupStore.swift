@@ -5,9 +5,16 @@ import Foundation
 public struct FileBackupStore: BackupStore {
     private static let infoName = "info.json"
     private let folders: AppFolders
+    /// Returns once a file or folder has reached its disk.
+    private let flush: @Sendable (URL) throws -> Void
 
     public init(folders: AppFolders) {
+        self.init(folders: folders, flush: Disk.flush)
+    }
+
+    init(folders: AppFolders, flush: @escaping @Sendable (URL) throws -> Void) {
         self.folders = folders
+        self.flush = flush
     }
 
     // MARK: Backups
@@ -29,13 +36,18 @@ public struct FileBackupStore: BackupStore {
 
     public func save(_ backup: Backup) async throws {
         let draft = folders.draft(backup.id)
-        let isDraft = FileManager.default.fileExists(atPath: draft.path)
-        try encode(BackupInfo(backup), to: (isDraft ? draft : folders.backup(backup.id)).appending(path: Self.infoName))
-        guard isDraft else { return }
+        guard FileManager.default.fileExists(atPath: draft.path) else {
+            return try encode(BackupInfo(backup), to: folders.backup(backup.id).appending(path: Self.infoName))
+        }
+        // The EFI may be overwritten next, so from here on a power failure must not cost the backup.
+        for name in [AppFolders.originalName, PartitionRecord.fileName] { try flush(draft.appending(path: name)) }
+        try encode(BackupInfo(backup), to: draft.appending(path: Self.infoName))
         // efi-safe also makes a copy to edit; the app makes its own when it needs one.
         try? FileManager.default.removeItem(at: draft.appending(path: AppFolders.workName))
         try FileManager.default.createDirectory(at: folders.backups, withIntermediateDirectories: true)
+        try flush(draft)
         try FileManager.default.moveItem(at: draft, to: folders.backup(backup.id))
+        try flush(folders.backups)
     }
 
     public func delete(_ backup: Backup) async throws {
@@ -55,8 +67,13 @@ public struct FileBackupStore: BackupStore {
                 let file = folders.backup(backup.id).appending(path: name)
                 guard name == AppFolders.originalName || FileManager.default.fileExists(atPath: file.path) else { continue }
                 try FileManager.default.copyItem(at: file, to: target.appending(path: name))
+                try flush(target.appending(path: name))
             }
-            guard let digest = await BaoEFIInfrastructure.digest(ofFile: target.appending(path: AppFolders.originalName)) else { throw CocoaError(.fileReadUnknown) }
+            // Not every file system can do this with a folder.
+            try? flush(target)
+            let image = target.appending(path: AppFolders.originalName)
+            Disk.forgetCached(image)
+            guard let digest = await BaoEFIInfrastructure.digest(ofFile: image) else { throw CocoaError(.fileReadUnknown) }
             return digest
         } catch {
             try? FileManager.default.removeItem(at: target)
@@ -94,7 +111,6 @@ public struct FileBackupStore: BackupStore {
         try? FileManager.default.removeItem(at: folders.draft(draft.id))
     }
 
-    /// Copies that were not finished when the app quit. Call this once, when the app opens.
     public func removeForgottenDrafts() async {
         try? FileManager.default.removeItem(at: folders.drafts)
     }
@@ -103,7 +119,16 @@ public struct FileBackupStore: BackupStore {
 
     public func pendingWrite() async throws -> PendingWrite? {
         guard FileManager.default.fileExists(atPath: folders.pendingWrite.path) else { return nil }
-        return try decode(PendingWriteInfo.self, from: folders.pendingWrite).write()
+        do { return try decode(PendingWriteInfo.self, from: folders.pendingWrite).write() } catch { throw UnreadableRecord() }
+    }
+
+    public func newestWrite() async -> PendingWrite? {
+        let logs = ((try? await backups()) ?? []).compactMap { backup -> (backup: Backup, date: Date)? in
+            let log = folders.log(of: backup)
+            guard text(of: log).isWriteLog, let attributes = try? FileManager.default.attributesOfItem(atPath: log.path) else { return nil }
+            return (backup, attributes[.modificationDate] as? Date ?? .distantPast)
+        }
+        return logs.max { $0.date < $1.date }.map { PendingWrite(backup: $0.backup, kind: .edit) }
     }
 
     /// Each write starts with an empty log, so that an old result is never taken for the new one.
@@ -144,9 +169,7 @@ public struct FileBackupStore: BackupStore {
     private func encode(_ value: some Encodable, to file: URL) throws {
         let new = file.appendingPathExtension("new")
         try JSONEncoder().encode(value).write(to: new)
-        let handle = try FileHandle(forWritingTo: new)
-        try handle.synchronize()
-        try handle.close()
+        try flush(new)
         guard rename(new.path, file.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
     }
 }

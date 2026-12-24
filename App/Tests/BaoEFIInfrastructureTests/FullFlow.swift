@@ -50,19 +50,23 @@ struct FullFlow {
         let written = try deviceDigest()
         #expect(written != original)
 
-        // The kext is really there, read back from the partition.
-        let second = try await CopyEFI(partitions: partitions, device: efi, backups: store, images: images, time: time)(partition.id)
-        #expect(second.session.backup.digest == written)
-        let tree = try await images.contents(of: .original(second.session.backup))
-        #expect(tree.contents(of: EFIPath("Kexts/Lilu.kext"))?.count == 2)
+        // Restore EFI/OC. It first makes a backup of what is there, read back from the partition.
+        let restore = RestoreBackup(partitions: partitions, device: efi, backups: store, images: images, time: time)
+        let openCore = try await restore(copied.session.backup)
+        let openCoreLog = await efi.log(of: openCore.write.backup)
+        #expect(openCore.outcome == .restored, "\(openCoreLog)")
+        #expect(openCore.write.backup.digest == written)
+        let edited = try await images.contents(of: .original(openCore.write.backup))
+        #expect(edited.contents(of: EFIPath("Kexts/Lilu.kext"))?.count == 2, "the kext was really on the partition")
+        #expect(try await store.backups().count == 2)
 
-        // Restore.
-        let restored = try await RestoreBackup(partitions: partitions, device: efi, backups: store, time: time)(copied.session.backup)
-        let restoreLog = await efi.log(of: copied.session.backup)
-        #expect(restored == .restored, "\(restoreLog)")
+        // Restore the whole partition, byte for byte.
+        let whole = try await restore(copied.session.backup, .wholePartition(current: openCore.write.backup))
+        let wholeLog = await efi.log(of: copied.session.backup)
+        #expect(whole.outcome == .restored, "\(wholeLog)")
         #expect(try deviceDigest() == original)
         #expect(try await store.pendingWrite() == nil)
-        #expect(try await store.backups().count == 3, "restoring first makes a backup of what is there")
+        #expect(try await store.backups().count == 2)
     }
 
     private func makeSource(_ folder: FolderPath, kext: String) throws {

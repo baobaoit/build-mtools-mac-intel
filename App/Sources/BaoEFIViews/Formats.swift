@@ -10,10 +10,14 @@ extension Timestamp {
 
     /// Such as "Today, 10:15" or "20 Dec 2026, 21:03".
     var text: String {
-        let time = date.formatted(Date.FormatStyle(locale: english).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        let day = Calendar.current.isDateInToday(date) ? "Today" : date.formatted(Date.FormatStyle(locale: english).day().month(.abbreviated).year())
-        return "\(day), \(time)"
+        "\(Calendar.current.isDateInToday(date) ? "Today" : day), \(time)"
     }
+
+    /// Such as "20 Dec 2026".
+    var day: String { date.formatted(Date.FormatStyle(locale: english).day().month(.abbreviated).year()) }
+
+    /// Such as "10:15".
+    var time: String { date.formatted(Date.FormatStyle(locale: english).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
 }
 
 extension Int {

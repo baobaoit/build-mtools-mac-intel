@@ -9,12 +9,20 @@ struct Sidebar: View {
 
     var body: some View {
         List(selection: $model.chosenDrive) {
-            Section("EFI Partitions") {
+            Section {
+                if model.cannotListDrives, let listedAt = model.listedAt { OldListNote(model: model, listedAt: listedAt) }
                 ForEach(model.partitions?.entries ?? [], id: \.partition.device) { entry in
                     PartitionRow(partition: entry.partition, subtitle: model.subtitle(of: entry.partition), lock: entry.lock)
                         .tag(entry.partition.id)
                         // The selected drive stays highlighted, also while no other can be chosen.
                         .selectionDisabled(entry.lock != nil || !model.canChooseDrive && entry.partition.id != model.selection)
+                        .opacity(model.cannotListDrives ? 0.5 : 1)
+                }
+            } header: {
+                HStack {
+                    Text("EFI Partitions")
+                    Spacer()
+                    RefreshButton(model: model)
                 }
             }
             if model.selection != nil {
@@ -34,6 +42,42 @@ struct Sidebar: View {
                 .foregroundStyle(.secondary)
                 .padding(10)
         }
+    }
+}
+
+private struct RefreshButton: View {
+    let model: AppModel
+
+    var body: some View {
+        Button {
+            Task { await model.refresh() }
+        } label: {
+            // Both take the same place, so that nothing moves.
+            ZStack {
+                Image(systemName: "arrow.clockwise").opacity(model.isRefreshing ? 0 : 1)
+                if model.isRefreshing { ProgressView().controlSize(.mini) }
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(!model.canRefresh)
+        .help("List the drives again")
+        .accessibilityLabel(model.isRefreshing ? "Refreshing the list of drives" : "Refresh the list of drives")
+    }
+}
+
+private struct OldListNote: View {
+    let model: AppModel
+    let listedAt: Timestamp
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("The drives could not be listed. This list is from \(listedAt.time).").foregroundStyle(.orange)
+            Button("Try Again") { Task { await model.refresh() } }
+                .buttonStyle(.link)
+                .disabled(!model.canRefresh)
+        }
+        .font(.caption)
+        .selectionDisabled()
     }
 }
 
@@ -102,7 +146,7 @@ private struct BackupRow: View {
 
     @ViewBuilder private var actions: some View {
         Button("Restore…") { Task { await model.askToRestore(backup) } }.disabled(!model.canAskToRestore)
-        Button("Export…") { isExporting = true }
+        Button("Export…") { isExporting = true }.disabled(!model.canExport)
         Button(backup.isKnownGood ? "Remove Known Good Mark" : "Mark as Known Good") {
             Task { await model.mark(backup, knownGood: !backup.isKnownGood) }
         }

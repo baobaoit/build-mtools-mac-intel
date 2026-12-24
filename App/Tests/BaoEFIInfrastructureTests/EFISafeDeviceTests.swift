@@ -16,7 +16,7 @@ struct WriteLogTests {
     @Test("Every way a write can end", arguments: [
         ("written", WriteOutcome.written), ("restored", .restored), ("rolled-back", .rolledBack), ("damaged", .damaged),
         ("not-written blocked", .notWritten(.blocked)), ("not-written changed", .notWritten(.changed)),
-        ("not-written busy", .notWritten(.busy)), ("not-written other", .notWritten(.other)),
+        ("not-written busy", .notWritten(.busy)), ("not-written stopped", .notWritten(.appClosed)), ("not-written other", .notWritten(.other)),
     ])
     func results(text: String, outcome: WriteOutcome) {
         #expect(WriteLog("--- today push disk0s1\n@ checking\n@ writing\n@ result \(text)\nfinished\n").outcome == outcome)
@@ -36,8 +36,18 @@ struct WriteLogTests {
     func stages() {
         let log = WriteLog("--- today push disk0s1\n@ checking\n200+0 records in\n@ writing\n@ verif")
         #expect(log.stage == .writing)
-        #expect(log.hasStarted)
-        #expect(!WriteLog("--- today push disk0s1\n").hasStarted)
+    }
+
+    @Test("Without a sign of writing, nothing was written", arguments: ["", "@ checking\n", "@ checking\n@ result not-written changed\n"])
+    func nothingWritten(text: String) {
+        #expect(!WriteLog("--- today push disk0s1\n" + text).mayHaveWritten)
+    }
+
+    @Test("Everything else counts as writing, also words it does not know", arguments: [
+        "@ checking\n@ writing\n", "@ writing\n@ verifying\n@ result not-written blocked\n", "@ checking\n@ something\n", "@ result written\n",
+    ])
+    func written(text: String) {
+        #expect(WriteLog("--- today push disk0s1\n" + text).mayHaveWritten)
     }
 
     @Test("Only the last write in the log counts")
@@ -111,8 +121,41 @@ struct EFISafeDeviceTests {
     func changedImage() async throws {
         let backup = try await mac.backup(), request = try await mac.edited(backup)
         try mac.sh("mdel -i '\(mac.folders.image(.workingCopy(backup)).path)' ::/EFI/new.txt")
-        #expect(await mac.device.write(request) { _ in } == .notWritten(.other))
+        guard case .notWritten(.refused(let reason)) = await mac.device.write(request, onStage: { _ in }) else { Issue.record("must be refused"); return }
+        #expect(reason.hasSuffix("work.img is not the image that was checked"))
         #expect(try mac.deviceDigest() == backup.digest)
+    }
+
+    @Test("When efi-safe finds something, its own words are the reason")
+    func refused() async throws {
+        let backup = try await mac.backup(), request = try await mac.edited(backup, adding: "/EFI/OC/Kexts/A.kext")
+        #expect(await mac.device.write(request) { _ in } == .notWritten(.refused("Empty kext: /EFI/OC/Kexts/A.kext")))
+        #expect(try mac.deviceDigest() == backup.digest)
+    }
+
+    @Test("Files outside EFI/OC are not its business")
+    func outside() async throws {
+        let backup = try await mac.backup(), request = try await mac.edited(backup, adding: "/EFI/Other/A.kext")
+        #expect(await mac.device.write(request) { _ in } == .written)
+    }
+
+    @Test("Cut off while it was still checking: nothing was written")
+    func cutOffWhileChecking() async throws {
+        let backup = try await mac.backup(), request = try await mac.edited(backup)
+        try mac.fake("osascript", "echo '@ checking' >> '\(mac.folders.log(of: backup).path)'; exit 1")
+        #expect(await mac.device.write(request) { _ in } == .notWritten(.other))
+        try mac.fake("osascript", "printf '@ checking\\n@ writing\\n' >> '\(mac.folders.log(of: backup).path)'; exit 1")
+        #expect(await mac.device.write(request) { _ in } == .interrupted)
+    }
+
+    @Test("efi-safe knows this app, to write nothing after it was closed")
+    func appIsKnown() async throws {
+        let backup = try await mac.backup(), request = try await mac.edited(backup)
+        try mac.fake("ps", "echo \"$*\" >> '\(mac.folder.path)/ps-calls'; exec /usr/bin/ps \"$@\"")
+        #expect(await mac.device.write(request) { _ in } == .written)
+        let calls = try mac.sh("cat ps-calls").split(separator: "\n")
+        #expect(calls.count == 2, "before the password dialog and right before writing")
+        #expect(calls.allSatisfy { $0.hasSuffix("-p \(ProcessInfo.processInfo.processIdentifier)") })
     }
 
     @Test("Reports a rollback, a failed rollback and a blocked write", arguments: [("1", WriteOutcome.rolledBack), ("2", .damaged), ("blocked", .notWritten(.blocked))])
@@ -155,6 +198,8 @@ struct WriteStatusTests {
         #expect(await mac.device.status(of: write) == .notStarted)
         try log("--- today push disk9s1\n")
         #expect(await mac.device.status(of: write) == .notStarted)
+        try log("--- today push disk9s1\n@ checking\n")
+        #expect(await mac.device.status(of: write) == .notStarted, "cut off before anything was written")
     }
 
     @Test("Held by a living process: still running")

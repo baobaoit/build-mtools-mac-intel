@@ -16,6 +16,8 @@ struct TestApp {
         ))
         await mac.set {
             $0.efi = ["OpenCore.efi": "a8", "config.plist": "1", "Kexts/Lilu.kext/Contents/Info.plist": "1"]
+            // The backups that some tests start with.
+            for id in ["old", "older", "good"] { $0.backupFiles[id] = ["OpenCore.efi": "a8", "config.plist": "0"] }
             $0.folderFiles = ["config.plist": "2", "Kexts/Lilu.kext/Contents/Info.plist": "2"]
             $0.config = ConfigDeclarations(kexts: [Self.lilu])
         }

@@ -5,18 +5,28 @@ import Testing
 
 @Suite("T2.2 List partitions")
 struct ListPartitionsTests {
-    @Test("The list follows drives being connected and removed")
-    func updates() async throws {
-        let mac = FakeMac()
+    let mac = FakeMac()
+    var list: ListPartitions { ListPartitions(source: mac, time: mac) }
+
+    @Test("Lists the connected drives and tells when")
+    func now() async throws {
         await mac.set { $0.connected = [.ssd] }
-        var updates = await ListPartitions(source: mac).updates().makeAsyncIterator()
-        #expect(try await updates.next()?.entries.map(\.partition) == [.ssd])
+        let drives = try await list()
+        #expect(drives.partitions.entries.map(\.partition) == [.ssd])
+        #expect(drives.listedAt == Timestamp(secondsSince1970: 1_798_000_000))
+    }
+
+    @Test("Reports when to look again, also after a list that failed")
+    func changes() async throws {
+        var changes = await list.changes().makeAsyncIterator()
         await mac.connect([.ssd, .usb])
-        #expect(try await updates.next()?.entries.map(\.partition) == [.ssd, .usb])
+        #expect(await changes.next() != nil)
+        await mac.set { $0.listFails = true }
+        await #expect(throws: FakeMac.Failure()) { try await list() }
+        await mac.set { $0.listFails = false }
         await mac.connect([])
-        #expect(try await updates.next()?.entries.isEmpty == true)
-        await mac.finishChanges()
-        #expect(try await updates.next() == nil)
+        #expect(await changes.next() != nil)
+        #expect(try await list().partitions.entries.isEmpty)
     }
 }
 

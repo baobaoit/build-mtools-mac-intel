@@ -25,17 +25,21 @@ public protocol BackupStore: Sendable {
     func backups() async throws -> [Backup]
     func newDraft() async throws -> BackupDraft
     func discard(_ draft: BackupDraft) async
-    /// Turns a draft into a backup, or stores a changed mark.
+    /// Drafts of copies that were cut off when the app quit. Backups stay.
+    func removeForgottenDrafts() async
+    /// Turns a draft into a backup once it has reached the disk, or stores a changed mark.
     func save(_ backup: Backup) async throws
     func delete(_ backup: Backup) async throws
     /// The digest of the backup file as it is now, nil if it cannot be read.
     func digest(of backup: Backup) async -> FileDigest?
-    /// Copies the backup to another folder and returns the digest of the new file.
+    /// Copies the backup to another folder and returns the digest of the new file, read back from its drive.
     func export(_ backup: Backup, to folder: FolderPath) async throws -> FileDigest
     /// On the disk that holds the backups, nil if unknown.
     func freeSpace() async -> Int?
-    /// Throws rather than forgetting a write whose record cannot be read.
+    /// Throws `UnreadableRecord` rather than forgetting a write whose record cannot be read.
     func pendingWrite() async throws -> PendingWrite?
+    /// The write with the newest log, to find out what an unreadable record was about.
+    func newestWrite() async -> PendingWrite?
     func setPendingWrite(_ write: PendingWrite?) async throws
 }
 
@@ -48,6 +52,8 @@ public protocol ImageStore: Sendable {
     /// Creates a fresh working copy from the backup, replacing an earlier one.
     func makeWorkingCopy(of backup: Backup) async throws
     func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, toWorkingCopyOf backup: Backup) async throws(ApplyFailure)
+    /// Makes `EFI/OC` in the working copy of `current` the one of another backup. Nothing else changes.
+    func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup) async throws(ApplyFailure)
     /// Nil if the file system is fine.
     func fileSystemError(in image: Image) async throws -> String?
     /// Files that are not empty but cut off or unreadable, such as half a kext binary or a broken plist.

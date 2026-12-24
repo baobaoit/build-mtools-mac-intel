@@ -84,20 +84,41 @@ public struct MtoolsImageStore: ImageStore {
                 try await image.delete("\(Self.openCoreFolder)/\(change.path)")
             }
 
-            let new = try newFiles(changes, from: folder)
-            let needed = try Self.space(of: new.url, clusterSize: image.clusterSize()), available = try await image.freeBytes()
-            guard needed <= available else { throw ApplyFailure.full(needed: needed, available: available) }
-            do {
-                if needed > 0 { try await image.add(new.url.appending(path: "EFI")) }
-            } catch is Mtools.DiskFull {
-                throw ApplyFailure.full(needed: needed, available: available)
-            }
+            try await add(newFiles(changes, from: folder), to: image)
             try await checkRest(of: backup)
         } catch let failure as ApplyFailure {
             throw failure
         } catch {
             throw .other("\(error)")
         }
+    }
+
+    public func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup) async throws(ApplyFailure) {
+        do {
+            // The files of the backup are put back as they were, also hidden and empty ones.
+            let files = try await mtools(.original(backup)).extractAll(), stage = try TemporaryFolder()
+            let target = stage.url.appending(path: Self.openCoreFolder)
+            guard let openCore = Self.openCoreFolder(in: files.url) else { throw ApplyFailure.other("There is no EFI/OC in the backup.") }
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: openCore, to: target)
+
+            let image = mtools(.workingCopy(current)), before = try await image.extractAll()
+            if Self.openCoreFolder(in: before.url) != nil { try await image.delete(Self.openCoreFolder) }
+            try await add(stage, to: image)
+            try await checkRest(of: current)
+        } catch let failure as ApplyFailure {
+            throw failure
+        } catch {
+            throw .other("\(error)")
+        }
+    }
+
+    /// Adds files in the same layout as on the EFI, if there is room for all of them.
+    private func add(_ new: TemporaryFolder, to image: Mtools) async throws {
+        let needed = try Self.space(of: new.url, clusterSize: image.clusterSize()), available = try await image.freeBytes()
+        guard needed > 0 else { return }
+        guard needed <= available else { throw ApplyFailure.full(needed: needed, available: available) }
+        do { try await image.add(new.url.appending(path: "EFI")) } catch is Mtools.DiskFull { throw ApplyFailure.full(needed: needed, available: available) }
     }
 
     /// Collects the files to add on this Mac's disk, in the same layout as on the EFI.
@@ -122,7 +143,7 @@ public struct MtoolsImageStore: ImageStore {
 
     /// The space that files and folders take on FAT, rounded up to whole clusters.
     private static func space(of root: URL, clusterSize: Int) throws -> Int {
-        let listing = try FileListing(of: root)
+        let listing = try FileListing(of: root, includingHidden: true)
         func rounded(_ size: Int) -> Int { (size + clusterSize - 1) / clusterSize * clusterSize }
 
         let files = try listing.files.reduce(0) { total, path in

@@ -8,13 +8,16 @@ import Observation
 @Observable
 public final class AppModel {
     /// Nil until the drives have been listed.
-    public private(set) var partitions: PartitionList?
+    private var drives: ConnectedDrives?
+    /// The last attempt to list the drives failed. An older list may still be there.
     public private(set) var cannotListDrives = false
+    public private(set) var isRefreshing = false
     public private(set) var selection: PartitionID?
     /// Backups of the selected drive, newest first.
     public private(set) var backups: [Backup] = []
     public private(set) var totalBackupSize = 0
     public private(set) var freeSpace: Int?
+    private var exporting: Backup?
     /// The OpenCore of each drive, as far as it has been looked at.
     private var openCore: [PartitionID: OpenCoreIdentification] = [:]
     public private(set) var screen = Screen.starting
@@ -24,6 +27,8 @@ public final class AppModel {
     private let useCases: UseCases
     /// Counts up with every new action, so that the result of an abandoned one is recognized.
     @ObservationIgnored private var action = 0
+    /// Counts up with every list of drives, so that one that arrives late is recognized.
+    @ObservationIgnored private var listing = 0
     /// Where to go back to from the question about restoring.
     @ObservationIgnored private var screenBeforeQuestion = Screen.start
     /// The backup whose edited copy exists.
@@ -42,6 +47,8 @@ public final class AppModel {
         set { if !newValue { message = nil } }
     }
 
+    public var partitions: PartitionList? { drives?.partitions }
+    public var listedAt: Timestamp? { drives?.listedAt }
     public var selectedPartition: EFIPartition? { selection.flatMap(partition) }
 
     public func partition(_ id: PartitionID) -> EFIPartition? {
@@ -56,7 +63,7 @@ public final class AppModel {
 
     public var step: Step? {
         switch screen {
-        case .starting, .askingToRestore: nil
+        case .starting, .unsettled, .askingToRestore: nil
         case .start, .copying, .identifying, .identified: .copy
         case .editing: .edit
         case .reviewing: .review
@@ -65,14 +72,17 @@ public final class AppModel {
         }
     }
 
-    /// Quitting does not stop a write, but then nobody would see how it ends.
-    public var canClose: Bool {
-        if case .writing = screen { false } else { true }
+    /// Quitting does not stop a write, but then nobody would see how it ends. It would cut off an export.
+    public var canClose: Bool { reasonNotToClose == nil }
+
+    private var reasonNotToClose: String? {
+        if case .writing = screen { return "Wait until the write has finished before you close the app." }
+        return exporting == nil ? nil : "Wait until the export has finished before you close the app."
     }
 
     /// Call this before closing the window or the app, and stay open if it returns false.
     public func askToClose() -> Bool {
-        if !canClose { message = "Wait until the write has finished before you close the app." }
+        if let reasonNotToClose { message = reasonNotToClose }
         return canClose
     }
 
@@ -117,7 +127,7 @@ public final class AppModel {
         case .writing(let writing): writing.backup
         case .finished(let finished): finished.outcome.mayBeDamaged || finished.canGoBackToEdit ? finished.writing.backup : nil
         case .askingToRestore(let question): question.backup
-        case .starting, .start, .copying: nil
+        case .starting, .unsettled, .start, .copying: nil
         }
     }
 
@@ -128,32 +138,62 @@ public final class AppModel {
         guard screen == .starting else { return }
         do {
             let pending = try await useCases.resumeWrite.pending()
-            let writing = pending.map { Writing(backup: $0.backup, kind: $0.kind == .edit ? .edit : .restore) }
-            if let writing { screen = .writing(writing) }
-            let resumed = try await showingStages { try await useCases.resumeWrite(onStage: $0) }
-            await useCases.endEdit.deleteLeftovers()
-            screen = if let resumed, let writing {
-                .finished(Finished(writing: writing, outcome: resumed.outcome, wasResumed: true, editing: nil))
-            } else {
-                .start
+            var next = Screen.start
+            if let pending {
+                let writing = Writing(pending)
+                screen = .writing(writing)
+                let resumed = try await showingStages { try await useCases.resumeWrite(pending, onStage: $0) }
+                next = .finished(Finished(writing: writing, outcome: resumed.outcome, wasResumed: true, editing: nil))
             }
+            await useCases.endEdit.deleteLeftovers()
+            screen = next
+        } catch is UnreadableRecord {
+            screen = .unsettled
         } catch {
             screen = .start
             message = Texts.message(for: error)
         }
     }
 
+    /// For a write that may have damaged an EFI, if the person knows that it did not.
+    public func ignoreUnreadableRecord() async {
+        guard case .unsettled = screen else { return }
+        do {
+            try await useCases.forgetDamage.ignoreUnreadableRecord()
+            goToStart()
+        } catch {
+            message = Texts.message(for: error)
+        }
+    }
+
+    // MARK: List of drives
+
     /// Keeps the list of drives up to date, for as long as the window is open.
     public func followPartitions() async {
-        cannotListDrives = false
-        do {
-            for try await list in await useCases.listPartitions.updates() {
-                partitions = list
-                await chooseDrive()
-            }
-        } catch {
-            cannotListDrives = true
-        }
+        let changes = await useCases.listPartitions.changes()
+        await listDrives()
+        for await _ in changes { await listDrives() }
+    }
+
+    public var canRefresh: Bool { !isRefreshing && !isBusy }
+
+    /// For the person, if the list does not look right.
+    public func refresh() async {
+        guard canRefresh else { return }
+        await listDrives()
+    }
+
+    private func listDrives() async {
+        listing += 1
+        let listing = listing
+        isRefreshing = true
+        let found = try? await useCases.listPartitions()
+        guard listing == self.listing else { return }
+        isRefreshing = false
+        cannotListDrives = found == nil
+        guard let found else { return }
+        drives = found
+        await chooseDrive()
     }
 
     /// Selects a usable drive if the selected one is gone. Work that has begun is not disturbed.
@@ -163,7 +203,10 @@ public final class AppModel {
             selection = damaged
             return await reloadBackups()
         }
-        if case .start = screen {} else if case .starting = screen {} else if selection != nil { return }
+        switch screen {
+        case .start, .starting, .unsettled: break
+        default: if selection != nil { return }
+        }
         if let selection, usable.contains(selection) { return }
         selection = usable.first { $0 == backupInUse?.partition } ?? usable.first
         await reloadBackups()
@@ -175,7 +218,7 @@ public final class AppModel {
         guard id != selection, canChooseDrive, partitions?.entries.contains(where: { $0.partition.id == id && $0.lock == nil }) == true else { return }
         selection = id
         backups = []
-        goToStart()
+        if case .unsettled = screen { Task { await reloadBackups() } } else { goToStart() }
     }
 
     /// The selection as a list sees it.
@@ -199,6 +242,7 @@ public final class AppModel {
 
     /// What the sidebar says below a backup.
     public func note(for backup: Backup) -> String? {
+        if backup.id == exporting?.id { return "Exporting…" }
         if backup.id == backupBeforeEdit?.id { return "Before the current work" }
         return backup.isKnownGood ? "Known good" : nil
     }
@@ -216,8 +260,12 @@ public final class AppModel {
     /// Nil if the backup can be deleted.
     public func reasonNotToDelete(_ backup: Backup) -> String? {
         if !backup.canBeDeleted { return "Remove the Known Good mark first." }
+        if backup.id == exporting?.id { return "This backup is being exported." }
         var inUse = [backupInUse]
-        if case .askingToRestore = screen { inUse.append(self.backup(of: screenBeforeQuestion)) }
+        if case .askingToRestore(let question) = screen {
+            inUse.append(self.backup(of: screenBeforeQuestion))
+            if case .wholePartition(let damaged) = question.scope { inUse.append(damaged.current) }
+        }
         return inUse.contains { $0?.id == backup.id } ? "You are working with this backup." : nil
     }
 
@@ -226,10 +274,15 @@ public final class AppModel {
         await managing { try await self.useCases.manageBackups.delete(backup) }
     }
 
+    public var canExport: Bool { exporting == nil }
+
     public func export(_ backup: Backup, to folder: FolderPath) async {
+        guard canExport else { return }
+        exporting = backup
         await managing {
+            defer { self.exporting = nil }
             try await self.useCases.manageBackups.export(backup, to: folder)
-            self.message = "The backup was exported and compared."
+            self.message = "The backup was exported and compared with the original. If it is on another drive, eject that drive in Finder before you unplug it."
         }
     }
 
@@ -393,7 +446,8 @@ public final class AppModel {
     public func askToRestore(_ backup: Backup) async {
         guard canAskToRestore else { return }
         if case .askingToRestore = screen {} else { screenBeforeQuestion = screen }
-        var question = RestoreQuestion(backup: backup, isRepair: unrepaired?.partition == backup.partition)
+        let isRepair = screenBeforeQuestion == .unsettled || unrepaired?.partition == backup.partition
+        var question = RestoreQuestion(backup: backup, scope: isRepair ? .repair : .openCore)
         let action = begin(.askingToRestore(question))
         do {
             try await useCases.restoreBackup.check(backup)
@@ -413,31 +467,42 @@ public final class AppModel {
 
     public func restore() async {
         guard case .askingToRestore(let question) = screen, question.canRestore else { return }
-        await restore(question.backup, isRepair: question.isRepair)
+        await restore(question.backup, question.scope)
     }
 
     /// Puts a damaged EFI back to the backup it was damaged with.
     public func repair() async {
         guard let damage else { return }
-        await restore(damage.writing.backup, isRepair: true)
+        await restore(damage.writing.backup, .repair)
     }
 
-    /// - Parameter isRepair: decides only what is shown; the use case finds out by itself.
-    private func restore(_ backup: Backup, isRepair: Bool) async {
+    private func restore(_ backup: Backup, _ scope: RestoreQuestion.Scope) async {
         let origin = screen
-        let writing = Writing(backup: backup, kind: isRepair ? .repair : .restore)
-        _ = begin(.writing(writing))
+        let (kind, useCaseScope): (Writing.Kind, RestoreBackup.Scope) = switch scope {
+        case .openCore: (.restoreOpenCore, .openCore)
+        case .wholePartition(let damaged): (.restore, .wholePartition(current: damaged.current))
+        // The use case finds out by itself that the partition is damaged.
+        case .repair: (.repair, .openCore)
+        }
+        _ = begin(.writing(Writing(backup: backup, kind: kind)))
         do {
-            let outcome = try await showingStages { try await useCases.restoreBackup(backup, onStage: $0) }
-            if outcome == .restored { openCore[backup.partition] = try? await useCases.prepareOpenCore.identify(backup) }
+            let result = try await showingStages { try await useCases.restoreBackup(backup, useCaseScope, onStage: $0) }
+            if result.outcome == .restored { openCore[backup.partition] = try? await useCases.prepareOpenCore.identify(backup) }
             // A damaged EFI stays damaged if nothing was written.
-            if case .notWritten(let reason) = outcome, isRepair || reason == .cancelled {
+            if case .notWritten(let reason) = result.outcome, scope == .repair || reason == .cancelled {
                 screen = origin
-                if reason != .cancelled { message = Texts.title(of: outcome) }
+                if reason != .cancelled { message = Texts.title(of: result.outcome, kind) }
+                if screenBeforeQuestion == .unsettled, let damage = result.write.damage {
+                    screenBeforeQuestion = .finished(Finished(writing: Writing(result.write), outcome: damage, wasResumed: true, editing: nil))
+                }
             } else {
-                screen = .finished(Finished(writing: writing, outcome: outcome, wasResumed: false, editing: nil))
+                screen = .finished(Finished(writing: Writing(backup: result.write.backup, kind: kind), outcome: result.outcome, wasResumed: false, editing: nil))
                 endEdit()
             }
+        } catch let damaged as RestoreBackup.WholePartitionDamaged {
+            guard case .askingToRestore(var question) = origin else { return screen = origin }
+            question.scope = .wholePartition(damaged)
+            screen = .askingToRestore(question)
         } catch {
             screen = origin
             message = Texts.message(for: error)
@@ -504,6 +569,13 @@ public final class AppModel {
             screen = .writing(writing)
         default: return
         }
+    }
+}
+
+private extension AppModel.Writing {
+    init(_ write: PendingWrite) {
+        let kind: Kind = switch write.kind { case .edit: .edit; case .restoreOpenCore: .restoreOpenCore; case .restore: .restore }
+        self.init(backup: write.backup, kind: kind)
     }
 }
 

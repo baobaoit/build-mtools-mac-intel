@@ -28,7 +28,7 @@ struct BackupInfo: Codable {
 }
 
 struct PendingWriteInfo: Codable {
-    enum Kind: String, Codable { case edit, restore }
+    enum Kind: String, Codable { case edit, restoreOpenCore, restore }
     enum Damage: String, Codable { case damaged, interrupted }
 
     let backup: BackupInfo
@@ -37,7 +37,7 @@ struct PendingWriteInfo: Codable {
 
     init(_ write: PendingWrite) {
         backup = BackupInfo(write.backup)
-        kind = switch write.kind { case .edit: .edit; case .restore: .restore }
+        kind = switch write.kind { case .edit: .edit; case .restoreOpenCore: .restoreOpenCore; case .restore: .restore }
         damage = switch write.damage {
         case nil: nil
         case .damaged: .damaged
@@ -48,6 +48,7 @@ struct PendingWriteInfo: Codable {
     func write() throws -> PendingWrite {
         guard let id = backup.id else { throw CocoaError(.fileReadCorruptFile) }
         let damage: WriteOutcome? = switch damage { case nil: nil; case .damaged: .damaged; case .interrupted: .interrupted }
-        return PendingWrite(backup: backup.backup(id: id), kind: kind == .edit ? .edit : .restore, damage: damage)
+        let kind: PendingWrite.Kind = switch kind { case .edit: .edit; case .restoreOpenCore: .restoreOpenCore; case .restore: .restore }
+        return PendingWrite(backup: backup.backup(id: id), kind: kind, damage: damage)
     }
 }

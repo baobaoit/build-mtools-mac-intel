@@ -22,6 +22,8 @@ mkdir "$W/fake"
 printf '#!/bin/bash\nwhile [ "$1" = -e ]; do shift 2; done\nexec sudo "$@"\n' > "$W/fake/osascript"
 chmod +x "$W/fake/osascript"
 mkdir "$W/My files"
+# efi-safe prefers the commands of macOS, except for the ones in this folder.
+export EFI_SAFE_TEST_BIN="$W/fake"
 export BAOEFI_LIVE_TESTS=1 BAOEFI_TEST_FOLDER="$W/My files" BAOEFI_TEST_PATH="$W/fake:$BIN:/usr/bin:/bin:/usr/sbin:/sbin"
 BAOEFI_TEST_DISK=$(basename "$DISK"); export BAOEFI_TEST_DISK
 swift test --package-path App

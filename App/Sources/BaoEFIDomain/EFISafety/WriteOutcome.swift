@@ -1,6 +1,6 @@
 /// How a write to a partition ended.
 public enum WriteOutcome: Hashable, Sendable {
-    public enum Reason: Hashable, Sendable, CaseIterable {
+    public enum Reason: Hashable, Sendable {
         /// macOS did not allow writing.
         case blocked
         /// The partition is no longer what it was when it was copied.
@@ -9,6 +9,10 @@ public enum WriteOutcome: Hashable, Sendable {
         case busy
         /// The person closed the password dialog.
         case cancelled
+        /// The app was closed before the write began.
+        case appClosed
+        /// The last check before the write found something, described in the words of `efi-safe`.
+        case refused(String)
         case other
     }
 

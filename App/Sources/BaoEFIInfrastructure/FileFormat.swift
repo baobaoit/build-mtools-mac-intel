@@ -79,14 +79,19 @@ private struct Bytes {
     }
 
     /// A header with a list of programs: kind (8 bytes), offset, size and alignment of each.
+    /// Old kexts also contain one for PowerPC, in a layout that no Mac with OpenCore uses.
     private func areCompleteParts(bigEndian: Bool, _ isComplete: (Bytes) -> Bool?) -> Bool? {
         guard let count = number(4, 4, bigEndian: bigEndian), count > 0 else { return false }
+        var isUsable = false
         for index in 0..<count {
-            guard let offset = number(8 + index * 20 + 8, 4, bigEndian: bigEndian), let size = number(8 + index * 20 + 12, 4, bigEndian: bigEndian),
+            guard let kind = number(8 + index * 20, 4, bigEndian: bigEndian),
+                  let offset = number(8 + index * 20 + 8, 4, bigEndian: bigEndian), let size = number(8 + index * 20 + 12, 4, bigEndian: bigEndian),
                   contains(offset, size) else { return false }
+            if [18, 0x01000012].contains(kind) { continue }
+            isUsable = true
             guard isComplete(Bytes(data[data.startIndex + offset ..< data.startIndex + offset + size])) ?? false else { return false }
         }
-        return true
+        return isUsable
     }
 
     private func areCompleteCommands(from start: Int) -> Bool? {

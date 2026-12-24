@@ -25,8 +25,10 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     private let (changeStream, changeSignal) = AsyncStream.makeStream(of: Void.self)
     var listFails = false
     func partitions() async throws -> [EFIPartition] {
+        let found = connected
+        await pause(at: "list drives")
         if listFails { throw Failure() }
-        return connected
+        return found
     }
     func changes() async -> AsyncStream<Void> { changeStream }
     func connect(_ partitions: [EFIPartition]) { connected = partitions; changeSignal.yield() }
@@ -43,7 +45,9 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
         if let copyFailure { throw copyFailure }
         return FileDigest("0123")
     }
+    private(set) var lastRequest: WriteRequest?
     func write(_ request: WriteRequest, onStage: @escaping StageHandler) async -> WriteOutcome {
+        lastRequest = request
         record("write \(request.partition.device)")
         onStage(.writing)
         await pause(at: "write")
@@ -65,6 +69,7 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
 
     // Backups
     var saved: [Backup] = []
+    func removeForgottenDrafts() async { record("remove forgotten drafts") }
     var saveFails = false
     var backupDigest: FileDigest? = FileDigest("0123")
     var exportDigest = FileDigest("0123")
@@ -80,8 +85,18 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     }
     func delete(_ backup: Backup) async throws { record("delete \(backup.id)"); saved.removeAll { $0.id == backup.id } }
     func digest(of backup: Backup) async -> FileDigest? { backupDigest }
-    func export(_ backup: Backup, to folder: FolderPath) async throws -> FileDigest { record("export \(backup.id) to \(folder.path)"); return exportDigest }
-    func pendingWrite() async -> PendingWrite? { pending }
+    func export(_ backup: Backup, to folder: FolderPath) async throws -> FileDigest {
+        record("export \(backup.id) to \(folder.path)")
+        await pause(at: "export")
+        return exportDigest
+    }
+    var recordIsUnreadable = false
+    var newestWrite: PendingWrite?
+    func pendingWrite() async throws -> PendingWrite? {
+        if recordIsUnreadable { throw UnreadableRecord() }
+        return pending
+    }
+    func newestWrite() async -> PendingWrite? { newestWrite }
     /// Fails after the partition was written, when the result should be stored.
     var storingResultFails = false
     var space: Int? = 1000
@@ -90,10 +105,13 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
         if storingResultFails, calls.contains(where: { $0.hasPrefix("write ") || $0.hasPrefix("restore ") }) { throw Failure() }
         record(write == nil ? "forget write" : "remember write")
         pending = write
+        recordIsUnreadable = false
     }
 
     // Images
     var efi: [String: String] = [:]
+    /// The files in backups that differ from those on the EFI, by the id of the backup.
+    var backupFiles: [String: [String: String]] = [:]
     var efiUnreadable = false
     /// What apply really leaves on the image, if it should differ from the plan.
     var sabotage: [String: String]?
@@ -103,10 +121,12 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     var imageDigest: FileDigest? = FileDigest("4567")
     private var working: [String: String] = [:]
     func contents(of image: Image) async throws -> FileTree {
-        if efiUnreadable { throw Failure() }
-        return switch image {
-        case .original: try tree(efi)
-        case .workingCopy: try tree(working)
+        switch image {
+        case .original(let backup):
+            if let files = backupFiles[backup.id] { return try tree(files) }
+            if efiUnreadable { throw Failure() }
+            return try tree(efi)
+        case .workingCopy: return try tree(working)
         }
     }
     func makeWorkingCopy(of backup: Backup) async throws { record("fresh working copy"); working = efi }
@@ -119,6 +139,11 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
             for (path, digest) in folderFiles where EFIPath(path) == change.path || EFIPath(path).isInside(change.path) { working[path] = digest }
         }
         if let sabotage { working = sabotage }
+    }
+    func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup) async throws(ApplyFailure) {
+        record("replace EFI/OC with \(backup.id)")
+        if let applyFailure { throw applyFailure }
+        working = sabotage ?? backupFiles[backup.id] ?? [:]
     }
     var versionsOnEFI: [EFIPath: String] = [:]
     func kextVersions(in image: Image) async throws -> [EFIPath: String] { versionsOnEFI }

@@ -13,12 +13,14 @@ extension PartitionList {
     }
 }
 
-/// Permission to write. Only an `EditSession` can create one.
+/// Permission to write. Only an `EditSession` and an `OpenCoreRestore` can create one.
 public struct WriteRequest: Hashable, Sendable {
     public let partition: EFIPartition
     public let backup: Backup
     /// The digest of the image that passed all checks.
     public let image: FileDigest
+    /// `EFI/OC` comes from a backup, so it is written as it was, even with files that are empty.
+    public let isRestore: Bool
 }
 
 /// One piece of work on one partition, from copying it to writing it back.
@@ -68,7 +70,7 @@ public struct EditSession: Hashable, Sendable {
         guard case .checked(let plan, let report, let image) = progress else { throw .notChecked }
         guard report.passed, plan != .blocked else { throw .checksFailed }
         guard plan != .noChanges else { throw .noChanges }
-        return WriteRequest(partition: try connected.usablePartition(partition), backup: backup, image: image)
+        return WriteRequest(partition: try connected.usablePartition(partition), backup: backup, image: image, isRestore: false)
     }
 
     /// Call this after every write, and after this session's backup was restored.

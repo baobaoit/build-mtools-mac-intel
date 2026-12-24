@@ -21,4 +21,13 @@ public struct ForgetDamage: Sendable {
         guard try await !partitions.partitions().contains(where: { $0.id == write.backup.partition }) else { throw StillConnected() }
         try await backups.setPendingWrite(nil)
     }
+
+    /// When nobody but the person can tell how the last write ended.
+    public func ignoreUnreadableRecord() async throws {
+        do {
+            _ = try await backups.pendingWrite()
+        } catch is UnreadableRecord {
+            try await backups.setPendingWrite(nil)
+        }
+    }
 }

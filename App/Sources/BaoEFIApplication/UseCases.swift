@@ -19,14 +19,14 @@ public struct UseCases: Sendable {
         partitions: any PartitionSource, device: any EFIDevice, backups: any BackupStore, images: any ImageStore, folders: any PreparedFolderReader,
         releases: any ReleaseCatalogSource, validator: any Validator, time: any TimeSource, preferences: any Preferences
     ) {
-        listPartitions = ListPartitions(source: partitions)
+        listPartitions = ListPartitions(source: partitions, time: time)
         copyEFI = CopyEFI(partitions: partitions, device: device, backups: backups, images: images, time: time)
         prepareOpenCore = PrepareOpenCore(images: images, releases: releases, validator: validator)
         prepareEdit = PrepareEdit(folders: folders, images: images, releases: releases, validator: validator)
         endEdit = EndEdit(backups: backups, images: images)
         writeEFI = WriteEFI(partitions: partitions, device: device, backups: backups, images: images)
         resumeWrite = ResumeWrite(device: device, backups: backups, time: time)
-        restoreBackup = RestoreBackup(partitions: partitions, device: device, backups: backups, time: time)
+        restoreBackup = RestoreBackup(partitions: partitions, device: device, backups: backups, images: images, time: time)
         forgetDamage = ForgetDamage(partitions: partitions, backups: backups)
         manageBackups = ManageBackups(backups: backups)
         self.preferences = preferences

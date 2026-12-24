@@ -1,15 +1,5 @@
 import BaoEFIDomain
 
-public struct ResumedWrite: Hashable, Sendable {
-    public let write: PendingWrite
-    public let outcome: WriteOutcome
-
-    public init(write: PendingWrite, outcome: WriteOutcome) {
-        self.write = write
-        self.outcome = outcome
-    }
-}
-
 /// When the app opens: finds out how a write ended that was running when the app quit.
 public struct ResumeWrite: Sendable {
     private let device: any EFIDevice
@@ -22,17 +12,33 @@ public struct ResumeWrite: Sendable {
         self.time = time
     }
 
-    /// The write to follow, if there is one.
+    /// The write to follow, if there is one. Throws `UnreadableRecord` if only the person can tell.
     public func pending() async throws -> PendingWrite? {
-        try await backups.pendingWrite()
+        do {
+            return try await backups.pendingWrite()
+        } catch is UnreadableRecord {
+            return try await newestWrite()
+        }
     }
 
-    public func callAsFunction(onStage: @escaping StageHandler = { _ in }) async throws -> ResumedWrite? {
-        guard let write = try await backups.pendingWrite() else { return nil }
+    /// The log of the newest write usually settles what the record was about.
+    private func newestWrite() async throws -> PendingWrite? {
+        guard let write = await backups.newestWrite() else { throw UnreadableRecord() }
+        switch await device.status(of: write) {
+        case .finished(.written), .finished(.restored), .finished(.rolledBack):
+            try await backups.setPendingWrite(nil)
+            return nil
+        // It wrote nothing, so the record may have been about an earlier write.
+        case .finished(.notWritten), .notStarted: throw UnreadableRecord()
+        case .finished(.damaged), .finished(.interrupted), .running, .cutOff: return write
+        }
+    }
+
+    public func callAsFunction(_ write: PendingWrite, onStage: @escaping StageHandler = { _ in }) async throws -> FinishedWrite {
         var outcome = try await outcome(of: write, onStage: onStage)
         try await WriteJournal(backups: backups).end(write, outcome)
         if case .notWritten = outcome, let damage = write.damage { outcome = damage }
-        return ResumedWrite(write: write, outcome: outcome)
+        return FinishedWrite(write: write, outcome: outcome)
     }
 
     private func outcome(of write: PendingWrite, onStage: StageHandler) async throws -> WriteOutcome {

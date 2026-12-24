@@ -14,6 +14,9 @@ public enum Texts {
         case let error as UnreadableFolder: text(for: error)
         case let error as WriteRefusal: text(for: error)
         case let error as Backup.Unusable: text(for: error)
+        case let error as OpenCoreRestore.Refusal: text(for: error)
+        case let error as ApplyFailure: text(for: error)
+        case is UnreadableRecord: "It is not known how the last write ended. Quit the app and open it again to settle that first."
         case is UnresolvedWrite: "An earlier write has not been settled yet. Restore the backup of that drive first."
         case ManageBackups.CannotDelete.knownGood: "Remove the Known Good mark first."
         case ManageBackups.CannotDelete.neededForRepair: "This backup is needed to repair its drive."
@@ -32,9 +35,28 @@ public enum Texts {
         }
     }
 
+    private static func text(for failure: ApplyFailure) -> String {
+        switch failure {
+        case .full(let needed, let available):
+            let missing = max(1, (needed - available + 1023) / 1024)
+            return "There is not enough free space on the EFI partition. \(missing) KB more \(missing == 1 ? "is" : "are") needed."
+        case .other(let details): return "The edited copy could not be made: \(details)"
+        }
+    }
+
+    private static func text(for refusal: OpenCoreRestore.Refusal) -> String {
+        switch refusal {
+        case .notInBackup: "This backup contains no files in EFI/OC."
+        case .alreadyTheSame: "EFI/OC is already the same as in this backup. Nothing was written."
+        case .notTheSameFiles: "The copy of EFI/OC is not the same as in the backup, so nothing was written. Try again."
+        case .otherPartition: "This backup belongs to another drive."
+        }
+    }
+
     public static func text(for failure: DownloadFailure) -> String {
         switch failure {
         case .offline: "There is no internet connection. Connect this Mac to the internet and try again."
+        case .tooSlow: "The download took too long and was stopped. Try again, or use a faster connection."
         case .wrongVersion: "The downloaded ocvalidate belongs to another version of OpenCore, so it was not used."
         case .other(let details): "The download failed: \(details)"
         }
@@ -87,6 +109,13 @@ public enum Texts {
         }
     }
 
+    public static func name(of finding: RestoreBackup.WholePartitionDamaged.Finding) -> String {
+        switch finding {
+        case .fileSystem: "The file system has errors"
+        case .unreadableFile: "Some files cannot be read"
+        }
+    }
+
     public static func title(of check: Check, openCore: OpenCoreVersion) -> String {
         switch check {
         case .fileSystem: "File system"
@@ -108,14 +137,16 @@ public enum Texts {
 
     // MARK: How a write ended
 
-    public static func title(of outcome: WriteOutcome) -> String {
+    public static func title(of outcome: WriteOutcome, _ kind: AppModel.Writing.Kind) -> String {
         switch outcome {
         case .written: "Written and verified"
-        case .restored: "Backup restored and verified"
+        case .restored: kind == .restoreOpenCore ? "EFI/OC restored and verified" : "Backup restored and verified"
         case .notWritten(.blocked): "macOS did not allow the write"
         case .notWritten(.changed): "The EFI has changed since it was copied"
         case .notWritten(.busy): "Another write is still running"
         case .notWritten(.cancelled): "Cancelled"
+        case .notWritten(.appClosed): "The app was closed before the write began"
+        case .notWritten(.refused): "The last check stopped the write"
         case .notWritten(.other): "The write did not start"
         case .rolledBack: "The write failed. Your original EFI was put back."
         case .damaged: "The EFI is damaged. Do not restart this Mac."
@@ -123,15 +154,18 @@ public enum Texts {
         }
     }
 
-    public static func details(of outcome: WriteOutcome, drive: String) -> String {
+    public static func details(of outcome: WriteOutcome, _ kind: AppModel.Writing.Kind, drive: String) -> String {
         switch outcome {
         case .written: "The EFI of \(drive) now matches your edited copy, byte for byte."
+        case .restored where kind == .restoreOpenCore: "EFI/OC of \(drive) is again as it was in the backup. The files outside it have not changed."
         case .restored: "The EFI of \(drive) now matches the backup, byte for byte."
         case .notWritten(.blocked): "Nothing was written. \(drive) still has its original EFI."
         case .notWritten(.changed): "Nothing was written. Copy the EFI again, then choose your folder again."
         case .notWritten(.busy): "Nothing was written. Wait until the other write has finished, then try again."
-        case .notWritten(.cancelled): "Nothing was written."
+        case .notWritten(.cancelled), .notWritten(.appClosed): "Nothing was written."
+        case .notWritten(.refused(let reason)): "Nothing was written. \(reason)"
         case .notWritten(.other): "Nothing was written. The log says why."
+        case .rolledBack where kind != .edit: "\(drive) is as it was before the restore."
         case .rolledBack: "\(drive) matches the backup that was made before the edit. Your folder has not been changed."
         case .damaged: "Writing to \(drive) failed, and so did putting the original back. Restore the backup now."
         case .interrupted: "Restore the backup now. If this Mac starts from \(drive), do not restart it before that."

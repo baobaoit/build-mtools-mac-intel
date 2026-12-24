@@ -8,17 +8,34 @@ struct ReleaseDownload: Sendable {
 
     static let damaged = DownloadFailure.other("The download is damaged or incomplete.")
 
+    /// The largest file, a release, has 10 MB.
+    private static let longest = Duration.seconds(300)
+    private static let limits = ["--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "30"]
+
+    /// Tries twice, unless the server has answered that it does not have the file.
     func file(_ address: String, to file: URL) async throws(DownloadFailure) {
+        let start = ContinuousClock.now
+        do {
+            try await attempt(address, to: file, within: Self.longest)
+        } catch .offline, .tooSlow {
+            let rest = Self.longest - (ContinuousClock.now - start)
+            guard rest >= .seconds(1) else { throw .tooSlow }
+            try await attempt(address, to: file, within: rest)
+        }
+    }
+
+    private func attempt(_ address: String, to file: URL, within time: Duration) async throws(DownloadFailure) {
         let result: CommandResult
         do {
-            result = try await tools.command("curl", ["-sSfL", "--connect-timeout", "20", "--retry", "2", "-o", file.path, address]).run()
+            result = try await tools.command("curl", ["-sSfL"] + Self.limits + ["--max-time", "\(time.components.seconds)", "-o", file.path, address]).run()
         } catch {
             throw .other("\(error)")
         }
         switch result.exitCode {
         case 0: return
         // No name, no connection, or it broke off.
-        case 5, 6, 7, 18, 28, 52, 55, 56: throw .offline
+        case 5, 6, 7, 18, 52, 55, 56: throw .offline
+        case 28: throw .tooSlow
         case 22: throw .other("The server answered: \(result.errors.split(separator: " ").last.map { $0.trimmingCharacters(in: .newlines) } ?? "error")")
         default: throw .other(result.errors.trimmingCharacters(in: .newlines))
         }

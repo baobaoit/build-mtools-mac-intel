@@ -14,3 +14,7 @@ extension Backup {
 extension CheckReport {
     static let allPassed = CheckReport(Dictionary(uniqueKeysWithValues: Check.allCases.map { ($0, []) }))
 }
+
+extension WriteOutcome.Reason {
+    static let all: [Self] = [.blocked, .changed, .busy, .cancelled, .appClosed, .refused("Empty kext: A"), .other]
+}

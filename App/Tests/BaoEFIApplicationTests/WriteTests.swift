@@ -84,7 +84,11 @@ struct WriteEFITests {
 struct ResumeWriteTests {
     let mac = FakeMac()
     let pending = PendingWrite(backup: .sample(), kind: .edit)
-    var resume: ResumeWrite { ResumeWrite(device: mac, backups: mac, time: mac) }
+    private func resume(onStage: @escaping StageHandler = { _ in }) async throws -> FinishedWrite? {
+        let resume = ResumeWrite(device: mac, backups: mac, time: mac)
+        guard let write = try await resume.pending() else { return nil }
+        return try await resume(write, onStage: onStage)
+    }
 
     @Test("Usually there is nothing to resume")
     func nothing() async throws {
@@ -97,7 +101,7 @@ struct ResumeWriteTests {
         await mac.set { [pending] in $0.pending = pending; $0.statuses = [.running(.writing), .running(.verifying), .finished(.written)] }
         let stages = Stages()
         let resumed = try await resume { stages.add($0) }
-        #expect(resumed == ResumedWrite(write: pending, outcome: .written))
+        #expect(resumed == FinishedWrite(write: pending, outcome: .written))
         #expect(stages.all == [.writing, .verifying])
         #expect(await mac.calls == ["status", "wait", "status", "wait", "status", "forget write"])
     }
@@ -135,6 +139,41 @@ struct ResumeWriteTests {
         #expect(await mac.pending == nil)
     }
 
+    @Test("EFI/OC that was written while the app was closed is a restore")
+    func openCoreRestored() async throws {
+        await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .restoreOpenCore); $0.statuses = [.finished(.written)] }
+        #expect(try await resume()?.outcome == .restored)
+        #expect(await mac.pending == nil)
+    }
+
+    @Test("Unreadable record, but the newest log says that all is well: forgotten without a question", arguments: [WriteOutcome.written, .restored, .rolledBack])
+    func unreadableButFine(outcome: WriteOutcome) async throws {
+        await mac.set { [pending] in $0.recordIsUnreadable = true; $0.newestWrite = pending; $0.statuses = [.finished(outcome)] }
+        #expect(try await resume() == nil)
+        #expect(await mac.calls == ["status", "forget write"])
+    }
+
+    @Test("Unreadable record and a newest log that breaks off: possible damage, as with a readable record", arguments: [
+        (WriteStatus.cutOff, WriteOutcome.interrupted), (.finished(.damaged), .damaged),
+    ])
+    func unreadableAndUnsafe(status: WriteStatus, outcome: WriteOutcome) async throws {
+        await mac.set { [pending] in $0.recordIsUnreadable = true; $0.newestWrite = pending; $0.statuses = [status, status] }
+        #expect(try await resume()?.outcome == outcome)
+        #expect(await mac.pending == PendingWrite(backup: .sample(), kind: .edit, damage: outcome))
+    }
+
+    @Test("Unreadable record and no log that settles it: the person has to decide", arguments: [
+        nil, WriteStatus.notStarted, .finished(.notWritten(.cancelled)),
+    ])
+    func unreadable(status: WriteStatus?) async throws {
+        await mac.set { [pending] in
+            $0.recordIsUnreadable = true
+            if let status { $0.newestWrite = pending; $0.statuses = [status] }
+        }
+        await #expect(throws: UnreadableRecord()) { try await resume() }
+        #expect(await mac.recordIsUnreadable, "nothing is forgotten")
+    }
+
     @Test("The app quit before anything was written")
     func notStarted() async throws {
         await mac.set { [pending] in $0.pending = pending; $0.statuses = [.notStarted] }
@@ -143,48 +182,21 @@ struct ResumeWriteTests {
     }
 }
 
-@Suite("T2.8 Restore a backup")
-struct RestoreBackupTests {
+@Suite("T2.8 Restore a whole partition")
+struct RestoreWholePartitionTests {
     let mac = FakeMac()
-    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, time: mac) }
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac) }
 
     init() async {
         await mac.set { $0.outcome = .restored; $0.saved = [.sample()] }
     }
 
-    @Test("Backs up the current state first")
-    func success() async throws {
-        #expect(try await restore(.sample()) == .restored)
-        #expect(await mac.calls == ["new draft", "copy disk0s1", "save draft", "remember write", "restore old to disk0s1", "forget write"])
-        #expect(await mac.saved.count == 2)
-    }
-
-    @Test("Does not restore when the current state could not be backed up")
-    func backupFails() async throws {
-        await mac.set { $0.copyFailure = .cancelled }
-        await #expect(throws: CopyFailure.cancelled) { try await restore(.sample()) }
-        #expect(await !mac.calls.contains { $0.hasPrefix("restore") })
-    }
-
-    @Test("Refuses a changed backup and a partition that is not connected, before asking for a password")
-    func refused() async throws {
-        await mac.set { $0.backupDigest = FileDigest("ff") }
-        await #expect(throws: Backup.Unusable.fileChanged) { try await restore(.sample()) }
-        await mac.set { $0.backupDigest = FileDigest("0123"); $0.connected = [.usb] }
-        await #expect(throws: WriteRefusal.notConnected) { try await restore(.sample()) }
-        #expect(await mac.calls.isEmpty)
-    }
-
-    @Test("The outcome is reported even if it cannot be stored")
-    func storingFails() async throws {
-        await mac.set { $0.storingResultFails = true }
-        #expect(try await restore(.sample()) == .restored)
-    }
-
     @Test("Repairs a damaged partition at once, because its contents are not worth a backup")
     func repair() async throws {
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .interrupted) }
-        #expect(try await restore(.sample()) == .restored)
+        let result = try await restore(.sample())
+        #expect(result.outcome == .restored)
+        #expect(result.write == PendingWrite(backup: .sample(), kind: .restore, damage: .interrupted))
         #expect(await mac.calls == ["remember write", "restore old to disk0s1", "forget write"])
     }
 
@@ -197,18 +209,151 @@ struct RestoreBackupTests {
         #expect(await mac.calls.isEmpty)
     }
 
+    @Test("When the record of the last write is unreadable, the partition counts as damaged until it is repaired")
+    func unreadableRecord() async throws {
+        await mac.set { $0.recordIsUnreadable = true; $0.outcome = .notWritten(.cancelled) }
+        #expect(try await restore(.sample()).outcome == .notWritten(.cancelled))
+        #expect(await mac.pending == PendingWrite(backup: .sample(), kind: .restore, damage: .interrupted))
+        await mac.set { $0.outcome = .restored }
+        #expect(try await restore(.sample()).outcome == .restored)
+        #expect(await mac.pending == nil)
+        #expect(await !mac.calls.contains { $0.hasPrefix("copy") })
+    }
+
     @Test("A failed restore stays remembered")
     func fails() async throws {
-        await mac.set { $0.outcome = .damaged }
-        #expect(try await restore(.sample()) == .damaged)
+        await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .interrupted); $0.outcome = .damaged }
+        #expect(try await restore(.sample()).outcome == .damaged)
         #expect(await mac.pending == PendingWrite(backup: .sample(), kind: .restore, damage: .damaged))
     }
 
     @Test("A cancelled repair does not forget that the partition is damaged", arguments: [WriteOutcome.notWritten(.cancelled), .notWritten(.busy)])
     func cancelledRepair(outcome: WriteOutcome) async throws {
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .interrupted); $0.outcome = outcome }
-        #expect(try await restore(.sample()) == outcome)
+        #expect(try await restore(.sample()).outcome == outcome)
         #expect(await mac.pending?.damage == .interrupted)
+    }
+
+    @Test("Also possible when the partition turns out to be damaged, without backing it up again")
+    func afterFinding() async throws {
+        await mac.set { $0.fileSystemMessage = "bad"; $0.backupFiles = ["old": ["config.plist": "1"]] }
+        let found = await #expect(throws: RestoreBackup.WholePartitionDamaged.self) { try await restore(.sample()) }
+        await mac.clearCalls()
+        #expect(try await restore(.sample(), .wholePartition(current: #require(found?.current))).outcome == .restored)
+        #expect(await mac.calls == ["remember write", "restore old to disk0s1", "forget write"])
+    }
+
+    @Test("The backup of the current state must be one of the same partition")
+    func otherBackup() async throws {
+        await #expect(throws: Backup.Unusable.otherPartition) { try await restore(.sample(), .wholePartition(current: .sample(of: .usb))) }
+        #expect(await mac.calls.isEmpty)
+    }
+}
+
+@Suite("T4.10 Restore only EFI/OC")
+struct RestoreOpenCoreTests {
+    let mac = FakeMac()
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac) }
+
+    init() async {
+        await mac.set {
+            $0.efi = ["config.plist": "2"]
+            $0.backupFiles = ["old": ["config.plist": "1"]]
+            $0.saved = [.sample()]
+        }
+    }
+
+    private var wroteNothing: Bool {
+        get async { await !mac.calls.contains { $0.hasPrefix("write") || $0.hasPrefix("restore") || $0 == "remember write" } }
+    }
+
+    @Test("Puts EFI/OC of the backup into a fresh copy of the partition and writes that")
+    func success() async throws {
+        let result = try await restore(.sample())
+        #expect(result.outcome == .restored)
+        #expect(result.write.backup.id == "draft", "a failed write goes back to the state right before it")
+        #expect(result.write.kind == .restoreOpenCore)
+        #expect(await mac.calls == [
+            "new draft", "copy disk0s1", "save draft", "check file system", "fresh working copy", "replace EFI/OC with old",
+            "remember write", "write disk0s1", "forget write", "delete working copy",
+        ])
+        #expect(await mac.saved.count == 2)
+        #expect(await mac.lastRequest?.isRestore == true)
+    }
+
+    @Test("Does not restore when the current state could not be backed up")
+    func backupFails() async throws {
+        await mac.set { $0.copyFailure = .cancelled }
+        await #expect(throws: CopyFailure.cancelled) { try await restore(.sample()) }
+        #expect(await wroteNothing)
+    }
+
+    @Test("Refuses a backup that cannot be used before asking for a password")
+    func refused() async throws {
+        await mac.set { $0.backupDigest = FileDigest("ff") }
+        await #expect(throws: Backup.Unusable.fileChanged) { try await restore(.sample()) }
+        await mac.set { $0.backupDigest = FileDigest("0123"); $0.connected = [.usb] }
+        await #expect(throws: WriteRefusal.notConnected) { try await restore(.sample()) }
+        await mac.set { $0.connected = [.ssd]; $0.backupFiles = ["old": [:]] }
+        await #expect(throws: OpenCoreRestore.Refusal.notInBackup) { try await restore(.sample()) }
+        #expect(await mac.calls.isEmpty)
+    }
+
+    @Test("When more than EFI/OC is damaged, it stops and says so")
+    func damagedPartition() async throws {
+        await mac.set { $0.fileSystemMessage = "bad chain" }
+        let first = await #expect(throws: RestoreBackup.WholePartitionDamaged.self) { try await restore(.sample()) }
+        #expect(first?.finding == .fileSystem)
+        #expect(first?.current.id == "draft")
+        await mac.set { $0.fileSystemMessage = nil; $0.efiUnreadable = true }
+        let second = await #expect(throws: RestoreBackup.WholePartitionDamaged.self) { try await restore(.sample()) }
+        #expect(second?.finding == .unreadableFile)
+        #expect(await wroteNothing)
+        #expect(await mac.pending == nil)
+    }
+
+    @Test("Nothing is written when EFI/OC is already the same")
+    func same() async throws {
+        await mac.set { $0.efi = ["config.plist": "1"] }
+        await #expect(throws: OpenCoreRestore.Refusal.alreadyTheSame) { try await restore(.sample()) }
+        #expect(await wroteNothing)
+    }
+
+    @Test("Too little room is not a reason to restore the whole partition")
+    func full() async throws {
+        await mac.set { $0.applyFailure = .full(needed: 3000, available: 1000) }
+        await #expect(throws: ApplyFailure.full(needed: 3000, available: 1000)) { try await restore(.sample()) }
+        #expect(await wroteNothing)
+        #expect(await mac.calls.last == "delete working copy")
+    }
+
+    @Test("Nothing is written when the copy does not hold exactly the files of the backup")
+    func sabotage() async throws {
+        await mac.set { $0.sabotage = ["config.plist": "1", "x": "3"] }
+        await #expect(throws: OpenCoreRestore.Refusal.notTheSameFiles) { try await restore(.sample()) }
+        #expect(await wroteNothing)
+    }
+
+    @Test("Other ends of the write are told as they are", arguments: [WriteOutcome.rolledBack, .notWritten(.blocked), .notWritten(.cancelled)])
+    func otherEnds(outcome: WriteOutcome) async throws {
+        await mac.set { $0.outcome = outcome }
+        #expect(try await restore(.sample()).outcome == outcome)
+        #expect(await mac.pending == nil)
+    }
+
+    @Test("If the write damages the partition, the state right before it is what repairs it")
+    func damaged() async throws {
+        await mac.set { $0.outcome = .damaged }
+        let result = try await restore(.sample())
+        #expect(result.outcome == .damaged)
+        #expect(await mac.pending?.backup.id == "draft")
+        #expect(await mac.pending?.damage == .damaged)
+    }
+
+    @Test("The outcome is reported even if it cannot be stored")
+    func storingFails() async throws {
+        await mac.set { $0.storingResultFails = true }
+        #expect(try await restore(.sample()).outcome == .restored)
     }
 }
 
@@ -269,8 +414,8 @@ struct ManageBackupsTests {
         let copied = try await CopyEFI(partitions: mac, device: mac, backups: mac, images: mac, time: mac)(EFIPartition.ssd.id)
         _ = copied
         _ = try await WriteEFI(partitions: mac, device: mac, backups: mac, images: mac)(checkedSession())
-        await mac.set { $0.outcome = .restored }
-        _ = try await RestoreBackup(partitions: mac, device: mac, backups: mac, time: mac)(.sample())
+        await mac.set { $0.backupFiles = ["old": ["config.plist": "1"]] }
+        _ = try await RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac)(.sample())
         #expect(await !mac.calls.contains { $0.hasPrefix("delete ") && $0 != "delete working copy" })
         #expect(await mac.saved.contains(.sample()))
     }
@@ -296,6 +441,23 @@ struct ForgetDamageTests {
         #expect(await mac.pending == write)
     }
 
+    @Test("A record that cannot be read is forgotten only when the person says so")
+    func unreadableRecord() async throws {
+        await mac.set { $0.recordIsUnreadable = true }
+        await #expect(throws: UnreadableRecord()) { try await forget() }
+        #expect(await mac.recordIsUnreadable)
+        try await forget.ignoreUnreadableRecord()
+        #expect(await !mac.recordIsUnreadable)
+    }
+
+    @Test("Ignoring an unreadable record never forgets a readable one")
+    func readableRecord() async throws {
+        let write = PendingWrite(backup: .sample(), kind: .edit, damage: .damaged)
+        await mac.set { $0.pending = write }
+        try await forget.ignoreUnreadableRecord()
+        #expect(await mac.pending == write)
+    }
+
     @Test("Not while it may still be running")
     func running() async throws {
         let write = PendingWrite(backup: .sample(of: .usb), kind: .edit)
@@ -308,7 +470,19 @@ struct ForgetDamageTests {
 @Suite("T4.7 Looking at a backup before it is restored")
 struct CheckBackupTests {
     let mac = FakeMac()
-    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, time: mac) }
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac) }
+
+    init() async {
+        await mac.set { $0.backupFiles = ["old": ["config.plist": "1"]] }
+    }
+
+    @Test("A backup without EFI/OC can only repair a damaged partition")
+    func withoutOpenCore() async throws {
+        await mac.set { $0.backupFiles = [:] }
+        await #expect(throws: OpenCoreRestore.Refusal.notInBackup) { try await restore.check(.sample()) }
+        await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .damaged) }
+        try await restore.check(.sample())
+    }
 
     @Test("Nothing is written while checking")
     func good() async throws {
