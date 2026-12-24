@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa, **chờ ảnh chụp mới**. T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -64,7 +64,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F32 | Rà soát F17: app bị tắt khi hộp thoại mật khẩu còn mở, nhập mật khẩu sau đó vẫn ghi | Trước khi ghi, `efi-safe` kiểm tra app còn mở. Không còn thì không ghi | R8 |
 | F33 | Rà soát: kext có thêm phần cho PowerPC bị báo là hỏng. Lệnh trùng tên từ Homebrew có thể được dùng thay lệnh của macOS | Bỏ qua phần PowerPC, vẫn kiểm đủ phần Intel. Luôn ưu tiên lệnh của macOS | R9 |
 | F34 | Khôi phục Backup thay cả phân vùng, nên cũng đưa file của Windows về bản cũ | Chỉ thay `EFI/OC`. Cả phân vùng hỏng thì hỏi trước (mục 4 của kế hoạch) | T4.10 |
-| F35 | Ảnh chụp thật: dòng báo refresh lỗi bị cắt mất phần giờ và thiếu biểu tượng, nút Refresh nằm sát mép phải. Nút "…" cạnh Backup không hiện trong Dark Mode, lỗi này có từ lượt 51551748514 mà lúc đó bị bỏ sót | Cho xuống dòng, thêm biểu tượng, đặt nút thẳng hàng với nút "…". Nút "…" có màu chỉ định rõ, và mỗi chế độ sáng tối được chụp trong một cửa sổ mới, giống khi mở app. Chưa rõ nút "…" mất do app hay do cách chụp | R5, T4.8 |
+| F35 | Ảnh chụp thật: dòng báo refresh lỗi bị cắt mất phần giờ và thiếu biểu tượng, nút Refresh nằm sát mép phải. Nút "…" cạnh Backup không hiện trong Dark Mode, lỗi này có từ lượt 51551748514 mà lúc đó bị bỏ sót | Cho xuống dòng, thêm biểu tượng, đặt nút thẳng hàng với nút "…". Nút "…" có màu chỉ định rõ, và mỗi chế độ sáng tối được chụp trong một cửa sổ mới, giống khi mở app. Ảnh mới (51583818724) có đủ cả ba. Vì sửa cả hai chỗ cùng lúc nên không biết nút "…" từng mất do app hay do cách chụp | R5, T4.8 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -165,7 +165,7 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R2 | Dọn bản chép dở khi mở app (F26) | Bản chép dở mất, Backup còn nguyên | |
 | 🟩 | R3 = T4.13 | Giới hạn thời gian tải (F27) | Kẹt một lần thì tự thử lại, kẹt hai lần thì báo. Đã thử với một máy chủ giả đứng im: `curl` tự dừng sau 36 giây | |
 | 🟩 | R4 = T4.12 | Ép Backup và bản xuất ra xuống ổ đĩa (F28) | Đúng thứ tự: file, thư mục, rồi mới thành Backup. Ép không được thì không có Backup | Đọc lại từ USB thật |
-| 🟩 | R5 | Nút Refresh, cách A (F29) | Đủ 3 trạng thái. Kết quả về muộn không đè lên kết quả mới | Ảnh chụp sau khi sửa F35 |
+| 🟩 | R5 | Nút Refresh, cách A (F29) | Đủ 3 trạng thái. Kết quả về muộn không đè lên kết quả mới | |
 | 🟩 | R6 = T4.11 | Ghi chép của lần ghi trước bị hỏng (F30) | Log cho biết đã xong thì tự quên. Log ghi dở thì cảnh báo. Không có log thì hỏi | |
 | 🟩 | R7 | Chỉ báo "có thể đã hỏng" khi có thể đã ghi (F31) | Bị ngắt trước dòng `writing` thì báo chưa ghi gì | Mất điện thật |
 | 🟩 | R8 | Không ghi khi app đã tắt (F32) | App tắt trước khi ghi thì không byte nào đổi. App tắt sau khi đã ghi thì vẫn ghi đến hết | Hộp thoại mật khẩu thật |
@@ -228,3 +228,4 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | CI cho các bản sửa sau rà soát (51573827784): **đạt toàn bộ** sau khoảng 28 phút, gồm cả `mounted`. 359 test của app không có lỗi trên macOS 26 Intel, trọn luồng trên ổ ảo gồm khôi phục riêng `EFI/OC` rồi cả phân vùng. Đủ 34 ảnh của 17 màn hình. Xem ảnh thì thấy F35, đã sửa. SwiftUI không chạy được tại đây nên chỉ kiểm tra được kiểu dữ liệu, **chờ ảnh chụp mới để xác nhận**. Tên nút cho VoiceOver vẫn chưa đọc được (T4.9) |
 | 2026-12-24 | Theo ý bạn, GitHub chỉ còn hai việc: `screens` chụp ảnh khi sửa giao diện (1 máy Mac), `release` đóng gói khi có tag và tạo bản nháp gồm `BaoEFI.zip` và mtools. Mọi test không cần Mac gom vào `tests/all.sh`, chạy tại đây khoảng 75 giây. Phần kiểm tra code giao diện trên Linux (`tests/views.sh`) trước đây chỉ nằm trong thư mục tạm, nay có trong repo: thử cố ý viết sai 4 kiểu, cả 4 đều bị bắt. `release` **chưa chạy lần nào** vì chưa có tag |
 | 2026-12-24 | Workflow đóng gói đổi tên từ `package` thành `release`. Chốt cách đánh số `v0.x.y` cho tới khi ghi và khôi phục được trên SSD thật, lúc đó là `v1.0.0` (mục 9 của kế hoạch) |
+| 2026-12-24 | Lượt đầu tiên của workflow `screens` (51583818724): đạt, 1 máy Mac, 3 phút 39 giây. Đã xem đủ 34 ảnh, F35 đã hết. Còn một điểm chưa rõ: ảnh "Getting ready" ở Dark Mode có một chấm tròn tối, trống ở góc phải thanh tiêu đề, 16 ảnh Dark Mode khác không có. App không đặt nút nào ở đó. Theo dõi ở lượt sau |
