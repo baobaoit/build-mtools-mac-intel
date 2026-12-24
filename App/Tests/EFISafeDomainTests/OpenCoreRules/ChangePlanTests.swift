@@ -150,3 +150,30 @@ struct ChangePlanTests {
         #expect(plan.changes.isEmpty)
     }
 }
+
+@Suite("T2.5 The edited image must be exactly what was planned")
+struct MismatchTests {
+    let folder = ["config.plist": "2", "Kexts/A.kext/x": "2"]
+    let efi = ["OpenCore.efi": "9", "config.plist": "1", "Kexts/A.kext/x": "1", "Kexts/A.kext/old": "1", "Kexts/Gone.kext/x": "1"]
+    let right = ["OpenCore.efi": "9", "config.plist": "2", "Kexts/A.kext/x": "2"]
+
+    private func mismatches(_ result: [String: String]) throws -> [Problem] {
+        let plan = try plan(folder: folder, efi: efi, ConfigDeclarations(kexts: [kext("A.kext")]))
+        return try plan.mismatches(on: tree(result), folder: tree(folder), efi: tree(efi))
+    }
+
+    @Test("The planned result is accepted")
+    func exact() throws {
+        #expect(try mismatches(right).isEmpty)
+    }
+
+    @Test("Any difference is found", arguments: [
+        ("config.plist", "1"), ("config.plist", nil), ("Kexts/A.kext/x", "7"), ("Kexts/A.kext/old", "1"),
+        ("Kexts/Gone.kext/x", "1"), ("OpenCore.efi", nil), ("OpenCore.efi", "8"), ("New.efi", "1"),
+    ])
+    func different(path: String, digest: String?) throws {
+        var result = right
+        result[path] = digest
+        #expect(try mismatches(result) == [.copyMismatch(EFIPath(path))])
+    }
+}

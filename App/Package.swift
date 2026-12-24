@@ -11,5 +11,6 @@ let package = Package(
         .target(name: "EFISafePresentation", dependencies: ["EFISafeDomain", "EFISafeApplication"]),
         .testTarget(name: "ArchitectureTests"),
         .testTarget(name: "EFISafeDomainTests", dependencies: ["EFISafeDomain"]),
+        .testTarget(name: "EFISafeApplicationTests", dependencies: ["EFISafeDomain", "EFISafeApplication"]),
     ]
 )

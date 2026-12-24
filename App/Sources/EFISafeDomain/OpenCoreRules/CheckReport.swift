@@ -11,6 +11,7 @@ public struct CheckReport: Hashable, Sendable {
         self.results = results
     }
 
+    public func problems(of check: Check) -> [Problem] { results[check] ?? [] }
     public var problems: [Problem] { Check.allCases.flatMap { results[$0] ?? [] } }
     public var notRun: [Check] { Check.allCases.filter { results[$0] == nil } }
     public var passed: Bool { problems.isEmpty && notRun.isEmpty }

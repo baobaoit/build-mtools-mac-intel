@@ -31,6 +31,18 @@ extension EFIPath {
 }
 
 extension ChangePlan {
+    /// Compares an edited EFI with what this plan should have produced.
+    public func mismatches(on result: FileTree, folder: FileTree, efi: FileTree) -> [Problem] {
+        func isPlanned(_ path: EFIPath) -> Bool { toWrite.contains { path == $0.path || path.isInside($0.path) } }
+
+        var expected: [EFIPath: FileDigest] = [:]
+        for path in efi.paths where !isPlanned(path) { expected[path] = efi[path] }
+        // Kexts to remove are not in the folder, so this adds only what must be copied.
+        for path in folder.paths where isPlanned(path) { expected[path] = folder[path] }
+
+        return result.paths.union(expected.keys).filter { result[$0] != expected[$0] }.sorted().map { .copyMismatch($0) }
+    }
+
     public var problems: [Problem] {
         changes.compactMap { change in
             switch change.action {

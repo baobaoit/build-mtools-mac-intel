@@ -36,12 +36,14 @@ public struct ConfigDeclarations: Hashable, Sendable {
     public let acpi: [File]
     public let drivers: [File]
     public let tools: [File]
+    public let usesVault: Bool
 
-    public init(kexts: [Kext] = [], acpi: [File] = [], drivers: [File] = [], tools: [File] = []) {
+    public init(kexts: [Kext] = [], acpi: [File] = [], drivers: [File] = [], tools: [File] = [], usesVault: Bool = false) {
         self.kexts = kexts
         self.acpi = acpi
         self.drivers = drivers
         self.tools = tools
+        self.usesVault = usesVault
     }
 
     /// How config.plist uses an outermost kext. Its PlugIns count as well, because they are copied with it.

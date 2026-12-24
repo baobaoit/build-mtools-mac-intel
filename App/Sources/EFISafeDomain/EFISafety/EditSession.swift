@@ -4,6 +4,15 @@ public enum WriteRefusal: Error, Hashable {
     case sessionEnded, needsNewCopy, needsRestore
 }
 
+extension PartitionList {
+    /// The partition as it is connected now, unless it cannot be told apart from another one.
+    public func usablePartition(_ id: PartitionID) throws(WriteRefusal) -> EFIPartition {
+        guard let entry = entries.first(where: { $0.partition.id == id }) else { throw .notConnected }
+        guard entry.lock == nil else { throw .sharedID }
+        return entry.partition
+    }
+}
+
 /// Permission to write. Only an `EditSession` can create one.
 public struct WriteRequest: Hashable, Sendable {
     public let partition: EFIPartition
@@ -59,9 +68,7 @@ public struct EditSession: Hashable, Sendable {
         guard case .checked(let plan, let report, let image) = progress else { throw .notChecked }
         guard report.passed, plan != .blocked else { throw .checksFailed }
         guard plan != .noChanges else { throw .noChanges }
-        guard let entry = connected.entries.first(where: { $0.partition.id == partition }) else { throw .notConnected }
-        guard entry.lock == nil else { throw .sharedID }
-        return WriteRequest(partition: entry.partition, backup: backup, image: image)
+        return WriteRequest(partition: try connected.usablePartition(partition), backup: backup, image: image)
     }
 
     /// Call this after every write, and after this session's backup was restored.
