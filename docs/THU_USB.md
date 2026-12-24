@@ -42,7 +42,7 @@ App thử nghiệm không nhớ bản chép sau khi đóng, nên bước này d�
    "/Applications/EFI Safe Spike.app/Contents/Resources/bin/efi-safe" restore
    ```
 
-3. Kiểm tra tên ổ được hỏi đúng là USB rồi mới xác nhận.
+3. Kiểm tra tên ổ hiện ra đúng là USB. Gõ tên phân vùng được hỏi, ví dụ `disk4s1`, rồi nhập mật khẩu của máy. Terminal không hiện ký tự nào khi bạn gõ mật khẩu.
 4. Khởi động lại, boot từ **USB** lần nữa. Vào được là đạt.
 
 ## 6. Báo lại cho tôi
