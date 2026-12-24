@@ -170,6 +170,25 @@ struct FileBackupStoreTests {
         #expect(await mac.store.newestWrite() == PendingWrite(backup: second, kind: .edit))
     }
 
+    @Test("When the newest write has caused damage, an older one does not stand in for it")
+    func newestWriteDamaged() async throws {
+        let good = try await mac.backup(), bad = try await mac.backup()
+        try mac.sh("printf '%s\\n' '--- today push disk9s1' '@ result written' finished > '\(mac.folders.log(of: good).path)'")
+        try mac.sh("touch -d 2026-12-03 '\(mac.folders.log(of: good).path)'")
+        try mac.sh("printf '%s\\n' '--- today push disk9s1' '@ result damaged' finished > '\(mac.folders.log(of: bad).path)'")
+        try await mac.store.setPendingWrite(PendingWrite(backup: bad, kind: .edit, damage: .damaged))
+        try mac.put("broken", at: "Application Support/pending-write.json")
+        #expect(await mac.store.newestWrite() == nil)
+        let resume = ResumeWrite(device: mac.device, backups: mac.store, time: SystemTime())
+        await #expect(throws: UnreadableRecord()) { try await resume.pending() }
+        #expect(try mac.sh("cat 'Application Support/pending-write.json'") == "broken", "nothing is forgotten")
+
+        // A repair writes a new log, which then settles it.
+        try mac.sh("printf '%s\\n' '--- today restore disk9s1' '@ result restored' finished > '\(mac.folders.log(of: good).path)'")
+        #expect(try await resume.pending() == nil)
+        #expect(try await mac.store.pendingWrite() == nil)
+    }
+
     @Test("Knows the free space, even before the first backup")
     func freeSpace() async throws {
         #expect(try #require(await mac.store.freeSpace()) > 1_000_000)

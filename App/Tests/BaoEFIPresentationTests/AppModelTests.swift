@@ -718,6 +718,15 @@ struct BackupModelTests {
         #expect(app.model.screen == .start)
     }
 
+    @Test("The question tells when the whole partition will be restored, whatever led to it")
+    func damagedWithoutWarning() async {
+        await app.mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .damaged) }
+        #expect(app.model.screen == .start)
+        await app.model.askToRestore(.sample())
+        #expect(asking?.scope == .repair)
+        #expect(asking?.canRestore == true)
+    }
+
     @Test("A changed backup, or a drive that is gone, cannot be restored")
     func unusable() async {
         await app.mac.set { $0.backupDigest = FileDigest("ffff") }
@@ -917,6 +926,15 @@ struct UnreadableRecordTests {
         await app.model.askToRestore(.sample())
         app.model.cancelRestore()
         #expect(app.model.screen == .unsettled)
+    }
+
+    @Test("Choosing another drive before the restore leads back to the question too")
+    func otherDrive() async {
+        await app.model.askToRestore(.sample())
+        app.model.select(EFIPartition.usb.id)
+        await app.model.reloadBackups()
+        #expect(app.model.screen == .unsettled)
+        #expect(app.model.backups.map(\.id) == ["usb"])
     }
 
     @Test("After a restore that did not happen, the drive that was chosen is the one to repair")

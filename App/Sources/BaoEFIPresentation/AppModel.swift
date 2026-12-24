@@ -218,7 +218,9 @@ public final class AppModel {
         guard id != selection, canChooseDrive, partitions?.entries.contains(where: { $0.partition.id == id && $0.lock == nil }) == true else { return }
         selection = id
         backups = []
-        if case .unsettled = screen { Task { await reloadBackups() } } else { goToStart() }
+        guard work == .unsettled else { return goToStart() }
+        _ = begin(.unsettled)
+        Task { await reloadBackups() }
     }
 
     /// The selection as a list sees it.
@@ -247,10 +249,12 @@ public final class AppModel {
         return backup.isKnownGood ? "Known good" : nil
     }
 
+    /// The screen, or the one that the question whether to restore leads back to.
+    private var work: Screen { if case .askingToRestore = screen { screenBeforeQuestion } else { screen } }
+
     /// The state that the current edit started from. A backup that is being restored is not that.
     private var backupBeforeEdit: Backup? {
-        let work = if case .askingToRestore = screen { screenBeforeQuestion } else { screen }
-        return switch work {
+        switch work {
         case .writing(let writing) where writing.kind != .edit: nil
         case .finished(let finished) where finished.writing.kind != .edit: nil
         default: self.backup(of: work)
@@ -450,7 +454,8 @@ public final class AppModel {
         var question = RestoreQuestion(backup: backup, scope: isRepair ? .repair : .openCore)
         let action = begin(.askingToRestore(question))
         do {
-            try await useCases.restoreBackup.check(backup)
+            // The use case knows better than the screen before what has to be restored.
+            question.scope = try await useCases.restoreBackup.check(backup) == .repair ? .repair : .openCore
             question.openCore = (try? await useCases.prepareOpenCore.identify(backup)) ?? .notRecognized
         } catch {
             question.problem = Texts.message(for: error)
@@ -481,8 +486,7 @@ public final class AppModel {
         let (kind, useCaseScope): (Writing.Kind, RestoreBackup.Scope) = switch scope {
         case .openCore: (.restoreOpenCore, .openCore)
         case .wholePartition(let damaged): (.restore, .wholePartition(current: damaged.current))
-        // The use case finds out by itself that the partition is damaged.
-        case .repair: (.repair, .openCore)
+        case .repair: (.repair, .repair)
         }
         _ = begin(.writing(Writing(backup: backup, kind: kind)))
         do {

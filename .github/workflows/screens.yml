@@ -1,13 +1,14 @@
 # Builds the interface of the app and draws every screen, because SwiftUI runs only on a Mac.
-# Runs only if the interface has changed. All other tests: tests/all.sh.
+# Runs only if the code of the app has changed: the texts and the parts that only a Mac can compile
+# are in several layers. All other tests: tests/all.sh.
 name: screens
 on:
   push:
     branches: ["**"]
     paths:
-      - App/Sources/BaoEFI/**
-      - App/Sources/BaoEFIViews/**
-      - App/Sources/BaoEFIScreens/**
+      - App/Package.swift
+      - App/Sources/**
+      - App/Tests/BaoEFITestSupport/**   # the made-up data on the screens
       - tests/screens.sh
       - .github/workflows/screens.yml
 concurrency:   # a newer push replaces a run that is not needed any more

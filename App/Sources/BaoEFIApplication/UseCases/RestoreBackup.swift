@@ -13,8 +13,12 @@ public struct RestoreBackup: Sendable {
         public let current: Backup
     }
 
+    /// What the person agrees to. Nothing beyond it is ever written.
     public enum Scope: Hashable, Sendable {
         case openCore
+        /// The whole partition, because an earlier write may have damaged it. It is not backed up first:
+        /// its contents are not worth it, and reading them may fail.
+        case repair
         /// After `WholePartitionDamaged`, if the person agrees.
         case wholePartition(current: Backup)
     }
@@ -33,23 +37,27 @@ public struct RestoreBackup: Sendable {
         makeBackup = MakeBackup(device: device, backups: backups, time: time)
     }
 
-    /// Finds out whether a backup can be restored right now, without writing anything.
-    public func check(_ backup: Backup) async throws {
+    /// Finds out whether a backup can be restored right now, and what that means, without writing anything.
+    public func check(_ backup: Backup) async throws -> Scope {
         _ = try await checkedTarget(of: backup)
-        if try await !isDamaged(backup.partition) { _ = try await openCore(in: backup) }
+        if try await isDamaged(backup.partition) { return .repair }
+        _ = try await openCore(in: backup)
+        return .openCore
     }
 
-    /// A partition that an earlier write has damaged is always restored as a whole, and not backed up
-    /// first: its contents are not worth it, and reading them may fail.
     public func callAsFunction(_ backup: Backup, _ scope: Scope = .openCore, onStage: @escaping StageHandler = { _ in }) async throws -> FinishedWrite {
-        let isRepair = try await isDamaged(backup.partition)
+        let isDamaged = try await isDamaged(backup.partition)
         let partition = try await checkedTarget(of: backup)
         if case .wholePartition(let current) = scope, current.partition != backup.partition { throw Backup.Unusable.otherPartition }
 
-        guard case .openCore = scope, !isRepair else {
+        switch (scope, isDamaged) {
+        case (.openCore, false):
+            return try await restoreOpenCore(of: backup, to: partition, onStage: onStage)
+        case (.repair, true), (.wholePartition, _):
             return try await writing(backup, .restore) { await device.restore(backup, to: partition, onStage: onStage) }
+        case (.openCore, true), (.repair, false):
+            throw UnresolvedWrite()
         }
-        return try await restoreOpenCore(of: backup, to: partition, onStage: onStage)
     }
 
     private func checkedTarget(of backup: Backup) async throws -> EFIPartition {

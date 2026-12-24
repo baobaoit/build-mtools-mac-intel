@@ -125,6 +125,7 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 | Lần ghi trước bị ngắt, hoặc ghi lỗi mà không tự khôi phục được | Cảnh báo, ghi cả phân vùng, không sao lưu hiện trạng |
 | Không đủ chỗ | Dừng, báo còn thiếu bao nhiêu. Không tự chuyển sang cả phân vùng |
 | Hai lần đọc khác nhau | Dừng. Không tự chuyển sang cả phân vùng |
+| Lần ghi trước đã làm hỏng, và giờ không đọc được | Vẫn ghi cả phân vùng, rồi đọc lại để so |
 
 File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi có file rỗng.
 
@@ -202,7 +203,7 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | | Khi nào | Làm gì |
 |---|---|---|
 | `tests/all.sh`, trên Linux | Trước mỗi lần push, và trước khi tạo tag | Mọi test không cần Mac |
-| Workflow `screens` | Tự chạy khi push có sửa code giao diện | Build app, chụp mọi màn hình ở cả Light và Dark Mode. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
+| Workflow `screens` | Tự chạy khi push có sửa code của app (`App/Sources`, `App/Package.swift`) | Build app, chụp mọi màn hình ở cả Light và Dark Mode. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
 | Workflow `release` | Chỉ khi có tag dạng `v0.1.0` | Build mtools và app, mở thử app, tạo bản nháp trong Releases. Bạn thử xong rồi tự bấm Publish |
 
 - GitHub không chặn giúp khi test tại chỗ chưa đạt. `tests/all.sh` chưa đạt thì không push.

@@ -123,12 +123,17 @@ public struct FileBackupStore: BackupStore {
     }
 
     public func newestWrite() async -> PendingWrite? {
-        let logs = ((try? await backups()) ?? []).compactMap { backup -> (backup: Backup, date: Date)? in
-            let log = folders.log(of: backup)
-            guard text(of: log).isWriteLog, let attributes = try? FileManager.default.attributesOfItem(atPath: log.path) else { return nil }
-            return (backup, attributes[.modificationDate] as? Date ?? .distantPast)
+        let logs = ((try? await backups()) ?? []).flatMap { backup in
+            // A log is put away when its damage is recorded, or when the next write begins.
+            [(folders.history(of: backup), nil), (folders.log(of: backup), PendingWrite(backup: backup, kind: .edit))]
         }
-        return logs.max { $0.date < $1.date }.map { PendingWrite(backup: $0.backup, kind: .edit) }
+        let newest = logs.compactMap { log, write in dateOfWriteLog(log).map { (date: $0, write: write) } }.max { $0.date < $1.date }
+        return newest?.write
+    }
+
+    private func dateOfWriteLog(_ log: URL) -> Date? {
+        guard text(of: log).isWriteLog, let attributes = try? FileManager.default.attributesOfItem(atPath: log.path) else { return nil }
+        return attributes[.modificationDate] as? Date ?? .distantPast
     }
 
     /// Each write starts with an empty log, so that an old result is never taken for the new one.

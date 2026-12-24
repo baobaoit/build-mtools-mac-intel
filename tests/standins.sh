@@ -27,12 +27,13 @@ fake PlistBuddy 'case "$2" in
 # sudo counts its calls and how much its command prints.
 fake sudo "echo x >> $W/sudo-calls; \"\$@\" | tee -a $W/sudo-output; exit \${PIPESTATUS[0]}"
 # dd: device writes fail as many times as $W/faults says, damaging the device.
+# With $W/unreadable, the device cannot be read until it has been written.
 fake dd "a=(); for x in \"\$@\"; do a+=(\"\${x/bs=1m/bs=1M}\"); done
 case \"\$*\" in *of=$W/dev/r*)
   n=\$(cat $W/faults 2>/dev/null || echo 0)
   if [ \"\$n\" = blocked ]; then exit 1; fi
   if [ \"\$n\" -gt 0 ]; then echo \$((n - 1)) > $W/faults; /bin/dd \"\${a[@]}\" count=1 conv=notrunc; exit 1; fi
-  exec /bin/dd \"\${a[@]}\" conv=notrunc ;;
+  rm -f $W/unreadable; exec /bin/dd \"\${a[@]}\" conv=notrunc ;;
 *if=$W/dev/r*) [ ! -e $W/unreadable ] || exit 1 ;;
 esac
 exec /bin/dd \"\${a[@]}\""

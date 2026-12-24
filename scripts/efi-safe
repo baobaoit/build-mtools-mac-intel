@@ -539,7 +539,14 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
   unmount_partition
 
   before=$(device_sha)
-  [ -n "$before" ] || die "cannot read /dev/r$DEV; nothing was written"
+  if [ -z "$before" ]; then
+    [ "$mode" = restore ] || die "cannot read /dev/r$DEV; nothing was written"
+    # Damage can make it unreadable, and then a restore is what helps. This opens it without writing.
+    if ! ( : <>"/dev/r$DEV" ) 2>/dev/null; then
+      RESULT="not-written blocked"
+      die "macOS did not allow access to /dev/r$DEV; nothing was written"
+    fi
+  fi
   if [ "$mode" = push ] && [ "$before" != "$old_sha" ]; then
     RESULT="not-written changed"
     die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
@@ -584,8 +591,8 @@ write_and_verify() { # write_and_verify <image> <sha>
   stage verifying
   [ "$written" = 0 ] && [ "$(device_sha)" = "$2" ]
 }
-stop_if_unchanged() {
-  [ "$(device_sha)" = "$1" ] || return 0
+stop_if_unchanged() { # stop_if_unchanged <sha before the write, empty if it could not be read>
+  if [ -z "$1" ] || [ "$(device_sha)" != "$1" ]; then return 0; fi
   RESULT="not-written blocked"
   die "macOS did not allow the write; $DEV still has its original contents"
 }

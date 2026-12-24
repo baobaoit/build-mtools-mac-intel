@@ -41,7 +41,7 @@ public struct OCValidate: Validator {
         }
     }
 
-    /// It has no option for this, but says it whatever it is asked to do. The exit code means nothing here.
+    /// It has no option for this, but says it when it cannot read a file. The exit code means nothing here.
     private func compatibleVersion(of validator: URL) async throws -> OpenCoreVersion? {
         Self.compatibleVersion(in: try await Command(validator.path, ["--version"]).run().output)
     }
@@ -63,7 +63,9 @@ public struct OCValidate: Validator {
     public func validate(_ config: URL, version: OpenCoreVersion) async throws -> [String] {
         let result = try await Command(folders.validator(version).path, [config.path]).run()
         let lines = result.output.split(separator: "\n").map(String.init)
-        guard Self.compatibleVersion(in: result.output) == version else { throw ToolFailure(tool: "ocvalidate", result: result) }
+        // Up to 0.8.0 it does not name its version here. It was the right one when it was installed.
+        let named = Self.compatibleVersion(in: result.output)
+        guard named == nil || named == version else { throw ToolFailure(tool: "ocvalidate", result: result) }
 
         let messages = lines.filter { !$0.hasPrefix("NOTE: ") && !$0.hasPrefix("Completed validating ") && !$0.isErrorCount }
         let passed = result.exitCode == 0 && lines.contains { $0.hasPrefix("Completed validating ") && $0.hasSuffix("No issues found.") }

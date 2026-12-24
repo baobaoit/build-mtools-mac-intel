@@ -194,7 +194,7 @@ struct RestoreWholePartitionTests {
     @Test("Repairs a damaged partition at once, because its contents are not worth a backup")
     func repair() async throws {
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .interrupted) }
-        let result = try await restore(.sample())
+        let result = try await restore(.sample(), .repair)
         #expect(result.outcome == .restored)
         #expect(result.write == PendingWrite(backup: .sample(), kind: .restore, damage: .interrupted))
         #expect(await mac.calls == ["remember write", "restore old to disk0s1", "forget write"])
@@ -205,17 +205,17 @@ struct RestoreWholePartitionTests {
     ])
     func unresolved(pending: PendingWrite) async throws {
         await mac.set { $0.pending = pending }
-        await #expect(throws: UnresolvedWrite()) { try await restore(.sample()) }
+        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .repair) }
         #expect(await mac.calls.isEmpty)
     }
 
     @Test("When the record of the last write is unreadable, the partition counts as damaged until it is repaired")
     func unreadableRecord() async throws {
         await mac.set { $0.recordIsUnreadable = true; $0.outcome = .notWritten(.cancelled) }
-        #expect(try await restore(.sample()).outcome == .notWritten(.cancelled))
+        #expect(try await restore(.sample(), .repair).outcome == .notWritten(.cancelled))
         #expect(await mac.pending == PendingWrite(backup: .sample(), kind: .restore, damage: .interrupted))
         await mac.set { $0.outcome = .restored }
-        #expect(try await restore(.sample()).outcome == .restored)
+        #expect(try await restore(.sample(), .repair).outcome == .restored)
         #expect(await mac.pending == nil)
         #expect(await !mac.calls.contains { $0.hasPrefix("copy") })
     }
@@ -223,15 +223,26 @@ struct RestoreWholePartitionTests {
     @Test("A failed restore stays remembered")
     func fails() async throws {
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .interrupted); $0.outcome = .damaged }
-        #expect(try await restore(.sample()).outcome == .damaged)
+        #expect(try await restore(.sample(), .repair).outcome == .damaged)
         #expect(await mac.pending == PendingWrite(backup: .sample(), kind: .restore, damage: .damaged))
     }
 
     @Test("A cancelled repair does not forget that the partition is damaged", arguments: [WriteOutcome.notWritten(.cancelled), .notWritten(.busy)])
     func cancelledRepair(outcome: WriteOutcome) async throws {
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .interrupted); $0.outcome = outcome }
-        #expect(try await restore(.sample()).outcome == outcome)
+        #expect(try await restore(.sample(), .repair).outcome == outcome)
         #expect(await mac.pending?.damage == .interrupted)
+    }
+
+    @Test("What is written is what the person has agreed to, never more")
+    func onlyWhatWasAgreed() async throws {
+        await mac.set { $0.backupFiles = ["old": ["config.plist": "1"]] }
+        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .repair) }
+        await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .damaged) }
+        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .openCore) }
+        await mac.set { $0.recordIsUnreadable = true }
+        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .openCore) }
+        #expect(await mac.calls.isEmpty)
     }
 
     @Test("Also possible when the partition turns out to be damaged, without backing it up again")
@@ -481,12 +492,12 @@ struct CheckBackupTests {
         await mac.set { $0.backupFiles = [:] }
         await #expect(throws: OpenCoreRestore.Refusal.notInBackup) { try await restore.check(.sample()) }
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .damaged) }
-        try await restore.check(.sample())
+        #expect(try await restore.check(.sample()) == .repair)
     }
 
     @Test("Nothing is written while checking")
     func good() async throws {
-        try await restore.check(.sample())
+        #expect(try await restore.check(.sample()) == .openCore)
         #expect(await mac.calls.isEmpty)
     }
 

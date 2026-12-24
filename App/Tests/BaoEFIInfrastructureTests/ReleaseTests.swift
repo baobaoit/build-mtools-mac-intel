@@ -19,12 +19,14 @@ private func serveDownloads(_ mac: StandIns) throws {
 private let v108 = OpenCoreVersion("1.0.8")!, v109 = OpenCoreVersion("1.0.9")!
 
 /// Puts a release into `downloads/` with an ocvalidate that finds as many problems as config.plist has lines with "wrong".
+/// Up to 0.8.0 it names its version only if it cannot read a file.
 private func release(_ mac: StandIns, _ version: String, validatorVersion: String? = nil, type: String = "RELEASE") throws {
+    let alwaysNamesVersion = try #require(OpenCoreVersion(version)) > OpenCoreVersion("0.8.0")!
     try mac.sh("""
         rm -rf z; mkdir -p z/Utilities/ocvalidate z/X64/EFI/OC/Drivers
         cat > z/Utilities/ocvalidate/ocvalidate <<'X'
         #!/bin/bash
-        printf '\\nNOTE: This version of ocvalidate is only compatible with OpenCore version \(validatorVersion ?? version)!\\n\\n'
+        [ -f "$1" ] && ! \(alwaysNamesVersion) || printf '\\nNOTE: This version of ocvalidate is only compatible with OpenCore version \(validatorVersion ?? version)!\\n\\n'
         [ -f "$1" ] || { echo "Failed to read $1"; exit 255; }
         if grep -q odd "$1"; then exit 0; fi
         n=$(grep -c wrong "$1"); [ "$n" != 0 ] || { echo "Completed validating $1 in 2 ms. No issues found."; exit 0; }
@@ -159,10 +161,10 @@ struct OCValidateTests {
         try release(mac, "1.0.8")
     }
 
-    private func validate(_ config: String) async throws -> [String] {
+    private func validate(_ config: String, version: OpenCoreVersion = v108) async throws -> [String] {
         try mac.putOnEFI(["config.plist": config])
-        try await validator.install(for: v108)
-        return try await validator.validateConfig(in: .original(try await mac.backup()), version: v108)
+        try await validator.install(for: version)
+        return try await validator.validateConfig(in: .original(try await mac.backup()), version: version)
     }
 
     @Test("Downloads the release once and keeps ocvalidate")
@@ -208,9 +210,28 @@ struct OCValidateTests {
         #expect(try await validate("wrong") == ["OCS: No schema for Foo at 2 index, context <Add>!", "Kernel->Add[1]->BundlePath is wrong!"])
     }
 
-    @Test("An answer it cannot understand is an error, never a pass")
-    func odd() async throws {
-        await #expect(throws: (any Error).self) { try await validate("odd") }
+    @Test("An answer it cannot understand is an error, never a pass", arguments: ["1.0.8", "0.8.0"])
+    func odd(version: String) async throws {
+        try release(mac, version)
+        await #expect(throws: (any Error).self) { try await validate("odd", version: #require(OpenCoreVersion(version))) }
+    }
+
+    @Test("Releases up to 0.8.0 do not name their version when they check a file", arguments: [
+        ("good", []), ("wrong", ["OCS: No schema for Foo at 2 index, context <Add>!", "Kernel->Add[1]->BundlePath is wrong!"]),
+    ])
+    func old(config: String, messages: [String]) async throws {
+        try release(mac, "0.8.0")
+        #expect(try await validate(config, version: #require(OpenCoreVersion("0.8.0"))) == messages)
+    }
+
+    @Test("An ocvalidate that was exchanged for one of another version is an error")
+    func exchanged() async throws {
+        try release(mac, "1.0.9")
+        try await validator.install(for: v109)
+        #expect(try await validate("good") == [])
+        try mac.sh("cp '\(mac.folders.validator(v109).path)' '\(mac.folders.validator(v108).path)'")
+        let backup = try await mac.backup()
+        await #expect(throws: (any Error).self) { try await validator.validateConfig(in: .original(backup), version: v108) }
     }
 
     @Test("Without config.plist or without ocvalidate it is an error")
@@ -225,16 +246,17 @@ struct OCValidateTests {
 /// These use the internet and the real ocvalidate.
 @Suite("T3.11 Real ocvalidate", .enabled(if: ProcessInfo.processInfo.environment["BAOEFI_LIVE_TESTS"] == "1"))
 struct LiveOCValidateTests {
-    @Test("The official sample passes, and a mistake in it is named")
-    func sample() async throws {
+    @Test("The official sample passes, and a mistake in it is named", arguments: ["1.0.8", "0.8.1", "0.8.0", "0.6.9"])
+    func sample(release: String) async throws {
+        let version = try #require(OpenCoreVersion(release))
         let folder = FileManager.default.temporaryDirectory.appending(path: "BaoEFI-live-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let folders = AppFolders(root: folder)
         let validator = OCValidate(tools: Toolbox(efiSafe: "", path: ProcessInfo.processInfo.environment["PATH"] ?? ""), folders: folders)
-        try await validator.install(for: v108)
-        try StandIns.shell("cd '\(folder.path)'; curl -sfLO https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip; unzip -qj *.zip Docs/Sample.plist; sed 's#<string>VirtualSMC.kext</string>#<string></string>#' Sample.plist > Bad.plist")
-        #expect(try await validator.validate(folder.appending(path: "Sample.plist"), version: v108) == [])
-        #expect(try await validator.validate(folder.appending(path: "Bad.plist"), version: v108) == ["Kernel->Add[1]->BundlePath does NOT contain .kext suffix!"])
+        try await validator.install(for: version)
+        try StandIns.shell("cd '\(folder.path)'; curl -sfLO https://github.com/acidanthera/OpenCorePkg/releases/download/\(release)/OpenCore-\(release)-RELEASE.zip; unzip -qj *.zip Docs/Sample.plist; sed 's#<string>VirtualSMC.kext</string>#<string></string>#' Sample.plist > Bad.plist")
+        #expect(try await validator.validate(folder.appending(path: "Sample.plist"), version: version) == [])
+        #expect(try await validator.validate(folder.appending(path: "Bad.plist"), version: version) == ["Kernel->Add[1]->BundlePath does NOT contain .kext suffix!"])
         let config = try FolderReader.declarations(in: Data(contentsOf: folder.appending(path: "Sample.plist")))
         #expect(config.kexts.contains { $0.bundle == EFIPath("Lilu.kext") })
         #expect(config.drivers.contains { $0.path == EFIPath("OpenRuntime.efi") })

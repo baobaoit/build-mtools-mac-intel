@@ -38,7 +38,8 @@ public protocol BackupStore: Sendable {
     func freeSpace() async -> Int?
     /// Throws `UnreadableRecord` rather than forgetting a write whose record cannot be read.
     func pendingWrite() async throws -> PendingWrite?
-    /// The write with the newest log, to find out what an unreadable record was about.
+    /// The write with the newest log, to find out what an unreadable record was about. Nil if that log
+    /// has been put away: then it is not known whether its damage was repaired.
     func newestWrite() async -> PendingWrite?
     func setPendingWrite(_ write: PendingWrite?) async throws
 }

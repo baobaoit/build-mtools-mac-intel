@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -21,7 +21,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 2. Application | 9 | 9 |
 | 3. Infrastructure | 12 | 12 |
 | 4. Presentation | 9 | 8 |
-| Sửa sau khi rà soát | 10 | 10 |
+| Sửa sau khi rà soát | 15 | 15 |
 | 5. Đóng gói, thử thật | 5 | 1 |
 
 ## Điều phát hiện khi chia task
@@ -65,6 +65,11 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F33 | Rà soát: kext có thêm phần cho PowerPC bị báo là hỏng. Lệnh trùng tên từ Homebrew có thể được dùng thay lệnh của macOS | Bỏ qua phần PowerPC, vẫn kiểm đủ phần Intel. Luôn ưu tiên lệnh của macOS | R9 |
 | F34 | Khôi phục Backup thay cả phân vùng, nên cũng đưa file của Windows về bản cũ | Chỉ thay `EFI/OC`. Cả phân vùng hỏng thì hỏi trước (mục 4 của kế hoạch) | T4.10 |
 | F35 | Ảnh chụp thật: dòng báo refresh lỗi bị cắt mất phần giờ và thiếu biểu tượng, nút Refresh nằm sát mép phải. Nút "…" cạnh Backup không hiện trong Dark Mode, lỗi này có từ lượt 51551748514 mà lúc đó bị bỏ sót | Cho xuống dòng, thêm biểu tượng, đặt nút thẳng hàng với nút "…". Nút "…" có màu chỉ định rõ, và mỗi chế độ sáng tối được chụp trong một cửa sổ mới, giống khi mở app. Ảnh mới (51583818724) có đủ cả ba. Vì sửa cả hai chỗ cùng lúc nên không biết nút "…" từng mất do app hay do cách chụp | R5, T4.8 |
+| F36 | Review PR 1: đang hỏi khôi phục, sau cảnh báo "không rõ lần ghi trước kết thúc ra sao", mà chọn ổ khác thì cảnh báo mất. Sau đó màn hình nói chỉ thay `EFI/OC` nhưng app ghi cả phân vùng | Cảnh báo ở lại. Câu hỏi luôn nói đúng việc sẽ làm, và app từ chối ghi nhiều hơn điều bạn đã đồng ý | R10 |
+| F37 | Review PR 1: EFI hỏng tới mức không đọc được thì `efi-safe restore` từ chối ghi, nên không cứu được | Khôi phục không cần đọc được trước. Nếu macOS không cho mở ổ thì báo chưa ghi gì | R11 |
+| F38 | Review PR 1: EFI hỏng, rồi file ghi chép cũng hỏng, thì app dựa vào log của một lần ghi cũ hơn và quên mất chỗ hỏng | Tính cả log đã cất. Log mới nhất đã bị cất thì hỏi bạn | R12 |
+| F39 | Review PR 1: OpenCore 0.8.0 trở về trước không bao giờ ghi được, vì `ocvalidate` của các bản đó không in dòng phiên bản khi kiểm tra file | Chỉ từ chối khi nó ghi một phiên bản khác. Phiên bản đã được kiểm tra lúc cài | R13 |
+| F40 | Review PR 1: sửa chữ trên màn hình, hoặc code chỉ Mac biên dịch được, mà workflow `screens` không chạy | Chạy khi sửa bất kỳ code nào của app | R14 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -171,6 +176,11 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R8 | Không ghi khi app đã tắt (F32) | App tắt trước khi ghi thì không byte nào đổi. App tắt sau khi đã ghi thì vẫn ghi đến hết | Hộp thoại mật khẩu thật |
 | 🟩 | R9 | Kext có phần PowerPC, ưu tiên lệnh của macOS (F33) | Phần PowerPC bị bỏ qua, phần Intel bị cắt cụt vẫn bị bắt. Lệnh giả trong `PATH` không được dùng | |
 | 🟩 | T4.10 | Khôi phục chỉ `EFI/OC` (F34) | File ngoài `EFI/OC` giống từng byte. Hệ thống file lỗi thì dừng, chưa ghi gì, và chỉ ghi cả phân vùng khi được đồng ý | |
+| 🟩 | R10 | Không ghi nhiều hơn điều đã đồng ý (F36) | Chọn ổ khác thì cảnh báo vẫn còn. Đồng ý `EFI/OC` mà phân vùng đang hỏng thì không ghi gì | |
+| 🟩 | R11 | Khôi phục EFI không đọc được (F37) | Khôi phục xong giống từng byte. Ghi lỗi mà vẫn không đọc được thì báo hỏng, không báo "chưa thay đổi" | Ổ hỏng thật |
+| 🟩 | R12 | Không quên EFI đang hỏng (F38) | Log cũ ghi "đã xong" không thay được log của lần ghi hỏng. Sửa xong thì tự quên | |
+| 🟩 | R13 | `ocvalidate` của bản OpenCore cũ (F39) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với file đúng và file sai | Bản 0.6.7 và 0.6.8 chỉ có cho Mac |
+| 🟩 | R14 | Bộ lọc của workflow `screens` (F40) | | Lần push này |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
@@ -188,7 +198,7 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 |---|---|---|---|---|
 | US-01 Danh sách EFI | T1.1 | T2.2 | T3.3, T3.4 | T4.2, R5 |
 | US-02 Copy | T1.10 | T2.3, R2 | T0.3, T0.5, T3.2, R4 | T4.3 |
-| US-03 Nhận diện, tải `ocvalidate` | T1.2 | T2.4 | T3.8, T3.10, R3 | T4.3 |
+| US-03 Nhận diện, tải `ocvalidate` | T1.2 | T2.4 | T3.8, T3.10, R3, R13 | T4.3 |
 | US-04 Không nhận diện được | T1.2 | T2.4 | T3.10 | T4.3 |
 | US-05 Chọn thư mục | T1.3 | T2.5 | T3.5 | T4.4 |
 | US-06 Xem khác biệt | T1.3 đến T1.7 | T2.5 | T3.5, T3.6 | T4.4 |
@@ -196,8 +206,8 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | US-08 Review | T1.7, T1.11 | T2.6 | | T4.5 |
 | US-09 Ghi an toàn | T1.11 | T2.6 | T0.4, T3.2 | T4.6 |
 | US-10 Ghi lỗi thì khôi phục | T1.11 | T2.6 | T0.4, T3.2, R7 | T4.6, R1 |
-| US-11 App bị tắt khi đang ghi | T1.11 | T2.7, R6 | T0.4, T3.2, R8 | T4.6, R6 |
-| US-12 Khôi phục Backup | T1.10, T4.10 | T2.8, T4.10 | T3.2, T3.9, T4.10 | T4.7, T4.10 |
+| US-11 App bị tắt khi đang ghi | T1.11 | T2.7, R6 | T0.4, T3.2, R8, R12 | T4.6, R6 |
+| US-12 Khôi phục Backup | T1.10, T4.10 | T2.8, T4.10 | T3.2, T3.9, T4.10, R11 | T4.7, T4.10, R10 |
 | US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9, R4 | T4.2, T4.7 |
 
 ## Nhật ký
@@ -229,3 +239,4 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | Theo ý bạn, GitHub chỉ còn hai việc: `screens` chụp ảnh khi sửa giao diện (1 máy Mac), `release` đóng gói khi có tag và tạo bản nháp gồm `BaoEFI.zip` và mtools. Mọi test không cần Mac gom vào `tests/all.sh`, chạy tại đây khoảng 75 giây. Phần kiểm tra code giao diện trên Linux (`tests/views.sh`) trước đây chỉ nằm trong thư mục tạm, nay có trong repo: thử cố ý viết sai 4 kiểu, cả 4 đều bị bắt. `release` **chưa chạy lần nào** vì chưa có tag |
 | 2026-12-24 | Workflow đóng gói đổi tên từ `package` thành `release`. Chốt cách đánh số `v0.x.y` cho tới khi ghi và khôi phục được trên SSD thật, lúc đó là `v1.0.0` (mục 9 của kế hoạch) |
 | 2026-12-24 | Lượt đầu tiên của workflow `screens` (51583818724): đạt, 1 máy Mac, 3 phút 39 giây. Đã xem đủ 34 ảnh, F35 đã hết. Còn một điểm chưa rõ: ảnh "Getting ready" ở Dark Mode có một chấm tròn tối, trống ở góc phải thanh tiêu đề, 16 ảnh Dark Mode khác không có. App không đặt nút nào ở đó. Theo dõi ở lượt sau |
+| 2026-12-24 | Review PR 1 thấy 5 lỗi (F36 đến F40), đã ghi trong PR. Đã sửa, test viết trước và đã thấy fail trước khi sửa (trừ R14, là cấu hình). Cố ý phá 7 chỗ sửa thì test bắt được cả 7. Chưa thử: ổ hỏng thật, và `efi-safe` mới trên máy Mac |
