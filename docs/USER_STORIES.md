@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Phần đánh dấu 🆕 được thêm khi chia task, chờ duyệt cùng `TASKS.md` |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [TASKS.md](TASKS.md) |
 
@@ -38,7 +38,7 @@ Tôi muốn app tự biết phiên bản để không phải chọn.
 Tôi muốn bị chặn thay vì kiểm tra theo luật sai.
 - Không cho sang bước Edit, có giải thích lý do.
 - Có nút kiểm tra bản phát hành mới.
-- 🆕 EFI không có OpenCore (USB trống, USB cài Windows) thì báo riêng là "OpenCore not found".
+- EFI không có OpenCore (USB trống, USB cài Windows) thì báo riêng là "OpenCore not found".
 
 ## B. Sửa
 
@@ -93,7 +93,7 @@ Tôi muốn biết kết quả dù app bị tắt đột ngột.
 ### US-12 Khôi phục từ Backup (màn hình 11)
 Tôi muốn quay lại một thời điểm cũ khi máy không boot được.
 - Chỉ hiện Backup thuộc đúng phân vùng đang chọn.
-- Tự sao lưu trạng thái hiện tại trước khi khôi phục. 🆕 Vì là hai việc, macOS có thể hỏi mật khẩu hai lần.
+- Tự sao lưu trạng thái hiện tại trước khi khôi phục. Vì là hai việc, macOS có thể hỏi mật khẩu hai lần.
 - File Backup đã bị thay đổi thì không cho dùng.
 - Dùng được cả khi máy đang boot từ USB cứu hộ.
 

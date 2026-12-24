@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Phần đánh dấu 🆕 được thêm khi chia task, chờ duyệt cùng `TASKS.md` |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), [TASKS.md](TASKS.md) |
 
@@ -29,8 +29,8 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D11 | Bố cục 11 màn hình đã duyệt |
 | D12 | Backup không bao giờ tự xoá. Bạn tự quyết định khi nào xoá |
 | D13 | Code viết theo Red, Yellow, Green (mục 5) |
-| D14 | 🆕 Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên CI |
-| D15 | 🆕 App không bao giờ thấy mật khẩu của bạn: hộp thoại hỏi mật khẩu là của macOS |
+| D14 | Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên CI |
+| D15 | App không bao giờ thấy mật khẩu của bạn: hộp thoại hỏi mật khẩu là của macOS |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -87,7 +87,7 @@ Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai 
 | Có | Không | Bất kỳ | **Blocked** |
 | Không | Có | Không | **Blocked** |
 
-🆕 Mục có `Enabled = false` vẫn tính là đã khai báo, nên kext của nó được chép hoặc giữ. Nhưng nếu thiếu file thì không chặn, vì OpenCore bỏ qua hẳn mục bị tắt.
+Mục có `Enabled = false` vẫn tính là đã khai báo, nên kext của nó được chép hoặc giữ. Nhưng nếu thiếu file thì không chặn, vì OpenCore bỏ qua hẳn mục bị tắt.
 
 Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext con (PlugIns) nào của nó được khai báo. Update nghĩa là xoá hẳn bản cũ rồi chép bản mới.
 
@@ -157,7 +157,7 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 ## 9. Quy tắc chạy CI
 
 - Commit thường ngày không chạy CI (ghi `[skip ci]`).
-- 🆕 Chỉ chạy một lượt ở các mốc ghi "CI" trong `TASKS.md`.
+- Chỉ chạy một lượt ở các mốc ghi "CI" trong `TASKS.md`.
 - Lượt đó fail thì dừng, báo bạn, không tự chạy lại.
 
 ## 10. Câu hỏi đã trả lời
@@ -168,3 +168,7 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q2 | Chạy test Swift ở đâu | Được tải Swift để chạy tại đây. Máy bạn chưa có Xcode |
 | Q3 | Giữ backup bao lâu | Không tự xoá, bạn tự quyết định |
 | Q4 | User story | Tạm ổn |
+| Q5 | Chạy CI một lượt ở cuối giai đoạn 0, 3, 4, 5 | Được |
+| Q6 | Kext bị tắt mà thiếu file thì không chặn | Đồng ý |
+| Q7 | Khôi phục có thể hỏi mật khẩu hai lần | Chấp nhận |
+| Q8 | USB để thử | Chỉ có một USB cứu hộ. Quy tắc thử nằm ở `TASKS.md`, T0.8 |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Bản nháp, chờ duyệt.** Chưa bắt đầu viết code app |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đang làm giai đoạn 0 và 1 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -49,7 +49,14 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | ⬜ | T0.5 | `efi-safe` xin quyền admin bằng hộp thoại của macOS khi được app gọi | Có tuỳ chọn thì không gọi `sudo`. Bấm Cancel thì không ghi gì | Tại đây, CI | T0.3 |
 | ⬜ | T0.6 | App thử nghiệm hai nút: Copy và Write. Dùng xong bỏ, không theo TDD | Mở được trên macOS 26, log đúng | CI | T0.5 |
 | ⬜ | T0.7 | Test CI tự ghi lại lệnh đang treo trước khi hết giờ | Giả lập một lệnh treo, log phải nêu đúng tên lệnh | Tại đây, CI | |
-| ⬜ | T0.8 | **Bạn thử trên USB dự phòng** bằng app thử nghiệm: chép, sửa, ghi, boot | USB boot được. Chép lại thấy đúng nội dung | Bạn | T0.6 |
+| ⬜ | T0.8 | **Bạn thử trên USB cứu hộ** bằng app thử nghiệm: chép, ghi một file thử, boot, khôi phục (xem quy tắc bên dưới) | USB boot được sau khi ghi và sau khi khôi phục | Bạn | T0.6 |
+
+**Quy tắc khi thử, vì bạn chỉ có một USB:**
+
+1. SSD phải đang boot tốt. Không ghi gì lên SSD trong suốt T0.8.
+2. Chép EFI của **cả USB lẫn SSD** ra máy, rồi lưu một bản ở nơi khác.
+3. Chỉ ghi lên USB. Nếu USB không boot được, vào máy từ SSD và khôi phục USB từ backup.
+4. Chỉ khi USB đã boot lại được thì nó mới được coi là USB cứu hộ, và SSD mới được phép ghi (T5.4).
 
 **Cổng:** T0.8 đạt mới đi tiếp sang giai đoạn 3 đến 5. Giai đoạn 1 và 2 không phụ thuộc cổng này nên làm song song được.
 
@@ -126,7 +133,7 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 |---|---|---|---|---|
 | ⬜ | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
 | ⬜ | T5.2 | Hướng dẫn cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
-| ⬜ | T5.3 | Thử trọn luồng trên USB dự phòng, gồm cả Restore | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
+| ⬜ | T5.3 | Thử trọn luồng trên USB cứu hộ, gồm cả Restore, theo quy tắc của T0.8 | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
 | ⬜ | T5.4 | Thử trên SSD, chỉ thay đổi nhỏ | Máy boot được | Bạn |
 | ⬜ | T5.5 | Khôi phục SSD từ Backup | Máy boot được, EFI giống hệt Backup | Bạn |
 
