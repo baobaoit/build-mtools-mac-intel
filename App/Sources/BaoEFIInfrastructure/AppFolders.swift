@@ -17,8 +17,11 @@ public struct AppFolders: Sendable {
     public var backups: URL { root.appending(path: "Backups") }
     public var drafts: URL { root.appending(path: "Drafts") }
     var pendingWrite: URL { root.appending(path: "pending-write.json") }
+    /// Releases that are newer than the known ones.
+    var releases: URL { root.appending(path: "releases.json") }
 
     public func backup(_ id: String) -> URL { backups.appending(path: id) }
+    func validator(_ version: OpenCoreVersion) -> URL { root.appending(path: "ocvalidate/\(version)/ocvalidate") }
     func draft(_ id: String) -> URL { drafts.appending(path: id) }
     public func log(of backup: Backup) -> URL { self.backup(backup.id).appending(path: Self.logName) }
     /// Messages of earlier writes.
@@ -29,20 +32,5 @@ public struct AppFolders: Sendable {
         case .original(let backup): self.backup(backup.id).appending(path: Self.originalName)
         case .workingCopy(let backup): self.backup(backup.id).appending(path: Self.workName)
         }
-    }
-}
-
-/// The command line tools the app runs.
-public struct Toolbox: Sendable {
-    public let efiSafe: String
-    /// Where to look for mtools first.
-    public let path: String
-    /// Where running writes leave their locks.
-    public let locks: URL
-
-    public init(efiSafe: String, path: String, locks: URL = URL(filePath: "/var/run")) {
-        self.efiSafe = efiSafe
-        self.path = path
-        self.locks = locks
     }
 }

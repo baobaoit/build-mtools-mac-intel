@@ -4,7 +4,16 @@ import BaoEFIInfrastructure
 import Foundation
 
 /// The real efi-safe with stand-ins for macOS commands (tests/standins.sh), in a folder of its own.
+/// They need the FAT tools of Linux, so on a Mac only the tests with real disk images run.
 final class StandIns: Sendable {
+    static var isSupported: Bool {
+        #if os(Linux)
+        true
+        #else
+        false
+        #endif
+    }
+
     let folder: URL
     let folders: AppFolders
     let tools: Toolbox
@@ -21,6 +30,7 @@ final class StandIns: Sendable {
             [ ! -e '\(folder.path)/cancel' ] || { echo 'execution error: User canceled. (-128)' >&2; exit 1; }
             while [ "$1" = -e ]; do shift 2; done; "$@"
             """)
+        try fake("fsck_msdos", "exec fsck.fat -n \"$2\"")
         try sh("truncate -s 8M \"$DEVICE\"; mkfs.fat \"$DEVICE\" >/dev/null; mmd -i \"$DEVICE\" ::/EFI")
     }
 
@@ -28,6 +38,8 @@ final class StandIns: Sendable {
 
     var device: EFISafeDevice { EFISafeDevice(tools: tools, folders: folders) }
     var store: FileBackupStore { FileBackupStore(folders: folders) }
+    var images: MtoolsImageStore { MtoolsImageStore(tools: tools, folders: folders) }
+    var source: FolderPath { FolderPath(folder.appending(path: "My OC").path) }
 
     func fake(_ command: String, _ script: String) throws {
         let file = folder.appending(path: "bin/\(command)")
@@ -43,6 +55,22 @@ final class StandIns: Sendable {
 
     func put(_ text: String, at path: String) throws {
         try sh("mkdir -p \"$(dirname '\(path)')\"; printf '%s' '\(text)' > '\(path)'")
+    }
+
+    /// Puts files into the partition, given as in a folder with the layout of `EFI/OC`.
+    func putOnEFI(_ files: [String: String]) throws {
+        for (path, text) in files { try put(text, at: "new/EFI/OC/\(path)") }
+        try sh("LC_ALL=C.UTF-8 mcopy -s -Q -i \"$DEVICE\" new/EFI ::/ </dev/null; rm -r new")
+    }
+
+    func putInSource(_ files: [String: String]) throws {
+        for (path, text) in files { try put(text, at: "My OC/\(path)") }
+    }
+
+    /// All files on the working copy with their contents, as seen by mtools.
+    func list(_ image: Image) throws -> [String] {
+        try sh("export LC_ALL=C.UTF-8; rm -rf out; mkdir out; mcopy -s -n -i '\(folders.image(image).path)' '::/*' out/; cd out; find . -type f | sort | while read -r f; do echo \"${f#./}=$(cat \"$f\")\"; done")
+            .split(separator: "\n").map(String.init)
     }
 
     @discardableResult

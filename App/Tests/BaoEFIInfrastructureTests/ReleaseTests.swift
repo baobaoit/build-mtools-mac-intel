@@ -1,0 +1,198 @@
+import BaoEFIApplication
+import BaoEFIDomain
+import BaoEFIInfrastructure
+import Foundation
+import Testing
+
+/// Answers downloads with files of `downloads/`, named like the last part of the address.
+private func serveDownloads(_ mac: StandIns) throws {
+    try mac.sh("mkdir -p downloads")
+    try mac.fake("curl", """
+        out=; url=; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
+        echo "$url" >> '\(mac.folder.path)/requests'
+        [ ! -e '\(mac.folder.path)/offline' ] || exit 6
+        file='\(mac.folder.path)/downloads/'$(basename "${url%%\\?*}"); [ -e "$file" ] || { echo 'curl: (22) error: 404' >&2; exit 22; }
+        cp "$file" "$out"
+        """)
+}
+
+private let v108 = OpenCoreVersion("1.0.8")!, v109 = OpenCoreVersion("1.0.9")!
+
+/// Puts a release into `downloads/` with an ocvalidate that finds as many problems as config.plist has lines with "wrong".
+private func release(_ mac: StandIns, _ version: String, validatorVersion: String? = nil, type: String = "RELEASE") throws {
+    try mac.sh("""
+        rm -rf z; mkdir -p z/Utilities/ocvalidate z/X64/EFI/OC/Drivers
+        cat > z/Utilities/ocvalidate/ocvalidate <<'X'
+        #!/bin/bash
+        printf '\\nNOTE: This version of ocvalidate is only compatible with OpenCore version \(validatorVersion ?? version)!\\n\\n'
+        [ -f "$1" ] || { echo "Failed to read $1"; exit 255; }
+        if grep -q odd "$1"; then exit 0; fi
+        n=$(grep -c wrong "$1"); [ "$n" != 0 ] || { echo "Completed validating $1 in 2 ms. No issues found."; exit 0; }
+        printf 'OCS: No schema for Foo at 2 index, context <Add>!\\nSerialisation returns 1 error!\\n\\nKernel->Add[1]->BundlePath is wrong!\\nCheckKernel returns 1 error!\\n\\nCompleted validating %s in 2 ms. Found 2 issues requiring attention.\\n' "$1"; exit 1
+        X
+        cp z/Utilities/ocvalidate/ocvalidate z/Utilities/ocvalidate/ocvalidate.linux
+        printf 'core \(version) \(type)' > z/X64/EFI/OC/OpenCore.efi; printf 'runtime \(version)' > z/X64/EFI/OC/Drivers/OpenRuntime.efi
+        cd z; rm -f ../downloads/OpenCore-\(version)-\(type).zip; zip -qr ../downloads/OpenCore-\(version)-\(type).zip .
+        """)
+}
+
+@Suite("T3.8 Known OpenCore releases")
+struct KnownReleasesTests {
+    let releases = ReleaseCatalog.known.releases
+
+    @Test("Every release since 0.6.7, as RELEASE and DEBUG")
+    func complete() {
+        #expect(releases.count == 84)
+        #expect(Set(releases.map(\.build)).count == 84)
+        #expect(releases.map(\.build.version).min()?.description == "0.6.7")
+        #expect(ReleaseCatalog.known.newestVersion == v108)
+    }
+
+    @Test("Every digest is a real one, and OpenCore.efi differs in each release")
+    func digests() {
+        #expect(Set(releases.map(\.openCore)).count == 84)
+        for digest in releases.flatMap({ [$0.openCore, $0.openRuntime] }) {
+            #expect(digest.description.count == 64)
+            #expect(digest.description.allSatisfy { $0.isHexDigit })
+            #expect(digest != .emptyFile)
+        }
+    }
+}
+
+@Suite("T3.10 Looking for new releases", .enabled(if: StandIns.isSupported))
+struct ReleaseUpdateTests {
+    let mac: StandIns
+    var source: GitHubReleases { GitHubReleases(tools: mac.tools, folders: mac.folders) }
+
+    init() throws {
+        mac = try StandIns()
+        try serveDownloads(mac)
+        for type in ["RELEASE", "DEBUG"] { try release(mac, "1.0.9", type: type) }
+        try mac.put(#"[{"tag_name":"1.0.9"},{"tag_name":"1.0.8"},{"tag_name":"beta"},{"tag_name":"0.5.0"}]"#, at: "downloads/releases")
+    }
+
+    @Test("Learns a new release and remembers it")
+    func learns() async throws {
+        #expect(try await source.catalog() == .known)
+        let updated = try await source.update()
+        #expect(updated.releases.count == 86)
+        #expect(updated.newestVersion == v109)
+        let core = FileDigest(try mac.sh("printf 'core 1.0.9 DEBUG' | sha256sum").prefix(64).description)
+        #expect(updated.identify(core) == .identified(OpenCoreBuild(version: v109, type: .debug)))
+        #expect(try await source.catalog() == updated)
+        try mac.sh("rm requests")
+        #expect(try await source.update() == updated)
+        #expect(try mac.sh("cat requests").split(separator: "\n").count == 1, "nothing is downloaded twice")
+    }
+
+    @Test("When offline, or when a release is incomplete, nothing is learned", arguments: ["touch offline", "rm downloads/OpenCore-1.0.9-DEBUG.zip", "echo x > downloads/OpenCore-1.0.9-RELEASE.zip", "echo x > downloads/releases"])
+    func fails(problem: String) async throws {
+        try mac.sh(problem)
+        do {
+            _ = try await source.update()
+            Issue.record("must fail")
+        } catch {
+            #expect((error == .offline) == problem.contains("offline"))
+        }
+        #expect(try await source.catalog() == .known)
+    }
+
+    @Test("A broken file with learned releases does no harm")
+    func broken() async throws {
+        try mac.put("broken", at: "Application Support/releases.json")
+        #expect(try await source.catalog() == .known)
+    }
+}
+
+@Suite("T3.10, T3.11 ocvalidate", .enabled(if: StandIns.isSupported))
+struct OCValidateTests {
+    let mac: StandIns
+    var validator: OCValidate { OCValidate(tools: mac.tools, folders: mac.folders) }
+
+    init() throws {
+        mac = try StandIns()
+        try serveDownloads(mac)
+        try release(mac, "1.0.8")
+    }
+
+    private func validate(_ config: String) async throws -> [String] {
+        try mac.putOnEFI(["config.plist": config])
+        try await validator.install(for: v108)
+        return try await validator.validateConfig(in: .original(try await mac.backup()), version: v108)
+    }
+
+    @Test("Downloads the release once and keeps ocvalidate")
+    func install() async throws {
+        #expect(await !validator.isInstalled(for: v108))
+        try await validator.install(for: v108)
+        #expect(await validator.isInstalled(for: v108))
+        #expect(await !validator.isInstalled(for: v109))
+        #expect(try mac.sh("cat requests") == "https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip\n")
+    }
+
+    @Test("A failed download leaves nothing behind and does not touch other versions", arguments: [
+        ("touch offline", DownloadFailure.offline), ("rm downloads/*", .other("The server answered: 404")), ("truncate -s 300 downloads/*", .other("The download is damaged or incomplete.")),
+    ])
+    func failure(problem: String, failure: DownloadFailure) async throws {
+        try await validator.install(for: v108)
+        try release(mac, "1.0.9")
+        try mac.sh(problem)
+        do {
+            try await validator.install(for: v109)
+            Issue.record("must fail")
+        } catch {
+            #expect(error == failure)
+        }
+        #expect(await !validator.isInstalled(for: v109))
+        #expect(await validator.isInstalled(for: v108))
+    }
+
+    @Test("An ocvalidate of another version is refused")
+    func wrongVersion() async throws {
+        try release(mac, "1.0.9", validatorVersion: "1.0.8")
+        await #expect(throws: DownloadFailure.wrongVersion) { try await validator.install(for: v109) }
+        #expect(await !validator.isInstalled(for: v109))
+    }
+
+    @Test("No messages for a good config.plist")
+    func good() async throws {
+        #expect(try await validate("good") == [])
+    }
+
+    @Test("Only the messages about settings are returned")
+    func bad() async throws {
+        #expect(try await validate("wrong") == ["OCS: No schema for Foo at 2 index, context <Add>!", "Kernel->Add[1]->BundlePath is wrong!"])
+    }
+
+    @Test("An answer it cannot understand is an error, never a pass")
+    func odd() async throws {
+        await #expect(throws: (any Error).self) { try await validate("odd") }
+    }
+
+    @Test("Without config.plist or without ocvalidate it is an error")
+    func missing() async throws {
+        let backup = try await mac.backup()
+        await #expect(throws: (any Error).self) { try await validator.validateConfig(in: .original(backup), version: v108) }
+        try await validator.install(for: v108)
+        await #expect(throws: (any Error).self) { try await validator.validateConfig(in: .original(backup), version: v108) }
+    }
+}
+
+/// These use the internet and the real ocvalidate.
+@Suite("T3.11 Real ocvalidate", .enabled(if: ProcessInfo.processInfo.environment["BAOEFI_LIVE_TESTS"] == "1"))
+struct LiveOCValidateTests {
+    @Test("The official sample passes, and a mistake in it is named")
+    func sample() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "BaoEFI-live-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let folders = AppFolders(root: folder)
+        let validator = OCValidate(tools: Toolbox(efiSafe: "", path: ProcessInfo.processInfo.environment["PATH"] ?? ""), folders: folders)
+        try await validator.install(for: v108)
+        try StandIns.shell("cd '\(folder.path)'; curl -sfLO https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip; unzip -qj *.zip Docs/Sample.plist; sed 's#<string>VirtualSMC.kext</string>#<string></string>#' Sample.plist > Bad.plist")
+        #expect(try await validator.validate(folder.appending(path: "Sample.plist"), version: v108) == [])
+        #expect(try await validator.validate(folder.appending(path: "Bad.plist"), version: v108) == ["Kernel->Add[1]->BundlePath does NOT contain .kext suffix!"])
+        let config = try FolderReader.declarations(in: Data(contentsOf: folder.appending(path: "Sample.plist")))
+        #expect(config.kexts.contains { $0.bundle == EFIPath("Lilu.kext") })
+        #expect(config.drivers.contains { $0.path == EFIPath("OpenRuntime.efi") })
+    }
+}

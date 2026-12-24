@@ -48,7 +48,7 @@ struct WriteLogTests {
     }
 }
 
-@Suite("T3.2 Using efi-safe")
+@Suite("T3.2 Using efi-safe", .enabled(if: StandIns.isSupported))
 struct EFISafeDeviceTests {
     let mac: StandIns
     init() throws { mac = try StandIns() }
@@ -134,7 +134,7 @@ struct EFISafeDeviceTests {
     }
 }
 
-@Suite("T3.2 State of a write after the app was closed")
+@Suite("T3.2 State of a write after the app was closed", .enabled(if: StandIns.isSupported))
 struct WriteStatusTests {
     let mac: StandIns, backup: Backup, write: PendingWrite
     init() async throws {

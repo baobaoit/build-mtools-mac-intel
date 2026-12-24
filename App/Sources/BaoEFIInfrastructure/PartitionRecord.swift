@@ -28,11 +28,3 @@ struct PartitionRecord {
         try Data("\(id) \(size) \(digest) \(device)\n".utf8).write(to: folder.appending(path: Self.fileName), options: .atomic)
     }
 }
-
-/// The SHA-256 of a file, nil if it cannot be read.
-func digest(ofFile file: URL) async -> FileDigest? {
-    guard let result = try? await Command("/usr/bin/shasum", ["-a", "256", file.path]).run(), result.exitCode == 0,
-          let hex = result.output.split(separator: " ").first else { return nil }
-    // shasum marks unusual file names with a backslash in front of the digest.
-    return FileDigest(String(hex.drop { $0 == "\\" }))
-}

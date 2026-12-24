@@ -107,13 +107,13 @@ Use case chạy với port giả, toàn bộ tại đây.
 | 🟩 | T3.2 | Gọi `efi-safe`, đọc log | Mỗi loại log cho đúng `WriteOutcome` | Tại đây | US-02, 09 đến 11 |
 | ⬜ | T3.3 | Đọc danh sách ổ từ `diskutil` | Dữ liệu mẫu ghi lại từ macOS 26: SSD, USB, ổ nhân bản, không có EFI | Tại đây | US-01 |
 | ⬜ | T3.4 | Theo dõi cắm rút ổ | Gắn và tháo ổ ảo thì nhận được thông báo | CI | US-01 |
-| ⬜ | T3.5 | Đọc thư mục nguồn | Không ghi gì vào thư mục. Bỏ file ẩn. Đọc được `Sample.plist` chính thức | Tại đây | US-05, 06 |
-| ⬜ | T3.6 | Đọc và áp thay đổi vào image bằng mtools | Update xoá hẳn kext cũ. EFI đầy thì báo lỗi, không cắt cụt file | Tại đây | US-06 |
-| ⬜ | T3.7 | Kiểm tra image | File rỗng, cắt cụt, plist hỏng, Vault bật, thiếu file đều bị bắt | Tại đây | US-07 |
-| ⬜ | T3.8 | Danh mục mã băm OpenCore từ 0.6.7 | Đủ 84 bản, không trùng mã | Tại đây | US-03 |
+| 🟩 | T3.5 | Đọc thư mục nguồn | Không ghi gì vào thư mục. Bỏ file ẩn. Đọc được `Sample.plist` chính thức | Tại đây | US-05, 06 |
+| 🟩 | T3.6 | Đọc và áp thay đổi vào image bằng mtools | Update xoá hẳn kext cũ. EFI đầy thì báo lỗi, không cắt cụt file | Tại đây | US-06 |
+| 🟩 | T3.7 | Kiểm tra image | File rỗng, cắt cụt, plist hỏng, Vault bật, thiếu file đều bị bắt | Tại đây | US-07 |
+| 🟩 | T3.8 | Danh mục mã băm OpenCore từ 0.6.7 | Đủ 84 bản, không trùng mã | Tại đây | US-03 |
 | 🟩 | T3.9 | Lưu trữ Backup và thông tin kèm theo | Mất hoặc hỏng file thông tin thì Backup vẫn hiện và khôi phục được. Xong phiên thì xoá bản để sửa | Tại đây | US-12, 13 |
-| ⬜ | T3.10 | Tải và lưu `ocvalidate`, tìm bản phát hành mới | Tải dở thì không thay bản đang dùng. Sai phiên bản thì từ chối | Tại đây | US-03, 04 |
-| ⬜ | T3.11 | Chạy `ocvalidate` | File chính thức đạt. File có lỗi cho đúng nội dung lỗi. Đọc phiên bản từ chữ in ra, không từ mã lỗi | Tại đây | US-07 |
+| 🟩 | T3.10 | Tải và lưu `ocvalidate`, tìm bản phát hành mới | Tải dở thì không thay bản đang dùng. Sai phiên bản thì từ chối | Tại đây | US-03, 04 |
+| 🟩 | T3.11 | Chạy `ocvalidate` | File chính thức đạt. File có lỗi cho đúng nội dung lỗi. Đọc phiên bản từ chữ in ra, không từ mã lỗi | Tại đây | US-07 |
 | ⬜ | T3.12 | Chạy trọn luồng trên ổ ảo | Copy, Edit, Write, Restore bằng công cụ thật, so từng byte | **CI** | tất cả |
 
 ## Giai đoạn 4: Presentation

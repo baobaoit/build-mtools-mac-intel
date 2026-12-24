@@ -4,7 +4,7 @@ import BaoEFIInfrastructure
 import Foundation
 import Testing
 
-@Suite("T3.9 Storing backups")
+@Suite("T3.9 Storing backups", .enabled(if: StandIns.isSupported))
 struct FileBackupStoreTests {
     let mac: StandIns
     init() throws { mac = try StandIns() }

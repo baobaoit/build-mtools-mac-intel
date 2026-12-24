@@ -104,7 +104,7 @@ public struct EFISafeDevice: EFIDevice {
                 try? await Task.sleep(for: Self.pause)
             }
         }
-        let base = ["EFI_SAFE_DIALOG": "1", "EFI_SAFE_YES": "1", "PATH": tools.path]
+        let base = tools.environment.merging(["EFI_SAFE_DIALOG": "1", "EFI_SAFE_YES": "1"]) { $1 }
         let result = try? await Command("/bin/bash", [tools.efiSafe] + arguments, environment: base.merging(environment) { $1 }).run(isCancellable: false)
         follower.cancel()
         await follower.value
