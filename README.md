@@ -22,6 +22,10 @@ Việc ghi, đối chiếu và khôi phục chạy trong một tiến trình ri�
 
 `efi-safe` không bao giờ mount EFI. Nếu EFI đang được mount sẵn (bởi bạn, OCAT, Hackintool...) thì nó unmount trước khi đọc. Lần unmount đó buộc phải qua driver của macOS, nên hãy tránh mount EFI ngay từ đầu.
 
+## App BaoEFI
+
+Giao diện đồ hoạ cho `efi-safe`, dành cho OpenCore trên macOS 26. App đang được phát triển và **chưa nên dùng để ghi lên SSD**. Xem [hướng dẫn](docs/HUONG_DAN_APP.md) và [tiến độ](docs/TASKS.md).
+
 ## Cài đặt
 
 Lấy file `.tar.gz` từ Releases, hoặc tự build (cần Xcode Command Line Tools):

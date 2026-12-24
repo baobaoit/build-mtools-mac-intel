@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 3 chờ CI, đang chuẩn bị giai đoạn 4 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đã viết xong, chờ CI |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -19,7 +19,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 0. Gỡ rủi ro | 8 | 7 |
 | 1. Domain | 11 | 11 |
 | 2. Application | 9 | 9 |
-| 3. Infrastructure | 12 | 10 |
+| 3. Infrastructure | 12 | 12 |
 | 4. Presentation | 9 | 0 |
 | 5. Đóng gói, thử thật | 5 | 0 |
 
@@ -46,6 +46,10 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F15 | App mở từ Finder không có thiết lập ngôn ngữ, nên mtools đổi chữ có dấu trong tên file thành `_` | App luôn đặt UTF-8 khi gọi công cụ | T3.6 |
 | F16 | Kết quả của lần ghi trước còn nằm trong log có thể bị đọc nhầm thành kết quả lần này | Mỗi lần ghi bắt đầu với log trống, log cũ được giữ riêng | T3.2, T3.9 |
 | F17 | Đóng app khi hộp thoại mật khẩu còn mở, rồi mới nhập mật khẩu: việc ghi vẫn chạy nhưng app không biết | Vẫn an toàn, vì `efi-safe` tự kiểm EFI trước khi ghi và tự khôi phục. T4.6 không cho đóng app lúc này | T4.6 |
+| F18 | EFI đang hỏng, mở một Backup ra xem rồi chọn ổ khác thì cảnh báo biến mất khỏi màn hình | Khi EFI đang hỏng, không rời được cảnh báo, trừ khi đã khôi phục hoặc ổ không còn nữa | T4.6 |
+| F19 | USB bị hỏng khi đang ghi rồi vứt đi: app chờ khôi phục nó mãi và chặn ghi mọi ổ khác | Ổ không còn cắm thì có nút **Give Up This Drive**, có hỏi lại | T4.6 |
+| F20 | Bấm Discard thì bản để sửa (200 MB) vẫn nằm lại trên máy, F5 chỉ mới lo trường hợp ghi xong | Kết thúc phiên bằng cách nào cũng xoá. Bản còn sót khi app bị tắt thì xoá ở lần mở sau | T4.4 |
+| F21 | Đang đọc thư mục mà mở một Backup rồi Cancel thì màn hình kẹt ở "Reading" | Không mở được Backup khi đang đọc thư mục hoặc đang tải `ocvalidate` | T4.4, T4.7 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -110,7 +114,7 @@ Use case chạy với port giả, toàn bộ tại đây.
 | 🟩 | T3.1 | Chạy lệnh ngoài | Tên file có dấu cách, dấu nháy vẫn đúng. Huỷ được. Output dài không gây treo | Tại đây | tất cả |
 | 🟩 | T3.2 | Gọi `efi-safe`, đọc log | Mỗi loại log cho đúng `WriteOutcome` | Tại đây | US-02, 09 đến 11 |
 | 🟩 | T3.3 | Đọc danh sách ổ từ `diskutil` | Dữ liệu mẫu cho SSD, USB, ổ nhân bản, không có EFI. Mẫu viết tay theo cấu trúc của `diskutil`, lệnh thật được thử ở T3.12 | Tại đây | US-01 |
-| ⬜ | T3.4 | Theo dõi cắm rút ổ | Gắn và tháo ổ ảo thì nhận được thông báo | CI | US-01 |
+| 🟩 | T3.4 | Theo dõi cắm rút ổ | Gắn và tháo ổ ảo thì nhận được thông báo | CI | US-01 |
 | 🟩 | T3.5 | Đọc thư mục nguồn | Không ghi gì vào thư mục. Bỏ file ẩn. Đọc được `Sample.plist` chính thức | Tại đây | US-05, 06 |
 | 🟩 | T3.6 | Đọc và áp thay đổi vào image bằng mtools | Update xoá hẳn kext cũ. EFI đầy thì báo lỗi, không cắt cụt file | Tại đây | US-06 |
 | 🟩 | T3.7 | Kiểm tra image | File rỗng, cắt cụt, plist hỏng, Vault bật, thiếu file đều bị bắt | Tại đây | US-07 |
@@ -118,7 +122,7 @@ Use case chạy với port giả, toàn bộ tại đây.
 | 🟩 | T3.9 | Lưu trữ Backup và thông tin kèm theo | Mất hoặc hỏng file thông tin thì Backup vẫn hiện và khôi phục được. Xong phiên thì xoá bản để sửa | Tại đây | US-12, 13 |
 | 🟩 | T3.10 | Tải và lưu `ocvalidate`, tìm bản phát hành mới | Tải dở thì không thay bản đang dùng. Sai phiên bản thì từ chối | Tại đây | US-03, 04 |
 | 🟩 | T3.11 | Chạy `ocvalidate` | File chính thức đạt. File có lỗi cho đúng nội dung lỗi. Đọc phiên bản từ chữ in ra, không từ mã lỗi | Tại đây | US-07 |
-| ⬜ | T3.12 | Chạy trọn luồng trên ổ ảo | Copy, Edit, Write, Restore bằng công cụ thật, so từng byte | **CI** | tất cả |
+| 🟩 | T3.12 | Chạy trọn luồng trên ổ ảo | Copy, Edit, Write, Restore bằng công cụ thật, so từng byte | **CI** | tất cả |
 
 ## Giai đoạn 4: Presentation
 
@@ -126,13 +130,13 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 
 | | ID | Việc | Test viết trước | Màn hình | Story |
 |---|---|---|---|---|---|
-| ⬜ | T4.1 | Điều hướng giữa các bước | Không có đường nào nhảy cóc qua Review. Trạng thái vô lý không biểu diễn được | tất cả | tất cả |
-| ⬜ | T4.2 | Thanh bên: phân vùng và Backup | Ổ bị khoá thì không chọn được, có lý do | tất cả | US-01, 13 |
-| ⬜ | T4.3 | Copy và nhận diện | Báo trước khi phải unmount. Nút Continue chỉ mở khi `ocvalidate` sẵn sàng | 1 đến 3 | US-02 đến 04 |
-| ⬜ | T4.4 | Edit | Nhãn đúng cho từng loại thay đổi. Còn lỗi thì nút Review khoá | 4 đến 6 | US-05 đến 07 |
-| ⬜ | T4.5 | Review | Hiện đủ thay đổi, ổ đích, Backup | 7 | US-08 |
-| ⬜ | T4.6 | Write | Đang ghi thì không đóng, không thoát được. Đủ 3 kiểu lỗi. Khôi phục thất bại thì cảnh báo đừng khởi động lại | 8 đến 10 | US-09 đến 11 |
-| ⬜ | T4.7 | Restore và quản lý Backup | Xoá phải hỏi lại. Backup hỏng thì khoá nút | 11 | US-12, 13 |
+| 🟨 | T4.1 | Điều hướng giữa các bước | Không có đường nào nhảy cóc qua Review. Trạng thái vô lý không biểu diễn được | tất cả | tất cả |
+| 🟨 | T4.2 | Thanh bên: phân vùng và Backup | Ổ bị khoá thì không chọn được, có lý do | tất cả | US-01, 13 |
+| 🟨 | T4.3 | Copy và nhận diện | Báo trước khi phải unmount. Nút Continue chỉ mở khi `ocvalidate` sẵn sàng | 1 đến 3 | US-02 đến 04 |
+| 🟨 | T4.4 | Edit | Nhãn đúng cho từng loại thay đổi. Còn lỗi thì nút Review khoá | 4 đến 6 | US-05 đến 07 |
+| 🟨 | T4.5 | Review | Hiện đủ thay đổi, ổ đích, Backup | 7 | US-08 |
+| 🟨 | T4.6 | Write | Đang ghi thì không đóng, không thoát được. Đủ 3 kiểu lỗi. Khôi phục thất bại thì cảnh báo đừng khởi động lại | 8 đến 10 | US-09 đến 11 |
+| 🟨 | T4.7 | Restore và quản lý Backup | Xoá phải hỏi lại. Backup hỏng thì khoá nút | 11 | US-12, 13 |
 | ⬜ | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
 | ⬜ | T4.9 | VoiceOver, bàn phím | Mọi nút có nhãn. Đi hết luồng chỉ bằng bàn phím | CI, Bạn | tất cả |
 
@@ -140,8 +144,8 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 
 | | ID | Việc | Cách kiểm tra | Chạy ở |
 |---|---|---|---|---|
-| ⬜ | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
-| ⬜ | T5.2 | Hướng dẫn cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
+| 🟨 | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
+| 🟨 | T5.2 | [Hướng dẫn](HUONG_DAN_APP.md) cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
 | ⬜ | T5.3 | Thử trọn luồng trên USB cứu hộ, gồm cả Restore, theo quy tắc của T0.8 | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
 | ⬜ | T5.4 | Thử trên SSD, chỉ thay đổi nhỏ | Máy boot được | Bạn |
 | ⬜ | T5.5 | Khôi phục SSD từ Backup | Máy boot được, EFI giống hệt Backup | Bạn |
@@ -178,3 +182,5 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | CI (51529044479) đạt toàn bộ: `build`, `local`, `spike` và 8 nhóm test trên macOS 26 Intel. App bị tắt khi đang khôi phục thì việc khôi phục vẫn chạy đến hết. Giai đoạn 0 chỉ còn T0.8 |
 | 2026-12-24 | Chốt tên app là BaoEFI. Đã đổi tên các module, hộp thoại mật khẩu và tài liệu. App thử nghiệm giữ tên cũ vì đang được dùng để thử USB |
 | 2026-12-24 | Giai đoạn 3: xong T3.1 đến T3.3 và T3.5 đến T3.11, tổng cộng 225 test. Trọn luồng Copy, Edit, Write, Restore đã chạy tại đây với OpenCore 1.0.8, `ocvalidate`, mtools và `efi-safe` thật, chỉ lệnh riêng của macOS là giả. Phép kiểm tra file bị cắt cụt đã thử trên 258 file thật (driver OpenCore, Lilu, VirtualSMC, WhateverGreen, AppleALC, NVMeFix, RTL8111, IntelMausi, HfsPlus): không báo nhầm file nào. T3.4 và T3.12 chờ lượt CI cuối giai đoạn 3. Thêm F14 đến F17 |
+| 2026-12-24 | CI cuối giai đoạn 3 (51537855946): job `app` đạt 225 test. Theo dõi cắm rút ổ và trọn luồng Copy, Edit, Write, Restore trên ổ đĩa ảo đã chạy trên macOS 26 Intel với công cụ thật. Giai đoạn 3 xong |
+| 2026-12-24 | Giai đoạn 4: đã viết xong view model (64 test) và các màn hình SwiftUI. Thêm F18 đến F21. Đã thử cố ý làm hỏng view model 13 kiểu, bổ sung test cho một kiểu chưa bị bắt. Màn hình SwiftUI chỉ biên dịch được trên Mac, nên chờ CI. Đóng gói `.app` cũng chờ lượt CI này |

@@ -26,6 +26,9 @@ public final class AppModel {
     @ObservationIgnored private var action = 0
     /// Where to go back to from the question about restoring.
     @ObservationIgnored private var screenBeforeQuestion = Screen.start
+    /// The backup whose edited copy exists.
+    @ObservationIgnored private var edited: Backup?
+    @ObservationIgnored private(set) var cleanUp: Task<Void, Never>?
 
     public init(useCases: UseCases) {
         self.useCases = useCases
@@ -93,8 +96,19 @@ public final class AppModel {
         if case .askingToRestore = screen, case .finished(let before) = screenBeforeQuestion, before.outcome.mayBeDamaged { before } else { damage }
     }
 
+    /// Not while something is running whose result would get lost.
+    public var canAskToRestore: Bool {
+        switch screen {
+        case .identifying: false
+        case .editing(let editing): !editing.isReading
+        default: !isBusy
+        }
+    }
+
     /// The backup of the current work.
-    public var backupInUse: Backup? {
+    public var backupInUse: Backup? { backup(of: screen) }
+
+    private func backup(of screen: Screen) -> Backup? {
         switch screen {
         case .identifying(let copied): copied.session.backup
         case .identified(let identified): identified.copied.session.backup
@@ -117,6 +131,7 @@ public final class AppModel {
             let writing = pending.map { Writing(backup: $0.backup, kind: $0.kind == .edit ? .edit : .restore) }
             if let writing { screen = .writing(writing) }
             let resumed = try await showingStages { try await useCases.resumeWrite(onStage: $0) }
+            await useCases.endEdit.deleteLeftovers()
             screen = if let resumed, let writing {
                 .finished(Finished(writing: writing, outcome: resumed.outcome, wasResumed: true, editing: nil))
             } else {
@@ -185,7 +200,9 @@ public final class AppModel {
     /// Nil if the backup can be deleted.
     public func reasonNotToDelete(_ backup: Backup) -> String? {
         if !backup.canBeDeleted { return "Remove the Known Good mark first." }
-        return backup.id == backupInUse?.id ? "You are working with this backup." : nil
+        var inUse = [backupInUse]
+        if case .askingToRestore = screen { inUse.append(self.backup(of: screenBeforeQuestion)) }
+        return inUse.contains { $0?.id == backup.id } ? "You are working with this backup." : nil
     }
 
     public func delete(_ backup: Backup) async {
@@ -287,7 +304,9 @@ public final class AppModel {
         } catch {
             editing.reading = .failed(Texts.message(for: error) ?? "")
         }
-        if action == self.action { screen = .editing(editing) }
+        guard action == self.action else { return await useCases.endEdit(editing.session.backup) }
+        edited = editing.session.backup
+        screen = .editing(editing)
     }
 
     public var canReview: Bool {
@@ -356,7 +375,7 @@ public final class AppModel {
     // MARK: Restore
 
     public func askToRestore(_ backup: Backup) async {
-        guard !isBusy else { return }
+        guard canAskToRestore else { return }
         if case .askingToRestore = screen {} else { screenBeforeQuestion = screen }
         var question = RestoreQuestion(backup: backup, isRepair: unrepaired?.partition == backup.partition)
         let action = begin(.askingToRestore(question))
@@ -401,6 +420,7 @@ public final class AppModel {
                 if reason != .cancelled { message = Texts.title(of: outcome) }
             } else {
                 screen = .finished(Finished(writing: writing, outcome: outcome, wasResumed: false, editing: nil))
+                endEdit()
             }
         } catch {
             screen = origin
@@ -434,8 +454,15 @@ public final class AppModel {
         return action
     }
 
+    private func endEdit() {
+        guard let backup = edited else { return }
+        edited = nil
+        cleanUp = Task { await useCases.endEdit(backup) }
+    }
+
     private func goToStart() {
         _ = begin(.start)
+        endEdit()
         let usable = partitions?.entries.filter { $0.lock == nil }.map(\.partition.id) ?? []
         if let selection, !usable.contains(selection) { self.selection = usable.first }
         Task { await reloadBackups() }

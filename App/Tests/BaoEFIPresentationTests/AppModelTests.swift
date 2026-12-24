@@ -1,6 +1,6 @@
 import BaoEFIApplication
 import BaoEFIDomain
-import BaoEFIPresentation
+@testable import BaoEFIPresentation
 @testable import BaoEFITestSupport
 import Testing
 
@@ -341,6 +341,58 @@ struct EditModelTests {
         #expect(app.model.reviewHint == "Some checks could not run")
     }
 
+    @Test("The working copy is deleted when the work ends without a write", arguments: ["discard", "other drive", "done after a rollback", "restore"])
+    func workingCopy(end: String) async {
+        let app = await TestApp()
+        await app.mac.set { $0.saved = [.sample()]; $0.outcome = end == "restore" ? .restored : .rolledBack }
+        await app.go(to: end == "done after a rollback" ? .written : .edited)
+        await app.mac.clearCalls()
+        switch end {
+        case "discard": app.model.discard()
+        case "other drive": app.model.select(EFIPartition.usb.id)
+        case "restore":
+            await app.model.askToRestore(.sample())
+            await app.model.restore()
+        default: app.model.done()
+        }
+        await app.model.cleanUp?.value
+        #expect(await app.mac.calls.filter { $0 == "delete working copy" }.count == 1)
+    }
+
+    @Test("Working copies that were left behind are deleted at the next start")
+    func leftovers() async {
+        let app = await TestApp()
+        await app.mac.set { $0.saved = [.sample(), .sample(of: .usb, id: "usb")] }
+        await app.model.launch()
+        #expect(await app.mac.calls == ["delete working copy", "delete working copy"])
+    }
+
+    @Test("Discarding while the folder is being read deletes the working copy afterwards")
+    func discardWhileReading() async {
+        let app = await TestApp()
+        await app.go(to: .folder)
+        await app.during("read folder", { await app.model.chooseFolder(TestApp.folder) }) { app.model.discard() }
+        #expect(await app.mac.calls.last == "delete working copy")
+    }
+
+    @Test("A backup cannot be opened while its answer would make another one get lost")
+    func restoreWhileReading() async {
+        let app = await TestApp()
+        await app.mac.set { $0.saved = [.sample()] }
+        await app.go(to: .start)
+        await app.during("download", { await app.model.copy() }) {
+            #expect(!app.model.canAskToRestore)
+            await app.model.askToRestore(.sample())
+        }
+        await app.model.continueToEdit()
+        await app.during("read folder", { await app.model.chooseFolder(TestApp.folder) }) {
+            #expect(!app.model.canAskToRestore)
+            await app.model.askToRestore(.sample())
+        }
+        #expect(app.model.canReview)
+        #expect(app.model.canAskToRestore)
+    }
+
     @Test("When a reload fails, the earlier result is gone")
     func reloadFails() async {
         let app = await TestApp()
@@ -574,6 +626,7 @@ struct BackupModelTests {
         app = await TestApp()
         await app.mac.set { $0.saved = [.sample()] }
         await app.go(to: .start)
+        await app.mac.clearCalls()
     }
 
     private var asking: AppModel.RestoreQuestion? {
@@ -651,6 +704,10 @@ struct BackupModelTests {
         #expect(app.model.backups.count == 2)
 
         let old = app.model.backups.first { $0.id == "old" }!
+        await app.model.askToRestore(old)
+        #expect(app.model.reasonNotToDelete(old) != nil)
+        #expect(app.model.reasonNotToDelete(inUse) != nil, "still needed after going back")
+        app.model.cancelRestore()
         #expect(app.model.reasonNotToDelete(old) == nil)
         await app.model.delete(old)
         #expect(app.model.backups.map(\.id) == ["draft"])

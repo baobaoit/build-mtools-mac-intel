@@ -81,7 +81,7 @@ private struct BackupRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(model.isBusy)
+            .disabled(!model.canAskToRestore)
             .help("Restore this backup")
             Menu("Actions for the backup from \(backup.createdAt.text)", systemImage: "ellipsis") { actions }
                 .labelStyle(.iconOnly)
@@ -105,7 +105,7 @@ private struct BackupRow: View {
     }
 
     @ViewBuilder private var actions: some View {
-        Button("Restore…") { Task { await model.askToRestore(backup) } }.disabled(model.isBusy)
+        Button("Restore…") { Task { await model.askToRestore(backup) } }.disabled(!model.canAskToRestore)
         Button("Export…") { isExporting = true }
         Button(backup.isKnownGood ? "Remove Known Good Mark" : "Mark as Known Good") {
             Task { await model.mark(backup, knownGood: !backup.isKnownGood) }
