@@ -5,11 +5,9 @@ import Foundation
 extension UseCases {
     /// Connected to the real drives, files and tools. efi-safe and mtools are inside the app.
     static var live: UseCases {
-        let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL
-        let tools = Toolbox(
-            efiSafe: resources.appending(path: "efi-safe").path,
-            path: "\(resources.appending(path: "bin").path):/usr/bin:/bin:/usr/sbin:/sbin"
-        )
+        // See scripts/build-app.sh.
+        let included = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appending(path: "bin")
+        let tools = Toolbox(efiSafe: included.appending(path: "efi-safe").path, path: "\(included.path):/usr/bin:/bin:/usr/sbin:/sbin")
         let folders = AppFolders(root: .applicationSupportDirectory.appending(path: "BaoEFI"))
         return UseCases(
             partitions: DiskutilPartitions(tools: tools), device: EFISafeDevice(tools: tools, folders: folders), backups: FileBackupStore(folders: folders),

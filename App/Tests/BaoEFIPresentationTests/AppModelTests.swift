@@ -430,6 +430,11 @@ struct WriteModelTests {
         await app.mac.set { $0.outcome = .notWritten(.cancelled) }
         await app.model.repair()
         #expect(finished(app)?.outcome == outcome, "closing the password dialog does not repair anything")
+        #expect(app.model.message == nil)
+        await app.mac.set { $0.outcome = .notWritten(.blocked) }
+        await app.model.repair()
+        #expect(finished(app)?.outcome == outcome, "nothing was written, so nothing is repaired")
+        #expect(app.model.message == "macOS did not allow the write")
 
         await app.mac.set { $0.outcome = .restored }
         await app.model.repair()
@@ -451,6 +456,42 @@ struct WriteModelTests {
         await app.model.restore()
         #expect(finished(app)?.outcome == .restored)
         #expect(await app.mac.calls.contains("restore older to disk0s1"))
+    }
+
+    @Test("While choosing a backup for the repair, the warning cannot be left either")
+    func otherDriveDuringRepair() async {
+        let app = await TestApp()
+        await app.mac.set { $0.outcome = .damaged; $0.saved = [.sample(id: "older")] }
+        await app.go(to: .written)
+        await app.model.askToRestore(.sample(id: "older"))
+        #expect(!app.model.canChooseDrive)
+        app.model.select(EFIPartition.usb.id)
+        #expect(app.model.selection == EFIPartition.ssd.id)
+        app.model.cancelRestore()
+        #expect(finished(app)?.outcome == .damaged)
+    }
+
+    @Test("A damaged drive is selected as soon as it is connected again")
+    func reconnect() async {
+        let app = await TestApp()
+        await app.mac.set {
+            $0.pending = PendingWrite(backup: .sample(of: .usb), kind: .edit, damage: .damaged)
+            $0.connected = [.ssd]
+            $0.saved = [.sample(), .sample(of: .usb, id: "usb")]
+        }
+        await app.go(to: .start)
+        #expect(finished(app)?.outcome == .damaged)
+        #expect(app.model.selection == EFIPartition.ssd.id)
+        // A backup of another drive does not repair this one.
+        await app.model.askToRestore(.sample())
+        guard case .askingToRestore(let question) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(!question.isRepair)
+        app.model.cancelRestore()
+
+        await app.mac.set { $0.connected = [.ssd, .usb] }
+        await app.model.followPartitions()
+        #expect(app.model.selection == EFIPartition.usb.id)
+        #expect(app.model.backups.map(\.id) == ["usb"])
     }
 
     @Test("A damaged drive that is gone can be given up")

@@ -69,6 +69,29 @@ jobs:
           name: app-screens
           path: screens
           if-no-files-found: ignore
+  package:
+    needs: build
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mtools-macos-x86_64
+      - run: tar -xzf mtools-*.tar.gz && scripts/build-app.sh "$(echo "$PWD"/mtools-*-x86_64)"
+      - name: Open it from a folder with a space in its name
+        run: tests/open-app.sh dist/BaoEFI.zip screen.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BaoEFI
+          path: dist/BaoEFI.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BaoEFI-screen
+          path: screen.png
+          if-no-files-found: ignore
   spike:   # throwaway app for task T0.8
     needs: build
     runs-on: macos-26-intel

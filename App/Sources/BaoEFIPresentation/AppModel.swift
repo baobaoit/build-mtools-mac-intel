@@ -86,7 +86,12 @@ public final class AppModel {
         if case .finished(let finished) = screen, finished.outcome.mayBeDamaged { finished } else { nil }
     }
 
-    public var canChooseDrive: Bool { !isBusy && damage == nil }
+    public var canChooseDrive: Bool { !isBusy && unrepaired == nil }
+
+    /// The damage, also while the person is choosing a backup to repair it with.
+    private var unrepaired: Finished? {
+        if case .askingToRestore = screen, case .finished(let before) = screenBeforeQuestion, before.outcome.mayBeDamaged { before } else { damage }
+    }
 
     /// The backup of the current work.
     public var backupInUse: Backup? {
@@ -138,8 +143,12 @@ public final class AppModel {
 
     /// Selects a usable drive if the selected one is gone. Work that has begun is not disturbed.
     private func chooseDrive() async {
-        if case .start = screen {} else if case .starting = screen {} else if selection != nil { return }
         let usable = partitions?.entries.filter { $0.lock == nil }.map(\.partition.id) ?? []
+        if let damaged = unrepaired?.partition, usable.contains(damaged), damaged != selection {
+            selection = damaged
+            return await reloadBackups()
+        }
+        if case .start = screen {} else if case .starting = screen {} else if selection != nil { return }
         if let selection, usable.contains(selection) { return }
         selection = usable.first { $0 == backupInUse?.partition } ?? usable.first
         await reloadBackups()
@@ -349,8 +358,7 @@ public final class AppModel {
     public func askToRestore(_ backup: Backup) async {
         guard !isBusy else { return }
         if case .askingToRestore = screen {} else { screenBeforeQuestion = screen }
-        let isRepair = if case .finished(let before) = screenBeforeQuestion { before.outcome.mayBeDamaged } else { false }
-        var question = RestoreQuestion(backup: backup, isRepair: isRepair)
+        var question = RestoreQuestion(backup: backup, isRepair: unrepaired?.partition == backup.partition)
         let action = begin(.askingToRestore(question))
         do {
             try await useCases.restoreBackup.check(backup)
