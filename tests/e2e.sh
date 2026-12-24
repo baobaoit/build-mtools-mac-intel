@@ -209,8 +209,11 @@ echo "== hole 1: efi-safe and sudo killed during a failing write"
 rm -f "$W/failed" "$W/c/efi-safe.log"
 PATH="$W/fake:$PATH" efi-safe push "$W/c" > "$W/out" 2>&1 & job=$!
 until [ -e "$W/failed" ]; do sleep 0.2; done
-sudo pkill -9 -x sudo || true
-kill -9 "$job" 2>/dev/null || true
+# Only the sudo started by this efi-safe; the CI machine has others of its own.
+ours=$(pgrep -P "$job" -x sudo) || fail "sudo not found"
+ours="$ours $(pgrep -P "$ours" -x sudo || true)"
+# shellcheck disable=SC2086
+sudo kill -9 "$job" $ours
 wait_finished "$W/c"
 grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
 [ "$(hash_dev)" = "$good" ] || fail "partition is damaged"
@@ -222,8 +225,10 @@ add_files "$W/c"
 echo "== hole 5: refuses while a cloned drive with the same UUID is attached"
 hdiutil detach "$DISK" >/dev/null
 cp "$W/disk.sparseimage" "$W/clone.sparseimage"
-DISK=$(hdiutil attach -nomount "$W/disk.sparseimage" | awk 'NR==1{print $1}')
+# The clone goes first, so that the original comes back under another name.
 CLONE=$(hdiutil attach -nomount "$W/clone.sparseimage" | awk 'NR==1{print $1}')
+DISK=$(hdiutil attach -nomount "$W/disk.sparseimage" | awk 'NR==1{print $1}')
+[ "$(basename "$DISK")s1" != "$EFI" ] || fail "the device name did not change"
 diskutil list
 refuses "found 2 partitions with UUID" efi-safe push "$W/c"
 refuses "found 2 partitions with UUID" efi-safe restore "$W/c"
