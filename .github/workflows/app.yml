@@ -23,7 +23,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26-intel
-    timeout-minutes: 70
+    timeout-minutes: ${{ inputs.write_test && 70 || 35 }}   # a Mac that hangs is not stopped by the limits of a step
     steps:
       - uses: actions/checkout@v4
       - name: Choose the version
