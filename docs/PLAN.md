@@ -32,6 +32,9 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D14 | Không cần Xcode trên máy bạn: app là Swift Package trong thư mục `App/`, file `.app` được build trên CI |
 | D15 | App không bao giờ thấy mật khẩu của bạn: hộp thoại hỏi mật khẩu là của macOS |
 | D16 | App tên là **BaoEFI**: "Bao" từ `baobaoit`, và cũng là "bảo" trong bảo vệ, bảo toàn. Lệnh `efi-safe` giữ nguyên tên. "EFI Safe Spike" là app thử nghiệm, làm nhanh rồi bỏ, chỉ để trả lời câu hỏi của T0.8 |
+| D17 | Chỉ `EFI/OC` là việc của app. File ngoài `EFI/OC` không bị xét, không bị cảnh báo và không bao giờ bị sửa. Trước khi ghi, app chỉ đọc để chắc chắn chúng còn nguyên |
+| D18 | Khôi phục mặc định chỉ thay `EFI/OC`. Chỉ khi cả phân vùng hỏng mới khôi phục cả phân vùng, và phải hỏi lại (mục 4) |
+| D19 | Backup, bản xuất ra và log được ép xuống hẳn ổ đĩa. Backup không có mặt trong danh sách khi chưa ép xong |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -110,6 +113,20 @@ Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext c
 | Tools | Rỗng | Không chép | Không | Cảnh báo, vẫn ghi được |
 | Tools | Rỗng | Không chép | Có | **Blocked** |
 
+Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` hay `EFI/Microsoft`, không được nhắc tới.
+
+**Khôi phục**
+
+| Tình trạng EFI hiện tại | Kết quả |
+|---|---|
+| Hệ thống file tốt, mọi file đều đọc được | Chỉ thay `EFI/OC`, so mọi file bên ngoài với hiện trạng, rồi ghi |
+| Hệ thống file có lỗi, hoặc có file không đọc được | Dừng. Chỉ ghi cả phân vùng khi bạn đồng ý ở màn hình riêng |
+| Lần ghi trước bị ngắt, hoặc ghi lỗi mà không tự khôi phục được | Cảnh báo, ghi cả phân vùng, không sao lưu hiện trạng |
+| Không đủ chỗ | Dừng, báo còn thiếu bao nhiêu. Không tự chuyển sang cả phân vùng |
+| Hai lần đọc khác nhau | Dừng. Không tự chuyển sang cả phân vùng |
+
+File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi có file rỗng.
+
 **Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục, không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, `ocvalidate` không báo lỗi.
 
 ## 5. Cách viết code
@@ -165,6 +182,7 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | macOS chặn ghi vào EFI hoặc chặn app không chữ ký xin quyền admin | Thử ở giai đoạn 0. Phương án lùi: app chuẩn bị mọi thứ, bạn chạy lệnh ghi trong Terminal |
 | Test CI trên macOS đôi khi bị đơ, chưa rõ nguyên nhân | Không chạy lại CI khi chưa được bạn đồng ý. Tìm nguyên nhân ở giai đoạn 0 |
 | Mất điện lúc ghi | Không loại bỏ được. Có backup và USB cứu hộ |
+| Tắt app khi hộp thoại mật khẩu còn mở, rồi mới nhập mật khẩu | Ngay trước khi ghi, `efi-safe` kiểm tra app còn mở. Không còn thì không ghi. Đã bắt đầu ghi thì luôn ghi đến hết |
 | OpenCore ra bản mới | App tải gói chính thức mới và tính mã băm để nhận diện |
 
 ## 8. Một task được coi là xong khi
@@ -196,3 +214,6 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q8 | USB để thử | Chỉ có một USB cứu hộ. Quy tắc thử nằm ở `TASKS.md`, T0.8 |
 | Q9 | File rỗng trên EFI mà `config.plist` không khai báo (`ACPI`, `Drivers`, `Tools`) | Chỉ cảnh báo, không chặn, không xoá |
 | Q10 | Tên app | BaoEFI |
+| Q11 | File hỏng nằm ngoài `EFI/OC` | Bỏ qua. `EFI/BOOT/BOOTx64.efi` là file mặc định khi cài Windows |
+| Q12 | Khôi phục phần nào | Chỉ lỗi OC thì khôi phục OC, lỗi cả phân vùng thì khôi phục cả phân vùng |
+| Q13 | Nút Refresh | Cách A: cạnh tiêu đề "EFI Partitions" |

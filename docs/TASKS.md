@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Giai đoạn 4 đạt CI, còn T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: test tại đây đạt, **chưa chạy trên CI**. T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
 | Cập nhật | 2026-12-24 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -21,6 +21,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 2. Application | 9 | 9 |
 | 3. Infrastructure | 12 | 12 |
 | 4. Presentation | 9 | 8 |
+| Sửa sau khi rà soát | 10 | 10, chờ CI |
 | 5. Đóng gói, thử thật | 5 | 1 |
 
 ## Điều phát hiện khi chia task
@@ -53,6 +54,16 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F22 | Ảnh chụp thật: bản Backup sắp khôi phục bị ghi nhầm là "Before the current work", mất nhãn "Known good" | Chỉ bản mà phiên sửa bắt đầu từ đó mới có nhãn này | T4.7 |
 | F23 | Ảnh chụp thật: khi có lỗi, phần giải thích lỗi nằm khuất dưới danh sách, phải cuộn mới thấy | Còn lỗi thì chỉ mở sẵn nhóm có lỗi, giống mockup | T4.4 |
 | F24 | Ảnh chụp thật: lý do khoá ổ nhân bản bị cắt cụt. Khi đang ghi thì ổ đang chọn mất tô sáng. Giá trị dính sát vào tên mục | Cho xuống dòng, giữ tô sáng, canh phải như mockup | T4.2, T4.8 |
+| F25 | Rà soát: app và `efi-safe` cảnh báo cả file rỗng ngoài `EFI/OC`, ví dụ file của Windows. App cũng không nói vì sao `efi-safe` từ chối | Chỉ xét `EFI/OC`. Hiện đúng lý do `efi-safe` nêu | R1 |
+| F26 | Rà soát: bản chép dở (200 MB) còn sót khi app bị tắt giữa lúc Copy không bao giờ được dọn | Dọn mỗi lần mở app, không đụng tới Backup | R2 |
+| F27 | Rà soát: tải `ocvalidate` bị kẹt thì chờ mãi | Giới hạn thời gian, tự thử lại một lần, rồi mới báo | R3 |
+| F28 | Rà soát: Backup vừa chép có thể còn nằm trong bộ nhớ đệm khi bắt đầu ghi EFI, mất điện lúc đó thì mất cả hai. Xuất ra USB rồi rút ngay cũng vậy | Ép xuống ổ đĩa trước khi ghi. Bản xuất ra được đọc lại từ chính ổ đó | R4 |
+| F29 | Rà soát: đọc danh sách ổ lỗi một lần thì app ngừng theo dõi việc cắm rút ổ | Tiếp tục theo dõi, giữ danh sách cũ kèm giờ, thêm nút Refresh | R5 |
+| F30 | Rà soát: file ghi chép của lần ghi trước bị hỏng thì app báo lỗi mỗi lần mở, không có lối ra | Xem log của lần ghi mới nhất. Không đủ rõ thì hỏi bạn | R6 |
+| F31 | Rà soát: báo "có thể đã hỏng" dù chưa ghi gì | Ép log xuống ổ đĩa ngay trước khi ghi. Log không có dòng `writing` nghĩa là chưa ghi | R7 |
+| F32 | Rà soát F17: app bị tắt khi hộp thoại mật khẩu còn mở, nhập mật khẩu sau đó vẫn ghi | Trước khi ghi, `efi-safe` kiểm tra app còn mở. Không còn thì không ghi | R8 |
+| F33 | Rà soát: kext có thêm phần cho PowerPC bị báo là hỏng. Lệnh trùng tên từ Homebrew có thể được dùng thay lệnh của macOS | Bỏ qua phần PowerPC, vẫn kiểm đủ phần Intel. Luôn ưu tiên lệnh của macOS | R9 |
+| F34 | Khôi phục Backup thay cả phân vùng, nên cũng đưa file của Windows về bản cũ | Chỉ thay `EFI/OC`. Cả phân vùng hỏng thì hỏi trước (mục 4 của kế hoạch) | T4.10 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -143,6 +154,23 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 🟩 | T4.8 | Chụp ảnh 11 màn hình để bạn so với mockup | Đủ 11 ảnh, cả Light và Dark Mode | **CI** | tất cả |
 | 🟨 | T4.9 | VoiceOver, bàn phím | Mọi nút có nhãn. Đi hết luồng chỉ bằng bàn phím | CI, Bạn | tất cả |
 
+## Sửa sau khi rà soát code
+
+Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trước code ở từng tầng. Phần `efi-safe` đã chạy và thấy fail trước khi sửa. Phần app thì lúc viết test chưa có code để biên dịch nên không có lượt chạy fail riêng. Bù lại, đã cố ý làm hỏng code app 6 kiểu và cả 6 đều bị test bắt. Cột "Chưa thử" là phần chỉ chạy được trên Mac, chờ lượt CI kế tiếp.
+
+| | ID | Việc | Test viết trước | Chưa thử |
+|---|---|---|---|---|
+| 🟩 | R1 | Chỉ xét `EFI/OC`, hiện lý do `efi-safe` từ chối (F25) | File rỗng ở `EFI/BOOT`, `EFI/Microsoft` không bị nhắc. File rỗng trong `EFI/OC` vẫn bị chặn | |
+| 🟩 | R2 | Dọn bản chép dở khi mở app (F26) | Bản chép dở mất, Backup còn nguyên | |
+| 🟩 | R3 = T4.13 | Giới hạn thời gian tải (F27) | Kẹt một lần thì tự thử lại, kẹt hai lần thì báo. Đã thử với một máy chủ giả đứng im: `curl` tự dừng sau 36 giây | |
+| 🟩 | R4 = T4.12 | Ép Backup và bản xuất ra xuống ổ đĩa (F28) | Đúng thứ tự: file, thư mục, rồi mới thành Backup. Ép không được thì không có Backup | Đọc lại từ USB thật |
+| 🟩 | R5 | Nút Refresh, cách A (F29) | Đủ 3 trạng thái. Kết quả về muộn không đè lên kết quả mới | Giao diện |
+| 🟩 | R6 = T4.11 | Ghi chép của lần ghi trước bị hỏng (F30) | Log cho biết đã xong thì tự quên. Log ghi dở thì cảnh báo. Không có log thì hỏi | Giao diện |
+| 🟩 | R7 | Chỉ báo "có thể đã hỏng" khi có thể đã ghi (F31) | Bị ngắt trước dòng `writing` thì báo chưa ghi gì | Mất điện thật |
+| 🟩 | R8 | Không ghi khi app đã tắt (F32) | App tắt trước khi ghi thì không byte nào đổi. App tắt sau khi đã ghi thì vẫn ghi đến hết | Hộp thoại mật khẩu thật |
+| 🟩 | R9 | Kext có phần PowerPC, ưu tiên lệnh của macOS (F33) | Phần PowerPC bị bỏ qua, phần Intel bị cắt cụt vẫn bị bắt. Lệnh giả trong `PATH` không được dùng | |
+| 🟩 | T4.10 | Khôi phục chỉ `EFI/OC` (F34) | File ngoài `EFI/OC` giống từng byte. Hệ thống file lỗi thì dừng, chưa ghi gì, và chỉ ghi cả phân vùng khi được đồng ý | Giao diện |
+
 ## Giai đoạn 5: Đóng gói, thử thật
 
 | | ID | Việc | Cách kiểm tra | Chạy ở |
@@ -157,19 +185,19 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 
 | Story | Domain | Application | Infrastructure | Presentation |
 |---|---|---|---|---|
-| US-01 Danh sách EFI | T1.1 | T2.2 | T3.3, T3.4 | T4.2 |
-| US-02 Copy | T1.10 | T2.3 | T0.3, T0.5, T3.2 | T4.3 |
-| US-03 Nhận diện, tải `ocvalidate` | T1.2 | T2.4 | T3.8, T3.10 | T4.3 |
+| US-01 Danh sách EFI | T1.1 | T2.2 | T3.3, T3.4 | T4.2, R5 |
+| US-02 Copy | T1.10 | T2.3, R2 | T0.3, T0.5, T3.2, R4 | T4.3 |
+| US-03 Nhận diện, tải `ocvalidate` | T1.2 | T2.4 | T3.8, T3.10, R3 | T4.3 |
 | US-04 Không nhận diện được | T1.2 | T2.4 | T3.10 | T4.3 |
 | US-05 Chọn thư mục | T1.3 | T2.5 | T3.5 | T4.4 |
 | US-06 Xem khác biệt | T1.3 đến T1.7 | T2.5 | T3.5, T3.6 | T4.4 |
-| US-07 Chặn khi có lỗi | T1.4, T1.5, T1.8, T1.9 | T2.5 | T3.7, T3.11 | T4.4 |
+| US-07 Chặn khi có lỗi | T1.4, T1.5, T1.8, T1.9 | T2.5 | T3.7, T3.11, R1, R9 | T4.4 |
 | US-08 Review | T1.7, T1.11 | T2.6 | | T4.5 |
 | US-09 Ghi an toàn | T1.11 | T2.6 | T0.4, T3.2 | T4.6 |
-| US-10 Ghi lỗi thì khôi phục | T1.11 | T2.6 | T0.4, T3.2 | T4.6 |
-| US-11 App bị tắt khi đang ghi | T1.11 | T2.7 | T0.4, T3.2 | T4.6 |
-| US-12 Khôi phục Backup | T1.10 | T2.8 | T3.2, T3.9 | T4.7 |
-| US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9 | T4.2, T4.7 |
+| US-10 Ghi lỗi thì khôi phục | T1.11 | T2.6 | T0.4, T3.2, R7 | T4.6, R1 |
+| US-11 App bị tắt khi đang ghi | T1.11 | T2.7, R6 | T0.4, T3.2, R8 | T4.6, R6 |
+| US-12 Khôi phục Backup | T1.10, T4.10 | T2.8, T4.10 | T3.2, T3.9, T4.10 | T4.7, T4.10 |
+| US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9, R4 | T4.2, T4.7 |
 
 ## Nhật ký
 
@@ -193,3 +221,5 @@ View model test tại đây. View kiểm tra bằng ảnh chụp trên CI.
 | 2026-12-24 | Cũng trong lượt 51544788579, job `guards` chạy quá mọi giới hạn mà không dừng: 900 giây trong script, 17 phút của bước, 20 phút của job. `package` có cùng dấu hiệu. Nhiều khả năng máy ảo của GitHub bị treo, chưa chứng minh được. `guards` không đổi và đã đạt ở lượt trước |
 | 2026-12-24 | CI cuối giai đoạn 4, chạy lại (51551748514): **đạt toàn bộ**, 14 job macOS và 1 job Linux. 300 test của app đạt trên macOS 26 Intel, gồm trọn luồng trên ổ ảo. `BaoEFI.app` đóng gói xong sau 2 phút và mở được từ thư mục có dấu cách. 13 màn hình khớp mockup, F22 đến F24 đã hết. Log bị cắt nên chưa đọc được tên nút cho VoiceOver (T4.9) |
 | 2026-12-24 | Theo góp ý của bạn, chuyển test không cần macOS sang Linux: tài khoản Free chỉ chạy cùng lúc 5 job macOS. `tests/linux.sh` chạy nguyên văn `efi-safe` và `tests/e2e.sh` bằng Bash 3.2, chỉ thay các lệnh riêng của macOS: 5 nhóm xong trong khoảng 45 giây. Cố ý làm hỏng `efi-safe` 7 kiểu, cả 7 đều bị bắt. Mỗi lần push còn 8 job macOS thay vì 14, và chỉ chạy khi Linux đã đạt. Trước khi phát hành, hoặc khi chạy tay, vẫn chạy đủ mọi nhóm trên macOS. Bạn cho chạy một lượt CI để kiểm tra workflow mới trước khi qua giai đoạn 5 |
+| 2026-12-24 | CI kiểm tra workflow mới (51559137306): Linux đạt, 7/8 job macOS đạt, `test (mounted)` **bị huỷ** vì chạy quá 27 phút. Bước test không dừng dù đã quá cả giới hạn của script lẫn của bước, và GitHub không lưu log. Dấu hiệu giống job `guards` ở lượt 51544788579: có thể máy ảo của GitHub bị treo, **chưa chứng minh được**. Không chạy lại. So với workflow cũ: 8 job macOS thay vì 14, job phải chờ máy lâu nhất là 550 giây thay vì 1009 giây. Không tính `mounted`, cả lượt mất khoảng 21 phút thay vì 34 phút |
+| 2026-12-24 | Rà soát code tìm được 9 lỗi (F25 đến F33). Bạn chốt cách sửa, nút Refresh kiểu A và khôi phục riêng `EFI/OC` (F34). Đã làm xong R1 đến R9 và T4.10, test viết trước: 359 test của app, `tests/local.sh`, `tests/linux.sh` đều đạt tại đây. Giao diện SwiftUI mới chỉ được kiểm tra kiểu dữ liệu tại đây, **chưa biên dịch trên Mac**. Lượt CI và giai đoạn 5 chờ bạn cho phép |

@@ -12,6 +12,8 @@ Cần: Mac Intel, macOS 26, OpenCore từ 0.6.7. Nên có USB cứu hộ boot đ
 
 Không cần cài thêm gì. `efi-safe` và mtools nằm sẵn trong app.
 
+> Bản tải từ lần chạy trên **chưa có** nút Refresh, cách khôi phục chỉ `EFI/OC` và các bản sửa ngày 2026-12-24. Phần dưới đây mô tả bản mới, sẽ có sau lần CI kế tiếp.
+
 ## Sửa EFI
 
 1. **Copy.** Chọn ổ ở bên trái, bấm **Copy to This Mac**, nhập mật khẩu của máy. App đọc EFI hai lần, so khớp, rồi lưu thành một Backup. Nếu EFI đang mount thì macOS unmount nó trước.
@@ -33,33 +35,55 @@ Không cần cài thêm gì. `efi-safe` và mtools nằm sẵn trong app.
 | File thừa trong `ACPI`, `Drivers` trên EFI | Để nguyên |
 | `OpenCore.efi`, `Tools`, `Resources` | Không đụng tới. App không nâng cấp OpenCore |
 
+| Mọi thứ nằm ngoài `EFI/OC`, ví dụ của Windows | Không đụng tới, không cảnh báo |
+
 Khi còn vấn đề, nút **Review Changes** bị khoá. Mỗi vấn đề có ghi cách sửa.
+
+### Danh sách ổ
+
+Cắm hoặc rút ổ thì danh sách tự cập nhật. Muốn cập nhật ngay, bấm nút mũi tên tròn cạnh chữ **EFI Partitions**. Nếu không đọc được danh sách, app giữ danh sách cũ, làm mờ và ghi rõ giờ của nó. Nút bị khoá khi đang chép hoặc đang ghi.
+
+### Tải `ocvalidate` bị kẹt
+
+App tự dừng nếu 20 giây không kết nối được, 30 giây gần như không nhận được gì, hoặc quá 5 phút, rồi tự thử lại một lần. Vẫn không được thì có nút **Try Again**. Backup vừa chép vẫn còn.
 
 ## Khi ghi không thành công
 
 | App báo | Nghĩa là | Việc cần làm |
 |---|---|---|
-| The write did not start, macOS did not allow the write | Chưa ghi gì, EFI vẫn như cũ | Bấm **Show Log** để xem lý do |
+| The write did not start, macOS did not allow the write | Chưa ghi gì, EFI vẫn như cũ | Đọc lý do trên màn hình, hoặc bấm **Show Log** |
 | The EFI has changed since it was copied | Chưa ghi gì | Copy lại từ đầu |
 | Your original EFI was put back | Ghi lỗi, đã khôi phục bản gốc | EFI vẫn như cũ. Kiểm tra ổ trước khi thử lại |
 | **The EFI is damaged. Do not restart this Mac.** | Ghi lỗi và khôi phục cũng lỗi | **Đừng khởi động lại.** Bấm **Restore Backup Now…** |
 | The write was cut off | Mất điện hoặc máy tắt khi đang ghi | Bấm **Restore Backup Now…** |
+| It is not known how the last write ended | App không đọc được ghi chép của lần ghi trước, log cũng không đủ rõ | Chọn ổ và một Backup để khôi phục. Nếu máy và các ổ vẫn chạy tốt thì bấm **Ignore…** |
 
-App bị tắt đột ngột khi đang ghi thì việc ghi vẫn chạy tiếp. Mở lại app để xem kết quả.
+App bị tắt đột ngột khi đang ghi thì việc ghi vẫn chạy tiếp. Mở lại app để xem kết quả. Nếu app bị tắt khi hộp thoại mật khẩu còn mở thì nhập mật khẩu vào đó cũng không ghi gì.
 
 ## Backup
 
 - Bấm vào một Backup ở bên trái để khôi phục. App sao lưu EFI hiện tại trước, nên macOS có thể hỏi mật khẩu hai lần.
 - Bấm nút **…** cạnh Backup để xuất ra ổ khác, đánh dấu **Known Good** hoặc xoá. App không bao giờ tự xoá Backup.
+- Xuất ra ổ ngoài xong thì **Eject** ổ rồi mới rút.
 - Backup nằm trong `~/Library/Application Support/BaoEFI/Backups`, mỗi bản khoảng 200 MB.
 - `config.plist` trong Backup có số serial của máy. Đừng đăng lên mạng.
+
+### Khôi phục thay đổi những gì
+
+| Tình trạng EFI hiện tại | App khôi phục | File ngoài `EFI/OC`, ví dụ Windows |
+|---|---|---|
+| Hệ thống file tốt, mọi file đều đọc được | Chỉ `EFI/OC` | Giữ như hiện tại. App so từng file trước khi ghi |
+| Hệ thống file có lỗi, hoặc có file không đọc được | Dừng, chưa ghi gì. Hỏi bạn có muốn khôi phục cả phân vùng không | Trở về như trong Backup, nếu bạn đồng ý |
+| Lần ghi trước bị ngắt, hoặc ghi lỗi mà không tự khôi phục được | Cả phân vùng | Trở về như trong Backup |
+
+Nếu EFI không đủ chỗ, app dừng và cho biết còn thiếu bao nhiêu.
 
 ### Máy không boot được sau khi ghi
 
 1. Boot từ USB cứu hộ vào macOS trên SSD.
-2. Mở BaoEFI, chọn ổ SSD, bấm vào Backup gần nhất chạy tốt, bấm **Restore to …**.
+2. Mở BaoEFI, chọn ổ SSD, bấm vào Backup gần nhất chạy tốt, bấm **Restore EFI/OC…**. Nếu app báo cả phân vùng bị hỏng, bấm **Restore Whole Partition…**.
 
-Không mở được app thì dùng Terminal. Gõ dòng dưới, thêm một dấu cách, kéo thư mục Backup vào cửa sổ, rồi bấm Return:
+Không mở được app thì dùng Terminal. Lệnh này khôi phục **cả phân vùng EFI**. Gõ dòng dưới, thêm một dấu cách, kéo thư mục Backup vào cửa sổ, rồi bấm Return:
 
 ```
 "/Applications/BaoEFI.app/Contents/Resources/bin/efi-safe" restore

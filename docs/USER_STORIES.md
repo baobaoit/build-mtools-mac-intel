@@ -15,7 +15,9 @@ Người dùng duy nhất là **bạn**: dùng Hackintosh, macOS 26, OpenCore 1.
 ### US-01 Thấy các phân vùng EFI (màn hình 1)
 Tôi muốn thấy EFI của SSD và USB để chọn đúng ổ.
 - Mỗi phân vùng hiện tên ổ, trong máy hay USB, mã `diskNsM`, dung lượng.
-- Cắm hoặc rút USB thì danh sách tự cập nhật.
+- Cắm hoặc rút USB thì danh sách tự cập nhật, kể cả sau khi vừa báo lỗi.
+- Có nút Refresh cạnh tiêu đề danh sách. Đang chép hoặc đang ghi thì nút bị khoá.
+- Đọc danh sách thất bại thì giữ danh sách cũ, làm mờ, ghi rõ giờ và cho thử lại.
 - Không có phân vùng EFI nào thì hiện thông báo rõ ràng.
 - Hai ổ trùng UUID thì cả hai bị khoá, kèm lý do.
 
@@ -33,6 +35,7 @@ Tôi muốn app tự biết phiên bản để không phải chọn.
 - Chỉ tải từ GitHub chính thức của Acidanthera. Đã tải rồi thì dùng lại, không cần mạng.
 - `ocvalidate` phải tự báo đúng phiên bản thì mới được dùng.
 - Mất mạng thì báo lỗi và cho thử lại, Backup vẫn còn.
+- Tải bị kẹt thì tự dừng và tự thử lại một lần, không bao giờ chờ mãi.
 
 ### US-04 Không nhận diện được phiên bản (màn hình 3)
 Tôi muốn bị chặn thay vì kiểm tra theo luật sai.
@@ -79,6 +82,8 @@ Tôi muốn chắc chắn dữ liệu trên SSD đúng như bản đã kiểm tr
 ### US-10 Ghi lỗi thì được khôi phục (màn hình 10)
 Tôi muốn EFI trở về như cũ nếu ghi thất bại.
 - Phân biệt rõ ba trường hợp: chưa ghi gì, đã khôi phục bản gốc, khôi phục thất bại.
+- `efi-safe` từ chối ghi thì hiện đúng lý do nó nêu.
+- Chỉ nói "có thể đã hỏng" khi thật sự có thể đã ghi.
 - Khôi phục thất bại thì cảnh báo đừng khởi động lại và cho thử khôi phục lại ngay.
 - Các chỉnh sửa vẫn còn, và xem được log.
 
@@ -87,19 +92,23 @@ Tôi muốn biết kết quả dù app bị tắt đột ngột.
 - Việc ghi vẫn chạy đến hết.
 - Mở lại app thì thấy ngay: đang ghi, đã xong, hay đã khôi phục.
 - Đang có một lần ghi chưa xong thì không cho bắt đầu lần khác.
+- App đã tắt mà việc ghi chưa bắt đầu thì không ghi nữa.
+- Ghi chép của lần ghi trước bị hỏng thì app tự xem log. Log không đủ rõ thì hỏi tôi.
 
 ## D. Backup
 
 ### US-12 Khôi phục từ Backup (màn hình 11)
 Tôi muốn quay lại một thời điểm cũ khi máy không boot được.
 - Chỉ hiện Backup thuộc đúng phân vùng đang chọn.
+- Chỉ `EFI/OC` trở về như cũ, mọi thứ khác như Windows giữ nguyên.
+- Cả phân vùng EFI bị hỏng thì app dừng, giải thích, và chỉ khôi phục cả phân vùng khi tôi đồng ý.
 - Tự sao lưu trạng thái hiện tại trước khi khôi phục. Vì là hai việc, macOS có thể hỏi mật khẩu hai lần.
 - File Backup đã bị thay đổi thì không cho dùng.
 - Dùng được cả khi máy đang boot từ USB cứu hộ.
 
 ### US-13 Xuất và quản lý Backup (thanh bên)
 Tôi muốn giữ Backup ở nơi khác và đánh dấu bản tốt.
-- Xuất ra ổ khác, có so khớp sau khi xuất.
+- Xuất ra ổ khác, đọc lại từ ổ đó để so khớp, rồi nhắc Eject trước khi rút.
 - Đánh dấu "Known good".
 - Không bao giờ tự xoá. Hiện dung lượng để bạn quyết định.
 - Xoá Backup có hỏi lại. Bản "Known good" phải bỏ đánh dấu trước.
@@ -118,5 +127,6 @@ Tôi muốn giữ Backup ở nơi khác và đánh dấu bản tốt.
 | Tự nhận diện OpenCore cho SSD và USB | US-03, US-04 | Có |
 | Không nâng cấp OpenCore | US-05 | Có |
 | Hỏi mật khẩu một lần, không hỏng khi tắt cửa sổ | US-02, US-11 | Có |
+| Chỉ tập trung vào `EFI/OC`, không đụng bên ngoài | US-06, US-12 | Có, trừ khi cả phân vùng hỏng và bạn đồng ý khôi phục hết |
 | An toàn khi mất điện | US-12 | **Một phần**: không ngăn được, chỉ khôi phục được từ USB cứu hộ |
 | Thử trên máy thật trước khi tin dùng | Giai đoạn 0 và 5 | Có |
