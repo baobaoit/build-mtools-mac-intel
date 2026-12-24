@@ -62,6 +62,19 @@ Quay về bản gốc: `efi-safe restore ~/efi-work`
 
 Sau khi `push`, muốn sửa tiếp thì `pull` lại vào thư mục mới.
 
+### Xem trước với `--dry-run`
+
+Thêm `--dry-run` (hoặc `-n`) vào bất kỳ lệnh nào để xem nó sẽ làm gì:
+
+```sh
+efi-safe pull disk0s1 ~/efi-work --dry-run
+efi-safe push ~/efi-work --dry-run
+```
+
+Dry run in từng bước kèm lệnh thật, không hỏi mật khẩu, không unmount, không ghi vào EFI hay thư mục làm việc. `push --dry-run` còn kiểm tra `work.img` và liệt kê file được thêm (`+`), sửa (`~`), xoá (`-`).
+
+Dry run không biết được EFI trên SSD có thay đổi kể từ lúc `pull` hay không, và macOS có cho phép ghi hay không, vì hai việc này cần quyền quản trị.
+
 ## Giới hạn cần biết
 
 - **Mất điện khi đang `push` vẫn có thể làm hỏng EFI.** Cách này thu hẹp thời gian rủi ro, không loại bỏ hoàn toàn. Hãy cắm sạc và không để máy ngủ.

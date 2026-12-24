@@ -14,6 +14,9 @@ Usage:
   efi-safe push <dir>              Write <dir>/work.img back, then verify it
   efi-safe restore <dir>           Write <dir>/original.img back, then verify it
 
+Add --dry-run (or -n) to any command to see what it would do. A dry run never
+asks for a password, unmounts, or writes to the EFI partition or <dir>.
+
 Edit <dir>/work.img with mtools between pull and push, for example:
   mcopy -o -i <dir>/work.img config.plist ::/EFI/OC/config.plist
 
@@ -22,7 +25,23 @@ U
 }
 die() { echo "efi-safe: $*" >&2; exit 1; }
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
-as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+# In a dry run these must be unreachable; stop if a bug ever gets here.
+real_run_only() { [ -z "$DRY" ] || die "internal error: '$1' attempted in a dry run"; }
+as_root() { real_run_only "$1"; if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+
+# Accept --dry-run anywhere; reject other options so a typo never runs for real.
+DRY=
+n=$#
+while [ "$n" -gt 0 ]; do
+  arg=$1; shift
+  case "$arg" in
+    -n|--dry-run) DRY=1 ;;
+    -h|--help)    usage; exit 0 ;;
+    -*)           die "unknown option: $arg" ;;
+    *)            set -- "$@" "$arg" ;;
+  esac
+  n=$((n - 1))
+done
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -53,6 +72,7 @@ mounted() {
 # This tool never mounts anything. If something else mounted the partition,
 # unmount it so that the macOS FAT driver is out of the way.
 unmount_partition() {
+  real_run_only unmount
   mounted || return 0
   echo "$DEV is mounted; unmounting it first."
   diskutil unmount "$DEV" >/dev/null 2>&1 || true
@@ -129,6 +149,116 @@ load_dir() {
 
 same_size() { [ "$(stat -f %z "$1")" = "$SIZE" ] || die "$1 does not match the partition size"; }
 
+# --- dry run ---------------------------------------------------------------
+
+STEP=0
+step() { # step <description> [command]
+  STEP=$((STEP + 1))
+  printf '%2d. %s\n' "$STEP" "$1"
+  [ -z "${2:-}" ] || printf '      $ %s\n' "$2"
+}
+dry_header() { echo "DRY RUN: nothing will be changed."; echo; }
+show_target() {
+  echo "Partition: $DEV (EFI, $((SIZE / 1048576)) MiB, UUID $UUID)"
+  if mounted; then echo "Mounted:   yes, at $(prop MountPoint)"; else echo "Mounted:   no"; fi
+  echo
+}
+step_unmount() {
+  if mounted; then step "Unmount $DEV" "diskutil unmount $DEV"
+  else step "Make sure $DEV is still not mounted"; fi
+}
+step_write() { # step_write <image>
+  step "WRITE the image over the whole partition" "sudo caffeinate -is dd if=$1 of=/dev/r$DEV bs=1m && sync"
+  step "Read the partition back and compare SHA-256 with the image" "sudo dd if=/dev/r$DEV bs=1m"
+}
+
+extract_all() { # extract_all <image> <directory>
+  mkdir "$2"
+  [ -n "$(mdir -b -i "$1" ::/ 2>/dev/null)" ] || return 0
+  mcopy -s -n -i "$1" '::/*' "$2/" </dev/null >/dev/null 2>&1 ||
+    echo "  (some files in $1 could not be read; this list may be incomplete)"
+}
+file_size() { wc -c < "$1" | tr -d ' '; }
+show_changes() { # show_changes <old image> <new image>
+  local old="$TMP/old" new="$TMP/new" f found=0
+  echo "File changes compared with original.img:"
+  extract_all "$1" "$old"; extract_all "$2" "$new"
+  while IFS= read -r f; do
+    if [ ! -f "$old/$f" ]; then
+      echo "  + ${f#.}  ($(file_size "$new/$f") bytes)"; found=1
+    elif ! cmp -s "$old/$f" "$new/$f"; then
+      echo "  ~ ${f#.}  ($(file_size "$old/$f") -> $(file_size "$new/$f") bytes)"; found=1
+    fi
+  done < <(cd "$new" && find . -type f | sort)
+  while IFS= read -r f; do
+    [ -f "$new/$f" ] || { echo "  - ${f#.}"; found=1; }
+  done < <(cd "$old" && find . -type f | sort)
+  [ "$found" = 1 ] || echo "  none in file contents (only names of folders, dates or other metadata)"
+  echo "  (+ added, ~ changed, - deleted)"
+  echo
+}
+
+dry_list() {
+  dry_header
+  step "List all disks and show only the EFI partitions (read-only)" "diskutil list"
+}
+
+dry_pull() {
+  dry_header
+  show_target
+  echo "'pull' would:"
+  step_unmount
+  step "Read the whole partition into $1/original.img (asks for your password)" "sudo dd if=/dev/r$DEV bs=1m"
+  step "Read it a second time and compare SHA-256; stop if they differ"
+  step "Copy original.img to $1/work.img, the file you edit"
+  step "Save the partition UUID, size and SHA-256 in $1/partition.txt"
+  step "Check work.img and warn if the EFI partition already has damaged files"
+  echo
+  echo "The EFI partition is only read. About $((SIZE * 2 / 1048576)) MiB is used in $1."
+}
+
+dry_check() {
+  dry_header
+  echo "'check' would (all read-only, on the image file):"
+  step "Check the FAT file system" "/sbin/fsck_msdos -n $1/work.img"
+  step "Extract /EFI to a temporary folder, deleted afterwards" "mcopy -s -n -i $1/work.img ::/EFI <temp>"
+  step "Look for empty .efi, .plist and kext files, kexts without Info.plist, and invalid plists"
+}
+
+dry_push() {
+  dry_header
+  show_target
+  check_image "$1/work.img"
+  echo
+  if [ "$(sha "$1/work.img")" = "$ORIGINAL_SHA" ]; then
+    echo "work.img is identical to original.img: 'push' would write nothing."
+    return 0
+  fi
+  show_changes "$1/original.img" "$1/work.img"
+  echo "'push' would:"
+  step "Copy work.img to a temporary file and check it again"
+  step "Ask you to type $DEV to confirm"
+  step_unmount
+  step "Read $DEV and stop if it changed since 'pull' (asks for your password)" "sudo dd if=/dev/r$DEV bs=1m"
+  step_write "<checked copy of work.img>"
+  step "If writing or comparing fails: write original.img back and verify it"
+  echo
+  echo "Not tested in a dry run: step 4, and whether macOS allows writing to $DEV."
+}
+
+dry_restore() {
+  dry_header
+  show_target
+  echo "'restore' would:"
+  step "Ask you to type $DEV to confirm"
+  step_unmount
+  step_write "$1/original.img"
+  echo
+  echo "Every change made to $DEV since this 'pull' would be lost."
+}
+
+# --- commands --------------------------------------------------------------
+
 cmd_list() { diskutil list | grep -E '^/dev/| EFI ' || true; }
 
 cmd_pull() {
@@ -136,6 +266,7 @@ cmd_pull() {
   fetch_partition "$1" || die "partition not found: $1"
   parse_partition "$1"
   [ ! -e "$dir" ] || die "$dir already exists; choose a new directory"
+  [ -z "$DRY" ] || { dry_pull "$dir"; return 0; }
   unmount_partition
   mkdir -p "$dir"
   read_device "$dir/original.img" || die "cannot read /dev/r$DEV"
@@ -150,12 +281,20 @@ cmd_pull() {
   echo "Copied $DEV to $dir. Edit $dir/work.img, then run: efi-safe push $dir"
 }
 
+cmd_check() {
+  [ -f "$1/work.img" ] || die "missing file: $1/work.img"
+  [ -z "$DRY" ] || { dry_check "$1"; return 0; }
+  check_image "$1/work.img"
+  echo "OK"
+}
+
 cmd_push() {
   local dir=$1 new
   load_dir "$dir"
+  same_size "$dir/work.img"
+  [ -z "$DRY" ] || { dry_push "$dir"; return 0; }
   # Work on a private copy, so what was checked is exactly what gets written.
   clone_image "$dir/work.img" "$TMP/new.img"
-  same_size "$TMP/new.img"
   check_image "$TMP/new.img"
   new=$(sha "$TMP/new.img")
   [ "$new" != "$ORIGINAL_SHA" ] || { echo "No changes to write."; return 0; }
@@ -182,6 +321,7 @@ cmd_restore() {
   local dir=$1
   load_dir "$dir"
   same_size "$dir/original.img"
+  [ -z "$DRY" ] || { dry_restore "$dir"; return 0; }
   confirm "$dir/original.img"
   unmount_partition
   trap '' INT TERM HUP
@@ -192,9 +332,9 @@ cmd_restore() {
 
 [ "$(uname -s)" = Darwin ] || die "this tool only runs on macOS"
 case "${1:-} $#" in
-  "list 1")    cmd_list ;;
+  "list 1")    if [ -n "$DRY" ]; then dry_list; else cmd_list; fi ;;
   "pull 3")    cmd_pull "$2" "$3" ;;
-  "check 2")   check_image "$2/work.img"; echo "OK" ;;
+  "check 2")   cmd_check "$2" ;;
   "push 2")    cmd_push "$2" ;;
   "restore 2") cmd_restore "$2" ;;
   *)           usage; exit 2 ;;

@@ -1,7 +1,7 @@
 #!/bin/bash
 # End-to-end test on a virtual disk with a real GPT EFI partition.
 # Never touches a physical disk.
-# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults>
+# Usage: tests/e2e.sh <dir containing the binaries> <core|guards|faults|dryrun>
 set -euo pipefail
 export PATH="$1:$PATH" EFI_SAFE_YES=1
 W=$(mktemp -d); DISK=
@@ -93,6 +93,34 @@ cp "$W/b/good.img" "$W/b/work.img"
 mcopy -o -i "$W/b/work.img" "$W/broken" ::/EFI/OC/config.plist
 refuses "Invalid plist: .*config.plist" efi-safe push "$W/b"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
+;;
+dryrun)
+mkdir "$W/trap"
+# A dry run must never reach sudo or unmount anything.
+printf '#!/bin/bash\necho "sudo $*" >> "%s"\nexit 1\n' "$W/forbidden" > "$W/trap/sudo"
+printf '#!/bin/bash\n[ "$1" != unmount ] || { echo "diskutil $*" >> "%s"; exit 1; }\nexec /usr/sbin/diskutil "$@"\n' "$W/forbidden" > "$W/trap/diskutil"
+chmod +x "$W/trap/"*
+dry() { PATH="$W/trap:$PATH" efi-safe "$@"; }
+state() { hash_dev; (cd "$W/d" && find . -type f -exec shasum -a 256 {} + | sort); }
+
+echo "== list and pull"
+dry --dry-run list
+dry pull "$EFI" "$W/d" --dry-run
+[ ! -e "$W/d" ] || fail "dry run created a directory"
+refuses "unknown option" efi-safe pull "$EFI" "$W/d" --dryrun
+efi-safe pull "$EFI" "$W/d"
+dry push -n "$W/d" | grep "would write nothing" || fail "unchanged image not reported"
+add_files "$W/d"
+before=$(state)
+
+echo "== check, push and restore"
+dry check -n "$W/d"
+dry push --dry-run "$W/d" > "$W/out" || fail "push dry run failed"
+cat "$W/out"
+grep -q '+ /EFI/OC/Kexts/Test.kext/Contents/MacOS/Test' "$W/out" || fail "change not listed"
+dry restore --dry-run "$W/d"
+[ "$(state)" = "$before" ] || fail "a dry run changed something"
+[ ! -e "$W/forbidden" ] || fail "dry run used: $(cat "$W/forbidden")"
 ;;
 faults)
 efi-safe pull "$EFI" "$W/c"

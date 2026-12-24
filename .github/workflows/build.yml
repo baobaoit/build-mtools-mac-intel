@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, guards, faults]
+        group: [core, guards, faults, dryrun]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
