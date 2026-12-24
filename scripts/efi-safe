@@ -1,0 +1,146 @@
+#!/bin/bash
+# Edit an EFI System Partition through an image instead of a mounted volume.
+# Compatible with the bash 3.2 that ships with macOS.
+set -euo pipefail
+
+usage() {
+  cat <<'U'
+Usage:
+  efi-safe list                    List EFI partitions
+  efi-safe pull <diskNsM> <dir>    Copy the EFI partition into a new <dir>
+  efi-safe check <dir>             Check the file system in <dir>/work.img
+  efi-safe push <dir>              Write <dir>/work.img back, then verify it
+  efi-safe restore <dir>           Write <dir>/original.img back, then verify it
+
+Edit <dir>/work.img with mtools between pull and push, for example:
+  mcopy -o -i <dir>/work.img config.plist ::/EFI/OC/config.plist
+
+Set EFI_SAFE_YES=1 to skip the confirmation prompt.
+U
+}
+die() { echo "efi-safe: $*" >&2; exit 1; }
+sha() { shasum -a 256 "$1" | awk '{print $1}'; }
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# Read the properties of a partition (identifier or partition UUID).
+load_partition() {
+  diskutil info -plist "$1" > "$TMP/info.plist" || die "partition not found: $1"
+  DEV=$(prop DeviceIdentifier); TYPE=$(prop Content)
+  SIZE=$(prop TotalSize);       UUID=$(prop DiskUUID)
+  [ "$TYPE" = EFI ] || die "$1 is not an EFI partition (type: ${TYPE:-unknown})"
+  [ -n "$UUID" ] || die "$1 has no partition UUID"
+  case "$SIZE" in ''|0|*[!0-9]*) die "cannot read the size of $1" ;; esac
+  case "$DEV" in disk[0-9]*s[0-9]*) ;; *) die "unexpected device name: $DEV" ;; esac
+}
+prop() { /usr/libexec/PlistBuddy -c "Print :$1" "$TMP/info.plist" 2>/dev/null || true; }
+
+unmount_partition() {
+  diskutil unmount "$DEV" >/dev/null 2>&1 || true
+  if mount | grep -q "^/dev/$DEV "; then
+    die "$DEV is still mounted; close whatever is using it and try again"
+  fi
+}
+
+read_device()  { as_root dd if="/dev/r$DEV" bs=1m 2>/dev/null > "$1"; }
+write_device() { as_root dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
+
+# Read the partition into a scratch file and print its hash.
+device_sha() {
+  read_device "$TMP/device.img" || die "cannot read /dev/r$DEV"
+  sha "$TMP/device.img"
+}
+
+check_image() {
+  [ -f "$1" ] || die "missing file: $1"
+  echo "Checking $1"
+  /sbin/fsck_msdos -n "$1" || die "file system check failed: $1"
+  mdir -i "$1" ::/ >/dev/null || die "mtools cannot read $1"
+}
+
+confirm() {
+  [ "${EFI_SAFE_YES:-}" = 1 ] && return 0
+  local answer
+  printf 'Overwrite EFI partition %s with %s? Type %s to continue: ' "$DEV" "$1" "$DEV"
+  read -r answer || true
+  [ "$answer" = "$DEV" ] || die "cancelled; nothing was written"
+}
+
+load_dir() {
+  [ -f "$1/partition.txt" ] && [ -f "$1/original.img" ] || die "$1 was not made by 'efi-safe pull'"
+  local uuid size hash
+  read -r uuid size hash < "$1/partition.txt"
+  [ "$(sha "$1/original.img")" = "$hash" ] || die "original.img has changed since pull"
+  load_partition "$uuid"
+  [ "$UUID" = "$uuid" ] || die "partition UUID mismatch"
+  [ "$SIZE" = "$size" ] || die "partition size changed since pull"
+  ORIGINAL_SHA=$hash
+}
+
+same_size() { [ "$(stat -f %z "$1")" = "$SIZE" ] || die "$1 does not match the partition size"; }
+
+cmd_list() { diskutil list | grep -E '^/dev/| EFI ' || true; }
+
+cmd_pull() {
+  local dir=$2 first second
+  load_partition "$1"
+  [ ! -e "$dir" ] || die "$dir already exists; choose a new directory"
+  unmount_partition
+  mkdir -p "$dir"
+  read_device "$dir/original.img" || die "cannot read /dev/r$DEV"
+  same_size "$dir/original.img"
+  first=$(sha "$dir/original.img")
+  second=$(device_sha)
+  [ "$first" = "$second" ] || die "two reads of $DEV differ; do not use $dir"
+  cp "$dir/original.img" "$dir/work.img"
+  chmod 444 "$dir/original.img"
+  echo "$UUID $SIZE $first" > "$dir/partition.txt"
+  echo "Copied $DEV to $dir. Edit $dir/work.img, then run: efi-safe push $dir"
+}
+
+cmd_push() {
+  local dir=$1 new
+  load_dir "$dir"
+  # Work on a private copy, so what was checked is exactly what gets written.
+  cp "$dir/work.img" "$TMP/new.img"
+  same_size "$TMP/new.img"
+  check_image "$TMP/new.img"
+  new=$(sha "$TMP/new.img")
+  [ "$new" != "$ORIGINAL_SHA" ] || { echo "No changes to write."; return 0; }
+  confirm "$dir/work.img"
+  unmount_partition
+  [ "$(device_sha)" = "$ORIGINAL_SHA" ] ||
+    die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
+  if write_device "$TMP/new.img" && [ "$(device_sha)" = "$new" ]; then
+    echo "Done: $DEV was written and verified. Keep $dir/original.img as a backup."
+    return 0
+  fi
+  echo "Write or verification failed; restoring the original contents." >&2
+  if write_device "$dir/original.img" && [ "$(device_sha)" = "$ORIGINAL_SHA" ]; then
+    die "push failed, but the original contents of $DEV were restored"
+  fi
+  die "RESTORE FAILED. Do not reboot. Run: efi-safe restore $dir"
+}
+
+cmd_restore() {
+  local dir=$1
+  load_dir "$dir"
+  same_size "$dir/original.img"
+  confirm "$dir/original.img"
+  unmount_partition
+  write_device "$dir/original.img" || die "write failed; do not reboot, try again"
+  [ "$(device_sha)" = "$ORIGINAL_SHA" ] || die "verification failed; do not reboot, try again"
+  echo "Done: $DEV was restored and verified."
+}
+
+[ "$(uname -s)" = Darwin ] || die "this tool only runs on macOS"
+case "${1:-} $#" in
+  "list 1")    cmd_list ;;
+  "pull 3")    cmd_pull "$2" "$3" ;;
+  "check 2")   check_image "$2/work.img"; echo "OK" ;;
+  "push 2")    cmd_push "$2" ;;
+  "restore 2") cmd_restore "$2" ;;
+  *)           usage; exit 2 ;;
+esac

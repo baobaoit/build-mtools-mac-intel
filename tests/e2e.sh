@@ -1,0 +1,74 @@
+#!/bin/bash
+# End-to-end test on a virtual disk with a real GPT EFI partition.
+# Never touches a physical disk. Usage: tests/e2e.sh <dir containing the binaries>
+set -euo pipefail
+export PATH="$1:$PATH" EFI_SAFE_YES=1
+W=$(mktemp -d); DISK=
+cleanup() { [ -z "$DISK" ] || hdiutil detach -force "$DISK" >/dev/null 2>&1 || true; rm -rf "$W"; }
+trap cleanup EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+refuses() { # refuses <expected message> <command...>
+  local want=$1 out; shift
+  if out=$("$@" 2>&1); then fail "should have failed: $*"; fi
+  echo "$out" | grep -q "$want" || fail "expected '$want', got: $out"
+}
+
+hdiutil create -size 4g -type SPARSE -layout NONE "$W/disk" >/dev/null
+DISK=$(hdiutil attach -nomount "$W/disk.sparseimage" | awk 'NR==1{print $1}')
+diskutil info "$DISK" | grep -Eq 'Virtual: +Yes|Disk Image' || fail "$DISK is not a virtual disk"
+diskutil partitionDisk "$DISK" GPT JHFS+ efisafe 100% >/dev/null
+EFI=$(basename "$DISK")s1
+diskutil list "$DISK"
+hash_dev() { sudo dd if="/dev/r$EFI" bs=1m 2>/dev/null | shasum -a 256; }
+
+echo "== refuses a non-EFI partition"
+refuses "not an EFI partition" efi-safe pull "$(basename "$DISK")s2" "$W/no"
+
+echo "== pull, edit, push"
+efi-safe pull "$EFI" "$W/a"
+before=$(hash_dev)
+head -c 3000000 /dev/urandom > "$W/payload"
+mmd -i "$W/a/work.img" ::/EFI ::/EFI/OC 2>/dev/null || mmd -i "$W/a/work.img" ::/EFI/OC
+mcopy -i "$W/a/work.img" "$W/payload" "::/EFI/OC/a long file name.bin"
+efi-safe check "$W/a"
+efi-safe push "$W/a"
+
+echo "== macOS sees the file and the file system is clean"
+sudo /sbin/fsck_msdos -n "/dev/r$EFI"
+sudo diskutil mount readOnly "$EFI"
+MP=$(diskutil info "$EFI" | sed -n 's/^ *Mount Point: *//p')
+sudo cmp "$W/payload" "$MP/EFI/OC/a long file name.bin"
+diskutil unmount "$EFI"
+
+echo "== refuses when the partition changed since pull"
+refuses "changed since pull" efi-safe push "$W/a"
+
+echo "== refuses a corrupt image"
+efi-safe pull "$EFI" "$W/b"
+good=$(hash_dev)
+dd if=/dev/urandom of="$W/b/work.img" bs=1m count=4 conv=notrunc 2>/dev/null
+refuses "check failed" efi-safe push "$W/b"
+[ "$(hash_dev)" = "$good" ] || fail "partition was modified"
+
+echo "== rolls back when a write goes wrong"
+efi-safe pull "$EFI" "$W/c"
+mcopy -i "$W/c/work.img" "$W/payload" ::/second.bin
+mkdir "$W/fake"
+# A dd that cuts the first write to a device short and reports an error.
+cat > "$W/fake/dd" <<F
+#!/bin/bash
+case "\$*" in *of=/dev/r*)
+  if [ ! -e "$W/failed" ]; then touch "$W/failed"; /bin/dd "\$@" count=2; exit 1; fi ;;
+esac
+exec /bin/dd "\$@"
+F
+printf '#!/bin/bash\nexec /usr/bin/sudo /usr/bin/env PATH="$PATH" "$@"\n' > "$W/fake/sudo"
+chmod +x "$W/fake/"*
+PATH="$W/fake:$PATH" refuses "were restored" efi-safe push "$W/c"
+[ -e "$W/failed" ] || fail "the fault was not injected"
+[ "$(hash_dev)" = "$good" ] || fail "rollback did not restore the partition"
+
+echo "== restore brings back the first backup"
+efi-safe restore "$W/a"
+[ "$(hash_dev)" = "$before" ] || fail "restore mismatch"
+echo "ALL TESTS PASSED"

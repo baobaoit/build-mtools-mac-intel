@@ -1,1 +1,63 @@
 # build-mtools-mac-intel
+
+Build [GNU mtools](https://www.gnu.org/software/mtools/) cho Mac Intel (x86_64), kèm `efi-safe`: công cụ sửa phân vùng EFI thông qua image thay vì mount rồi ghi trực tiếp.
+
+## Cách hoạt động
+
+1. `pull`: unmount EFI, đọc toàn bộ phân vùng hai lần và so khớp, rồi tạo `original.img` (bản sao lưu) và `work.img` (bản để sửa).
+2. Bạn sửa `work.img` bằng mtools. SSD không bị đụng tới.
+3. `push`: chỉ ghi khi mọi kiểm tra đều đạt, sau đó đọc lại và đối chiếu SHA-256. Nếu sai, tự ghi lại bản gốc.
+
+`push` từ chối ghi nếu: phân vùng không phải loại EFI, UUID hoặc kích thước không khớp, `fsck_msdos` báo lỗi, hoặc EFI đã thay đổi kể từ lúc `pull`.
+
+## Cài đặt
+
+Lấy file `.tar.gz` từ Releases, hoặc tự build (cần Xcode Command Line Tools):
+
+```sh
+scripts/build.sh
+```
+
+Sau đó giải nén và thêm vào `PATH`:
+
+```sh
+tar -xzf mtools-*-macos-x86_64.tar.gz
+export PATH="$PWD/$(ls -d mtools-*-macos-x86_64)/bin:$PATH"
+```
+
+Nếu macOS chặn file tải bằng trình duyệt: `xattr -dr com.apple.quarantine mtools-*-macos-x86_64`
+
+## Sử dụng
+
+```sh
+efi-safe list                       # tìm phân vùng EFI, ví dụ disk0s1
+efi-safe pull disk0s1 ~/efi-work    # thư mục phải chưa tồn tại
+
+IMG=~/efi-work/work.img
+mdir  -i $IMG ::/EFI                                  # liệt kê
+mcopy -i $IMG ::/EFI/OC/config.plist .                # chép ra
+mcopy -o -i $IMG config.plist ::/EFI/OC/config.plist  # chép vào, ghi đè
+mcopy -s -i $IMG MyFolder ::/EFI/                     # chép cả thư mục
+mdel  -i $IMG ::/EFI/old.efi                          # xoá file
+
+efi-safe check ~/efi-work           # kiểm tra image
+efi-safe push  ~/efi-work           # ghi lại, phải gõ tên phân vùng để xác nhận
+```
+
+Quay về bản gốc: `efi-safe restore ~/efi-work`
+
+Sau khi `push`, muốn sửa tiếp thì `pull` lại vào thư mục mới.
+
+## Giới hạn cần biết
+
+- **Mất điện khi đang `push` vẫn có thể làm hỏng EFI.** Cách này thu hẹp thời gian rủi ro, không loại bỏ hoàn toàn. Hãy cắm sạc và không để máy ngủ.
+- Chép `original.img` ra ổ khác, và có sẵn USB boot được, trước lần `push` đầu tiên.
+- Không mount EFI giữa `pull` và `push`: việc mount có thể làm thay đổi phân vùng, khi đó `push` sẽ từ chối.
+- Nếu macOS báo `Operation not permitted`, quyền ghi thẳng vào ổ đang bị chặn. `efi-safe` không tìm cách vượt qua.
+- CI chỉ kiểm thử trên ổ ảo, chưa kiểm thử trên SSD trong của máy thật.
+
+## Phát hành
+
+Push tag dạng `v*` để GitHub Actions build, kiểm thử và tạo Release.
+
+mtools dùng giấy phép GPL-3.0-or-later, xem `COPYING` trong gói tải về.
