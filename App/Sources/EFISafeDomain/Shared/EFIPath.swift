@@ -1,6 +1,6 @@
 /// A path relative to some folder of the EFI partition. FAT ignores letter case, so two
 /// paths that differ only in case are equal; the original spelling is kept for display.
-public struct EFIPath: Hashable, Sendable, CustomStringConvertible {
+public struct EFIPath: Hashable, Comparable, Sendable, CustomStringConvertible {
     public let components: [String]
 
     public init(_ text: String) {
@@ -22,6 +22,17 @@ public struct EFIPath: Hashable, Sendable, CustomStringConvertible {
         key.count > folder.key.count && key.starts(with: folder.key)
     }
 
+    /// This path without the leading folder, or nil if it is not inside that folder.
+    public func relative(to folder: EFIPath) -> EFIPath? {
+        isInside(folder) ? EFIPath(components: Array(components.dropFirst(folder.components.count))) : nil
+    }
+
+    /// The outermost kext this path belongs to: `A.kext` for `A.kext/Contents/PlugIns/B.kext`.
+    public var outermostKext: EFIPath? {
+        let index = components.firstIndex { $0.lowercased().hasSuffix(".kext") }
+        return index.map { EFIPath(components: Array(components[...$0])) }
+    }
+
     public static func / (folder: EFIPath, path: EFIPath) -> EFIPath {
         EFIPath(components: folder.components + path.components)
     }
@@ -29,5 +40,6 @@ public struct EFIPath: Hashable, Sendable, CustomStringConvertible {
     private var key: [String] { components.map { $0.lowercased() } }
 
     public static func == (left: Self, right: Self) -> Bool { left.key == right.key }
+    public static func < (left: Self, right: Self) -> Bool { left.key.lexicographicallyPrecedes(right.key) }
     public func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
