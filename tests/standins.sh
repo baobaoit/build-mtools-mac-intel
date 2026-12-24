@@ -7,6 +7,7 @@ make_standins() {
   local root; root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
   W=$1; mkdir -p "$W/bin" "$W/dev" "$W/run"
 sed -e 's#/usr/libexec/PlistBuddy#PlistBuddy#; s#/sbin/fsck_msdos#fsck_msdos#' \
+    -e "s#^export PATH=\"#&$W/bin:#" \
     -e "s#/dev/r\\\$DEV#$W/dev/r\$DEV#g; s#/var/run#$W/run#" \
     "$root/scripts/efi-safe" > "$W/efi-safe"
 chmod +x "$W/efi-safe"

@@ -26,9 +26,9 @@ EFI=$(basename "$DISK")s1
 diskutil list "$DISK"
 hash_dev() { sudo dd if="/dev/r$EFI" bs=1m 2>/dev/null | shasum -a 256; }
 
-# Wrappers placed in front of PATH, also for commands run through sudo.
-fake_sudo() { # fake_sudo <directory>: count calls, keep PATH
-  printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/sudo /usr/bin/env PATH="$PATH" "$@"\n' "$W/sudo-calls" > "$1/sudo"
+# Wrappers in EFI_SAFE_TEST_BIN are used instead of the commands of macOS, also by commands run through sudo.
+fake_sudo() { # fake_sudo <directory>: count calls, keep EFI_SAFE_TEST_BIN
+  printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/sudo /usr/bin/env EFI_SAFE_TEST_BIN="$EFI_SAFE_TEST_BIN" "$@"\n' "$W/sudo-calls" > "$1/sudo"
   chmod +x "$1/sudo"
 }
 # shellcheck source=tests/wait-finished.sh
@@ -54,13 +54,13 @@ mkdir "$W/trap"
 for c in cp ditto rsync open osascript mount_msdos; do
   printf '#!/bin/bash\necho "%s $*" >> "%s"\nexit 1\n' "$c" "$W/forbidden" > "$W/trap/$c"
 done
+fake_sudo "$W/trap"
 chmod +x "$W/trap/"*
-REAL_PATH=$PATH
-PATH="$W/trap:$REAL_PATH" efi-safe pull "$EFI" "$W/a"
+EFI_SAFE_TEST_BIN="$W/trap" efi-safe pull "$EFI" "$W/a"
 before=$(hash_dev)
 add_files "$W/a"
 efi-safe check "$W/a"
-PATH="$W/trap:$REAL_PATH" efi-safe push "$W/a"
+EFI_SAFE_TEST_BIN="$W/trap" efi-safe push "$W/a"
 [ ! -e "$W/forbidden" ] || fail "forbidden command used: $(cat "$W/forbidden")"
 diskutil info -plist "$EFI" > "$W/info.plist"
 [ -z "$(/usr/libexec/PlistBuddy -c 'Print :MountPoint' "$W/info.plist" 2>/dev/null)" ] || fail "$EFI is mounted"
@@ -143,8 +143,8 @@ echo "== hole 4: refuses when the Mac is low on disk space"
 cp "$W/b/good.img" "$W/b/work.img"
 mkdir "$W/low"
 printf '#!/bin/bash\necho header\necho "disk 1000000 900000 102400 90%% /"\n' > "$W/low/df"; chmod +x "$W/low/df"
-PATH="$W/low:$PATH" refuses "not enough free space" efi-safe push "$W/b"
-PATH="$W/low:$PATH" refuses "not enough free space" efi-safe pull "$EFI" "$W/low-pull"
+EFI_SAFE_TEST_BIN="$W/low" refuses "not enough free space" efi-safe push "$W/b"
+EFI_SAFE_TEST_BIN="$W/low" refuses "not enough free space" efi-safe pull "$EFI" "$W/low-pull"
 [ ! -e "$W/low-pull" ] || fail "pull left a directory behind"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
 ;;
@@ -154,7 +154,7 @@ mkdir "$W/trap"
 printf '#!/bin/bash\necho "sudo $*" >> "%s"\nexit 1\n' "$W/forbidden" > "$W/trap/sudo"
 printf '#!/bin/bash\n[ "$1" != unmount ] || { echo "diskutil $*" >> "%s"; exit 1; }\nexec /usr/sbin/diskutil "$@"\n' "$W/forbidden" > "$W/trap/diskutil"
 chmod +x "$W/trap/"*
-dry() { PATH="$W/trap:$PATH" efi-safe "$@"; }
+dry() { EFI_SAFE_TEST_BIN="$W/trap" efi-safe "$@"; }
 state() { hash_dev; (cd "$W/d" && find . -type f -exec shasum -a 256 {} + | sort); }
 
 echo "== list and pull"
@@ -190,7 +190,8 @@ exec /usr/bin/osascript "\${args[@]}"
 F
 printf '#!/bin/bash\necho used >> "%s"\nexit 1\n' "$W/sudo-used" > "$W/fake/sudo"
 chmod +x "$W/fake/"*
-gui() { PATH="$W/fake:$PATH" EFI_SAFE_DIALOG=1 efi-safe "$@"; }
+# This script plays the app: it stays open until the write is done.
+gui() { EFI_SAFE_TEST_BIN="$W/fake" EFI_SAFE_DIALOG=1 EFI_SAFE_APP=$$ efi-safe "$@"; }
 
 D="$W/My EFI's copy"
 gui pull "$EFI" "$D"
@@ -204,11 +205,16 @@ grep -q '^@ result written$' "$D/efi-safe.log" || fail "no result in the log"
 [ "$(hash_dev)" = "$(shasum -a 256 < "$D/work.img")" ] || fail "partition does not match the image"
 [ ! -e "$W/sudo-used" ] || fail "sudo was used"
 else
-echo "== the app is killed while restoring: the restore still completes"
+echo "== nothing is written if the app is gone when the password is typed"
+true & gone=$!; wait "$gone"
+EFI_SAFE_TEST_BIN="$W/fake" EFI_SAFE_DIALOG=1 EFI_SAFE_APP=$gone refuses "the app was closed" efi-safe restore "$D"
+grep -q '^@ result not-written stopped$' "$D/efi-safe.log" || fail "wrong result in the log"
+
+echo "== efi-safe is killed while restoring: the restore still completes"
 sudo dd if=/dev/urandom of="/dev/r$EFI" bs=1m count=1 seek=50 2>/dev/null
 [ "$(hash_dev)" != "$before" ] || fail "the partition was not changed"
 rm "$D/efi-safe.log"
-PATH="$W/fake:$PATH" EFI_SAFE_DIALOG=1 efi-safe restore "$D" > "$W/out" 2>&1 & job=$!
+EFI_SAFE_TEST_BIN="$W/fake" EFI_SAFE_DIALOG=1 efi-safe restore "$D" > "$W/out" 2>&1 & job=$!
 until grep -q '^@ checking$' "$D/efi-safe.log" 2>/dev/null; do sleep 0.2; done
 kill -9 "$job"; pkill -9 -x osascript || true
 wait_finished "$D" || fail "the write did not complete"
@@ -219,7 +225,7 @@ fi
 crash)
 mkdir "$W/fake"; fake_sudo "$W/fake"
 echo "== hole 3: one password prompt for pull"
-PATH="$W/fake:$PATH" efi-safe pull "$EFI" "$W/c"
+EFI_SAFE_TEST_BIN="$W/fake" efi-safe pull "$EFI" "$W/c"
 [ "$(wc -l < "$W/sudo-calls")" -eq 1 ] || fail "pull used sudo more than once"
 good=$(hash_dev)
 add_files "$W/c"
@@ -235,7 +241,7 @@ chmod +x "$W/fake/dd"
 
 echo "== holes 1 and 3: output closed during a failing write, one prompt"
 rm "$W/sudo-calls"
-(PATH="$W/fake:$PATH" efi-safe push "$W/c" || true) 2>&1 |
+(EFI_SAFE_TEST_BIN="$W/fake" efi-safe push "$W/c" || true) 2>&1 |
   until [ -e "$W/failed" ]; do sleep 0.2; done   # then the reader goes away
 wait_finished "$W/c" || fail "the write did not complete"
 [ -e "$W/failed" ] || fail "the fault was not injected"
@@ -255,7 +261,7 @@ while not os.path.exists(sys.argv[2]):   # wait until the write has begun
 time.sleep(1)
 os.close(fd)                             # the window is gone
 F
-PATH="$W/fake:$PATH" python3 "$W/window.py" "$W/c" "$W/failed"
+EFI_SAFE_TEST_BIN="$W/fake" python3 "$W/window.py" "$W/c" "$W/failed"
 wait_finished "$W/c" || fail "the write did not complete"
 cat "$W/c/efi-safe.log"
 grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
@@ -263,7 +269,7 @@ grep -q "were restored" "$W/c/efi-safe.log" || fail "no rollback in the log"
 
 echo "== hole 1: efi-safe and sudo killed during a failing write"
 rm -f "$W/failed" "$W/c/efi-safe.log"
-PATH="$W/fake:$PATH" efi-safe push "$W/c" > "$W/out" 2>&1 & job=$!
+EFI_SAFE_TEST_BIN="$W/fake" efi-safe push "$W/c" > "$W/out" 2>&1 & job=$!
 until [ -e "$W/failed" ]; do sleep 0.2; done
 # Only the sudo started by this efi-safe; the CI machine has others of its own.
 ours=$(pgrep -P "$job" -x sudo) || fail "sudo not found"
@@ -316,13 +322,13 @@ F
 fake_sudo "$W/fake"
 chmod +x "$W/fake/"*
 echo 2 > "$W/blocks"
-PATH="$W/fake:$PATH" refuses "were restored" efi-safe push "$W/c"
+EFI_SAFE_TEST_BIN="$W/fake" refuses "were restored" efi-safe push "$W/c"
 [ -e "$W/failed" ] || fail "the fault was not injected"
 [ "$(hash_dev)" = "$good" ] || fail "rollback did not restore the partition"
 
 echo "== reports a blocked write without alarm"
 rm "$W/failed"; printf '#!/bin/bash\ncase "$*" in *of=/dev/r*) exit 1 ;; esac\nexec /bin/dd "$@"\n' > "$W/fake/dd"
-PATH="$W/fake:$PATH" refuses "did not allow the write" efi-safe push "$W/c"
+EFI_SAFE_TEST_BIN="$W/fake" refuses "did not allow the write" efi-safe push "$W/c"
 [ "$(hash_dev)" = "$good" ] || fail "partition was modified"
 ;;
 *) fail "unknown group: $2" ;;

@@ -3,14 +3,17 @@
 # Compatible with the bash 3.2 that ships with macOS.
 set -euo pipefail
 umask 077   # EFI copies can contain serial numbers
+# The commands of macOS come first: others with the same names, such as GNU tools from Homebrew, work
+# differently. The tests put their stand-ins into EFI_SAFE_TEST_BIN.
+export PATH="${EFI_SAFE_TEST_BIN:+$EFI_SAFE_TEST_BIN:}/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 usage() {
   cat <<'U'
 Usage:
   efi-safe list                    List EFI partitions
   efi-safe pull <diskNsM> <dir>    Copy the EFI partition into a new <dir>
-  efi-safe check <dir> [<OC>]      Check <dir>/work.img: file system, empty kext,
-                                   .efi and .aml files, broken plists
+  efi-safe check <dir> [<OC>]      Check <dir>/work.img: file system, and in EFI/OC
+                                   empty kext, .efi and .aml files, broken plists
   efi-safe push <dir> [<OC>]       Write <dir>/work.img back, then verify it
   efi-safe restore <dir>           Write <dir>/original.img back, then verify it
 
@@ -130,6 +133,12 @@ clone_image() {
   [ "$(sha "$1")" = "$(sha "$2")" ] || die "copy of $1 does not match"
 }
 
+# Wait until files have really reached their disk. F_FULLFSYNC (51) also empties the memory of the
+# drive itself, but not every file system offers it.
+flush() {
+  perl -MIO::Handle -e 'for (@ARGV) { open(my $f, "<", $_) or exit 1; fcntl($f, 51, 0) || $f->sync or exit 1 }' "$@"
+}
+
 # Prints nothing if the device cannot be read.
 device_sha() { local out; out=$(dd if="/dev/r$DEV" bs=1m 2>/dev/null | shasum -a 256) && echo "${out%% *}"; }
 write_device() { caffeinate -is dd if="$1" of="/dev/r$DEV" bs=1m && sync; }
@@ -160,11 +169,12 @@ is_unused() { # is_unused <path on the EFI> <output of config_strings>
   [ -n "$2" ] && ! grep -iqxF -- "$(echo "$1" | cut -d/ -f5-)" <<<"$2"
 }
 
+# Only EFI/OC: the other files on the EFI, such as those of Windows, are not ours to judge.
 check_files() {
   local tree="$TMP/tree" bad=0 f used
-  mdir -i "$1" ::/EFI >/dev/null 2>&1 || return 0
-  rm -rf "$tree"; mkdir "$tree"
-  mcopy -s -n -i "$1" ::/EFI "$tree/" </dev/null || die "cannot read every file in $1"
+  mdir -i "$1" ::/EFI/OC >/dev/null 2>&1 || return 0
+  rm -rf "$tree"; mkdir -p "$tree/EFI"
+  mcopy -s -n -i "$1" ::/EFI/OC "$tree/EFI/" </dev/null || die "cannot read every file in EFI/OC of $1"
   used=$(config_strings "$tree") || used=
   while IFS= read -r f; do
     f=${f#"$tree"}
@@ -178,7 +188,8 @@ check_files() {
   while IFS= read -r f; do
     plutil -lint -s "$f" >/dev/null 2>&1 || { echo "Invalid plist: ${f#"$tree"}" >&2; bad=1; }
   done < <(find "$tree" -type f -size +0 ! -name '._*' \( -iname config.plist -o -ipath '*.kext/Contents/Info.plist' \))
-  [ "$bad" = 0 ] || die "damaged files found in $1"
+  # The app sets this when it puts EFI/OC of a backup back, exactly as it was.
+  [ "$bad" = 0 ] || [ "${EFI_SAFE_FROM_BACKUP:-}" = 1 ] || die "damaged files found in $1"
 }
 
 # compare_source <OC folder>: compare it with the files extracted by check_files.
@@ -262,6 +273,7 @@ step_unmount() {
   else step "Make sure $DEV is still not mounted"; fi
 }
 step_write() { # step_write <image>
+  step "Wait until the backup and the log have really reached the disk of this Mac"
   step "WRITE the image over the whole partition" "caffeinate -is dd if=$1 of=/dev/r$DEV bs=1m && sync"
   step "Read the partition back and compare SHA-256 with the image" "dd if=/dev/r$DEV bs=1m | shasum -a 256"
 }
@@ -320,8 +332,8 @@ dry_check() {
   dry_header
   echo "'check' would (all read-only, on the image file):"
   step "Check the FAT file system" "/sbin/fsck_msdos -n $1/work.img"
-  step "Extract /EFI to a temporary folder, deleted afterwards" "mcopy -s -n -i $1/work.img ::/EFI <temp>"
-  step "Look for empty .efi, .aml, .plist and kext files, kexts without Info.plist, and invalid plists"
+  step "Extract /EFI/OC to a temporary folder, deleted afterwards" "mcopy -s -n -i $1/work.img ::/EFI/OC <temp>"
+  step "Look in EFI/OC for empty .efi, .aml, .plist and kext files, kexts without Info.plist, and invalid plists"
   [ -z "${2:-}" ] || step "Compare config.plist, Kexts, ACPI and Drivers byte for byte with $2"
 }
 
@@ -433,10 +445,11 @@ cmd_restore() {
 
 # Log format, for people and for the app:
 #   @ <stage>                    checking, reading, writing, verifying, restoring
+#                                Without "writing", nothing was written, even after a power failure.
 #   @ result <code> [<reason>]   how it ended; <reason> explains not-written
 #   finished                     nothing more will be written to this log
 #   anything else                a message to show
-# Codes: written, restored, not-written (blocked, changed, busy, other),
+# Codes: written, restored, not-written (blocked, changed, busy, stopped, other),
 # rolled-back, damaged. A log without "finished" means the writer is still
 # running (its lock exists) or was cut off, for example by a power failure.
 stage() { say "@ $*"; }
@@ -454,16 +467,25 @@ root_read() {
 }
 still_same_partition() { fetch_partition "$DEV" && [ "$(prop DiskUUID)" = "$UUID" ] && [ "$(prop Content)" = EFI ]; }
 
+# When a program was started. Its number alone can be given to another one after it has ended.
+started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null || true; }
+still_open() { # still_open "<number> <start time>"
+  local now; now=$(started "${1%% *}")
+  [ -n "$now" ] && [ "${1%% *} $now" = "$1" ]
+}
+
 # Start the write and report how it ended. From here on, a closed window, a
 # closed pipe or Ctrl-C must not matter.
 run_writer() { # run_writer <push|restore> <dir> <image> <image sha>
-  local log="$2/efi-safe.log" before
+  local log="$2/efi-safe.log" before app=
+  # Set by the app, so that nothing is written if it is gone when the password is finally typed.
+  [ -z "${EFI_SAFE_APP:-}" ] || app="$EFI_SAFE_APP $(started "$EFI_SAFE_APP")"
   echo "--- $(date '+%Y-%m-%d %H:%M:%S') $1 $DEV" >> "$log" || die "cannot write to $log; nothing was written"
   before=$(wc -l < "$log")
   trap '' INT TERM HUP PIPE
   say "Writing to $DEV. Do not turn off the Mac. Log: $log"
   local rc=0
-  as_root /bin/bash "$SELF" __write "$1" "$DEV" "$UUID" "$SIZE" "$2/original.img" "$ORIGINAL_SHA" "$3" "$4" "$log" || rc=$?
+  as_root /bin/bash "$SELF" __write "$1" "$DEV" "$UUID" "$SIZE" "$2/original.img" "$ORIGINAL_SHA" "$3" "$4" "$log" "$app" || rc=$?
   show_log "$log" "$before"
   if [ "$(wc -l < "$log")" -eq "$before" ]; then
     CODE=$CANCELLED die "the write process did not start; nothing was written"
@@ -483,9 +505,9 @@ root_write() {
   wait $!
 }
 
-writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha> <log>
+writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha> <log> <app>
   set +e   # every result is checked explicitly
-  local mode=$1 old=$5 old_sha=$6 new=$7 new_sha=$8 before
+  local mode=$1 old=$5 old_sha=$6 new=$7 new_sha=$8 log=$9 app=${10} before
   DEV=$2; UUID=$3; SIZE=$4
   LOCK="/var/run/efi-safe-$UUID.lock"
   # Reported whichever way this function ends, so it must always hold the truth.
@@ -518,6 +540,17 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
 
   before=$(device_sha)
   [ -n "$before" ] || die "cannot read /dev/r$DEV; nothing was written"
+  if [ "$mode" = push ] && [ "$before" != "$old_sha" ]; then
+    RESULT="not-written changed"
+    die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
+  fi
+  if [ -n "$app" ] && ! still_open "$app"; then
+    RESULT="not-written stopped"
+    die "the app was closed before the write began; nothing was written"
+  fi
+  stage writing
+  # The log must reach the disk before the first write; see the log format above.
+  flush "$old" "$log" || die "the backup or the log cannot be saved to the disk; nothing was written"
 
   if [ "$mode" = restore ]; then
     if write_and_verify "$TMP/old.img" "$old_sha"; then
@@ -529,10 +562,6 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
     die "RESTORE FAILED. Do not reboot, try again."
   fi
 
-  if [ "$before" != "$old_sha" ]; then
-    RESULT="not-written changed"
-    die "$DEV changed since pull (it may have been mounted); nothing was written. Pull again."
-  fi
   if write_and_verify "$TMP/new.img" "$new_sha"; then
     RESULT=written
     say "Done: $DEV was written and verified. Keep $old as a backup."
@@ -551,7 +580,6 @@ writer() { # writer <mode> <device> <uuid> <size> <old> <old sha> <new> <new sha
 write_and_verify() { # write_and_verify <image> <sha>
   local written=0
   RESULT=damaged   # until proven otherwise
-  stage writing
   write_device "$1" || written=1
   stage verifying
   [ "$written" = 0 ] && [ "$(device_sha)" = "$2" ]
@@ -570,6 +598,6 @@ case "${1:-} $#" in
   "push 2"|"push 3")   shift; cmd_push "$@" ;;
   "restore 2") cmd_restore "$2" ;;
   "__read 5")   shift; root_read "$@" ;;
-  "__write 10") shift; root_write "$@" ;;
+  "__write 11") shift; root_write "$@" ;;
   *)           usage; exit 2 ;;
 esac
