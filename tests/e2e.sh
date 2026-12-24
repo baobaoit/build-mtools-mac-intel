@@ -64,6 +64,12 @@ sudo cmp "$W/payload" "$MP/EFI/OC/a long file name.bin"
 echo "== unmounts a mounted EFI, then refuses because it changed since pull"
 refuses "is mounted; unmounting.*changed since pull" flat efi-safe push "$W/a"
 
+echo "== pulls from an EFI that is mounted"
+sudo diskutil mount readOnly "$EFI"
+diskutil info -plist "$EFI" | grep -A1 Size
+efi-safe pull "$EFI" "$W/m"
+mdir -i "$W/m/work.img" ::/EFI/OC/config.plist
+
 echo "== restore brings back the first backup"
 efi-safe restore "$W/a"
 [ "$(hash_dev)" = "$before" ] || fail "restore mismatch"

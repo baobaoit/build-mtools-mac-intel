@@ -33,7 +33,9 @@ fetch_partition() { diskutil info -plist "$1" > "$TMP/info.plist" 2>/dev/null; }
 # Read the fetched properties into variables and validate them.
 parse_partition() {
   DEV=$(prop DeviceIdentifier); TYPE=$(prop Content)
-  SIZE=$(prop TotalSize);       UUID=$(prop DiskUUID)
+  UUID=$(prop DiskUUID)
+  # Size of the partition itself; TotalSize is the smaller volume size while mounted.
+  SIZE=$(prop IOKitSize)
   [ "$TYPE" = EFI ] || die "$1 is not an EFI partition (type: ${TYPE:-unknown})"
   [ -n "$UUID" ] || die "$1 has no partition UUID"
   case "$SIZE" in ''|0|*[!0-9]*) die "cannot read the size of $1" ;; esac
