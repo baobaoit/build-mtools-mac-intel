@@ -34,9 +34,12 @@ struct PendingWriteInfo: Codable {
     let backup: BackupInfo
     let kind: Kind
     let damage: Damage?
+    /// Earlier versions of the app did not have this one.
+    let setsTarget: Bool?
 
     init(_ write: PendingWrite) {
         backup = BackupInfo(write.backup)
+        setsTarget = write.setsTarget ? true : nil
         kind = switch write.kind { case .edit: .edit; case .restoreOpenCore: .restoreOpenCore; case .restore: .restore }
         damage = switch write.damage {
         case nil: nil
@@ -49,6 +52,6 @@ struct PendingWriteInfo: Codable {
         guard let id = backup.id else { throw CocoaError(.fileReadCorruptFile) }
         let damage: WriteOutcome? = switch damage { case nil: nil; case .damaged: .damaged; case .interrupted: .interrupted }
         let kind: PendingWrite.Kind = switch kind { case .edit: .edit; case .restoreOpenCore: .restoreOpenCore; case .restore: .restore }
-        return PendingWrite(backup: backup.backup(id: id), kind: kind, damage: damage)
+        return PendingWrite(backup: backup.backup(id: id), kind: kind, setsTarget: setsTarget ?? false, damage: damage)
     }
 }

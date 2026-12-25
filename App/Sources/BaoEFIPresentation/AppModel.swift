@@ -143,7 +143,7 @@ public final class AppModel {
                 let writing = Writing(pending)
                 screen = .writing(writing)
                 let resumed = try await showingStages { try await useCases.resumeWrite(pending, onStage: $0) }
-                next = .finished(Finished(writing: writing, outcome: resumed.outcome, wasResumed: true, editing: nil))
+                next = .finished(await finished(writing, resumed.outcome, wasResumed: true))
             }
             await useCases.endEdit.deleteLeftovers()
             screen = next
@@ -353,11 +353,21 @@ public final class AppModel {
     public func chooseFolder(_ folder: FolderPath) async {
         guard case .editing(var editing) = screen, !editing.isReading else { return }
         editing.folder = folder
+        editing.choices = DriveChoices()
         await read(editing, folder)
     }
 
     public func reload() async {
-        guard case .editing(let editing) = screen, !editing.isReading, let folder = editing.folder else { return }
+        guard case .editing(var editing) = screen, !editing.isReading, let folder = editing.folder else { return }
+        editing.choices = DriveChoices()
+        await read(editing, folder)
+    }
+
+    /// Takes a setting of the drive from the other place. Everything is read and checked again.
+    public func choose(_ source: DriveSettingSource, for setting: DriveSetting) async {
+        guard case .editing(var editing) = screen, let settings = editing.edit?.settings, let folder = editing.folder,
+              settings.options(for: setting).contains(.init(source: source, isUsable: true)), settings.source(of: setting) != source else { return }
+        editing.choices.choose(source, for: setting, in: settings.inFolder)
         await read(editing, folder)
     }
 
@@ -366,7 +376,7 @@ public final class AppModel {
         editing.reading = .reading
         let action = begin(.editing(editing))
         do {
-            let (session, result) = try await useCases.prepareEdit(editing.session, folder: folder, openCore: editing.openCore)
+            let (session, result) = try await useCases.prepareEdit(editing.session, folder: folder, openCore: editing.openCore, choices: editing.choices)
             editing.session = session
             switch result {
             case .success(let edit):
@@ -394,9 +404,14 @@ public final class AppModel {
         if problems > 0 { return "Fix \(problems) \(problems == 1 ? "problem" : "problems") to continue" }
         if !edit.report.passed { return "Some checks could not run" }
         if edit.plan.state == .noChanges { return "No changes" }
-        if !canReview { return "The drive is not connected" }
+        if !canReview { return isConnectedDifferently ? "The drive is connected in another way, so copy the EFI again" : "The drive is not connected" }
         let changes = edit.plan.toWrite.count
         return "\(changes) \(changes == 1 ? "change" : "changes")"
+    }
+
+    private var isConnectedDifferently: Bool {
+        guard case .editing(let editing) = screen, let partitions else { return false }
+        do { _ = try editing.session.writeRequest(connected: partitions); return false } catch { return error == .connectedDifferently }
     }
 
     // MARK: Review and write
@@ -455,7 +470,12 @@ public final class AppModel {
         let action = begin(.askingToRestore(question))
         do {
             // The use case knows better than the screen before what has to be restored.
-            question.scope = try await useCases.restoreBackup.check(backup) == .repair ? .repair : .openCore
+            switch try await useCases.restoreBackup.check(backup) {
+            case .openCore(let target):
+                question.scope = .openCore
+                question.target = target
+            case .repair, .wholePartition: question.scope = .repair
+            }
             question.openCore = (try? await useCases.prepareOpenCore.identify(backup)) ?? .notRecognized
         } catch {
             question.problem = Texts.message(for: error)
@@ -472,7 +492,13 @@ public final class AppModel {
 
     public func restore() async {
         guard case .askingToRestore(let question) = screen, question.canRestore else { return }
-        await restore(question.backup, question.scope)
+        await restore(question.backup, question.scope, question.target)
+    }
+
+    /// After the whole partition was restored: the same backup once more, but only `EFI/OC` and with the `Target` for this drive.
+    public func setTarget() async {
+        guard case .finished(let finished) = screen, finished.canSetTarget else { return }
+        await askToRestore(finished.writing.backup)
     }
 
     /// Puts a damaged EFI back to the backup it was damaged with.
@@ -481,10 +507,10 @@ public final class AppModel {
         await restore(damage.writing.backup, .repair)
     }
 
-    private func restore(_ backup: Backup, _ scope: RestoreQuestion.Scope) async {
+    private func restore(_ backup: Backup, _ scope: RestoreQuestion.Scope, _ target: RestoredTarget = .asInBackup) async {
         let origin = screen
         let (kind, useCaseScope): (Writing.Kind, RestoreBackup.Scope) = switch scope {
-        case .openCore: (.restoreOpenCore, .openCore)
+        case .openCore: (.restoreOpenCore, .openCore(target))
         case .wholePartition(let damaged): (.restore, .wholePartition(current: damaged.current))
         case .repair: (.repair, .repair)
         }
@@ -500,7 +526,7 @@ public final class AppModel {
                     screenBeforeQuestion = .finished(Finished(writing: Writing(result.write), outcome: damage, wasResumed: true, editing: nil))
                 }
             } else {
-                screen = .finished(Finished(writing: Writing(backup: result.write.backup, kind: kind), outcome: result.outcome, wasResumed: false, editing: nil))
+                screen = .finished(await finished(Writing(backup: result.write.backup, kind: kind, setsTarget: result.write.setsTarget), result.outcome))
                 endEdit()
             }
         } catch let damaged as RestoreBackup.WholePartitionDamaged {
@@ -512,6 +538,12 @@ public final class AppModel {
             message = Texts.message(for: error)
         }
         await reloadBackups()
+    }
+
+    private func finished(_ writing: Writing, _ outcome: WriteOutcome, wasResumed: Bool = false) async -> Finished {
+        var finished = Finished(writing: writing, outcome: outcome, wasResumed: wasResumed, editing: nil)
+        if outcome == .restored, writing.kind != .restoreOpenCore { finished.unsuitedTarget = await useCases.restoreBackup.unsuitedTarget(after: writing.backup) }
+        return finished
     }
 
     public var canGiveUpDrive: Bool {
@@ -579,7 +611,7 @@ public final class AppModel {
 private extension AppModel.Writing {
     init(_ write: PendingWrite) {
         let kind: Kind = switch write.kind { case .edit: .edit; case .restoreOpenCore: .restoreOpenCore; case .restore: .restore }
-        self.init(backup: write.backup, kind: kind)
+        self.init(backup: write.backup, kind: kind, setsTarget: write.setsTarget)
     }
 }
 

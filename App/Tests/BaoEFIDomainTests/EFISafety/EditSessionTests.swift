@@ -81,6 +81,25 @@ struct EditSessionTests {
         #expect(throws: WriteRefusal.sharedID) { try session.writeRequest(connected: PartitionList([.ssd, clone])) }
     }
 
+    @Test("Rule 4: refuses when the drive now follows other rules, because it was copied and checked for the old ones (AT-33)", arguments: [
+        (EFIPartition.Connection.usb, EFIPartition.Connection.internal, false), (.usb, .other, false), (.internal, .usb, false), (.other, .usb, false),
+        (.internal, .other, true), (.other, .internal, true), (.usb, .usb, true),
+    ])
+    func otherConnection(copied: EFIPartition.Connection, now: EFIPartition.Connection, isAllowed: Bool) throws {
+        var before = EFIPartition.ssd, after = EFIPartition.ssd
+        before.connection = copied
+        after.connection = now
+        var session = try EditSession(partition: before, backup: .sample())
+        #expect(session.kind == DriveKind(copied))
+        let edit = try session.startEdit()
+        session.finishEdit(edit, plan: .ready, report: .allPassed, image: image)
+        if isAllowed {
+            #expect(try session.writeRequest(connected: PartitionList([after])).partition == after)
+        } else {
+            #expect(throws: WriteRefusal.connectedDifferently) { try session.writeRequest(connected: PartitionList([after])) }
+        }
+    }
+
     @Test("Rule 5: after a successful write the session is over")
     func rule5() throws {
         var session = try checkedSession()

@@ -21,6 +21,16 @@ public struct FileTree: Hashable, Sendable {
         self.folders = Set(folders.filter { !$0.isHidden })
     }
 
+    /// The same files, except that an existing one has other contents.
+    public func replacing(_ path: EFIPath, with digest: FileDigest) -> FileTree {
+        FileTree(files: files[path] == nil ? files : files.merging([path: digest]) { $1 }, folders: folders)
+    }
+
+    private init(files: [EFIPath: FileDigest], folders: Set<EFIPath>) {
+        self.files = files
+        self.folders = folders
+    }
+
     public var paths: Set<EFIPath> { Set(files.keys) }
 
     public subscript(path: EFIPath) -> FileDigest? { files[path] }

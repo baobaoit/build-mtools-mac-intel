@@ -7,6 +7,7 @@ struct ReviewView: View {
     let review: AppModel.Review
 
     var body: some View {
+        let list = ChangeList(review.edit)
         ScreenLayout {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -15,7 +16,7 @@ struct ReviewView: View {
                 }
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Box(items: ChangeList(review.edit).toWrite) { ReviewRow(row: $0) }
+                        Box(items: list.toWrite) { ReviewRow(row: $0, note: $0.id == list.config?.id ? list.settingsNote : nil) }
                         Text("What happens when you write").font(.headline)
                         Box(items: steps) { step in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -75,6 +76,7 @@ struct ReviewView: View {
 
 private struct ReviewRow: View {
     let row: ChangeList.Row
+    let note: String?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -82,6 +84,14 @@ private struct ReviewRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name)
                 Text(row.place).font(.caption).foregroundStyle(.secondary)
+                if let note {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "pin").foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text(note)
+                    }
+                    .font(.callout)
+                    .padding(.top, 2)
+                }
             }
             Spacer()
             Text(row.details).foregroundStyle(.secondary)

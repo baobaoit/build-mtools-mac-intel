@@ -150,6 +150,20 @@ struct FileBackupStoreTests {
         #expect(try await mac.store.pendingWrite() == nil)
     }
 
+    @Test("It also remembers that Target was set (AT-34), and a record of an earlier version of the app can still be read")
+    func pendingTarget() async throws {
+        let write = PendingWrite(backup: try await mac.backup(), kind: .restoreOpenCore, setsTarget: true)
+        try await mac.store.setPendingWrite(write)
+        #expect(try await mac.store.pendingWrite() == write)
+        // Earlier versions wrote only these.
+        let file = mac.folder.appending(path: "Application Support/pending-write.json")
+        var record = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        #expect(record.removeValue(forKey: "setsTarget") as? Bool == true)
+        #expect(Set(record.keys) == ["backup", "kind"])
+        try JSONSerialization.data(withJSONObject: record).write(to: file)
+        #expect(try await mac.store.pendingWrite() == PendingWrite(backup: write.backup, kind: .restoreOpenCore))
+    }
+
     @Test("A pending write that cannot be read is an error, not forgotten")
     func brokenPending() async throws {
         try mac.put("broken", at: "Application Support/pending-write.json")

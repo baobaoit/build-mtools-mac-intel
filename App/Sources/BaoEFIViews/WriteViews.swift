@@ -67,10 +67,15 @@ struct FinishedView: View {
     var body: some View {
         ScreenLayout {
             VStack(spacing: 16) {
-                Hero(symbol: symbol, color: color, title: Texts.title(of: finished.outcome, kind), text: Texts.details(of: finished.outcome, kind, drive: drive))
+                Hero(symbol: symbol, color: color, title: Texts.title(of: finished.outcome, kind), text: Texts.details(of: finished.outcome, finished.writing, drive: drive))
                 StepBox(steps: ProgressStep.finished(finished, device: partition?.device ?? "the drive"))
                 if finished.wasResumed {
                     Callout(symbol: "info.circle", text: "This is the result of a write from the last time the app was open.")
+                }
+                if let note = finished.note {
+                    NoteBox(symbol: "exclamationmark.triangle", color: .orange, note: note) {
+                        if finished.canSetTarget { Button("Set to 3…") { Task { await model.setTarget() } } }
+                    }
                 }
                 note
             }

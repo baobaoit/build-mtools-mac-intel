@@ -31,6 +31,7 @@ struct Screens {
 
     struct Screen {
         let name: String
+        var width: CGFloat = 1160
         /// Brings the app to this screen.
         let prepare: @MainActor (TestApp) async -> Void
     }
@@ -48,10 +49,35 @@ struct Screens {
         },
         Screen(name: "04-choose-folder") { await $0.go(to: .folder) },
         Screen(name: "05-edit") { await $0.go(to: .edited) },
+        // As narrow as the window can be.
+        Screen(name: "05b-edit-narrow", width: 1010) { await $0.go(to: .edited) },
+        Screen(name: "05c-edit-sets-target") { app in
+            await app.mac.set { $0.configs["1"]?.values = .with(target: 65, applePanic: false) }
+            await app.go(to: .edited)
+        },
+        Screen(name: "05d-edit-usb") { app in
+            await app.mac.set { $0.configs["1"]?.values = .with(target: 65, applePanic: false) }
+            await app.go(to: .start)
+            app.model.select(EFIPartition.demoUSB.id)
+            await app.model.copy()
+            await app.model.continueToEdit()
+            await app.model.chooseFolder(TestApp.folder)
+        },
         Screen(name: "06-blocked") { app in
             await app.mac.set {
                 $0.folderFiles["Drivers/OpenRuntime.efi"] = "05"
                 $0.messages = ["Lilu.kext is loaded at Kernel->Add[0], but DisableLinkeditJettison is not enabled at Kernel->Quirks!"]
+            }
+            await app.go(to: .edited)
+        },
+        Screen(name: "06b-sample-serials") { app in
+            await app.mac.set { $0.configs["1"]?.values = .with(serials: .sample) }
+            await app.go(to: .edited)
+        },
+        Screen(name: "06c-choose-settings", width: 1010) { app in
+            await app.mac.set {
+                $0.configs["1"]?.values = .with(applePanic: nil, unclear: [.applePanic])
+                $0.configs["2"]?.values = .with(target: 65, serials: .sample, model: "MacBookPro16,4")
             }
             await app.go(to: .edited)
         },
@@ -83,6 +109,27 @@ struct Screens {
             await app.mac.set { $0.recordIsUnreadable = true }
             await app.go(to: .start)
         },
+        Screen(name: "11d-restore-sets-target") { app in
+            await app.mac.set { $0.configs["0"] = .init(rest: "0", values: .with(target: 65)) }
+            await app.go(to: .start)
+            await app.model.askToRestore(app.model.backups[0])
+        },
+        Screen(name: "11e-restore-cannot-set-target") { app in
+            await app.mac.set { $0.configs["0"] = .init(rest: "0", values: .with(target: nil, unclear: [.target])) }
+            await app.go(to: .start)
+            await app.model.askToRestore(app.model.backups[0])
+        },
+        Screen(name: "11f-restored-target-65") { app in
+            await app.mac.set {
+                $0.configs["0"] = .init(rest: "0", values: .with(target: 65))
+                $0.fileSystemMessage = "bad chain"
+            }
+            await app.go(to: .start)
+            await app.model.askToRestore(app.model.backups[0])
+            await app.model.restore()
+            await app.mac.set { $0.fileSystemMessage = nil; $0.outcome = .restored }
+            await app.model.restore()
+        },
         Screen(name: "12-cloned-drives") { app in
             await app.mac.set {
                 var clone = EFIPartition.demoSSD
@@ -111,14 +158,14 @@ struct Screens {
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             // A window of its own, as if the app had been opened in that mode.
             let window = ActiveWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 1160, height: 760),
+                contentRect: NSRect(x: 0, y: 0, width: screen.width, height: 760),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
             )
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: appearance)
             window.contentViewController = NSHostingController(rootView: MainView(model: app.model))
             window.title = "BaoEFI"
-            window.setContentSize(NSSize(width: 1160, height: 760))
+            window.setContentSize(NSSize(width: screen.width, height: 760))
             window.center()
             window.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate()
@@ -173,6 +220,8 @@ private extension TestApp {
                 "config.plist": "2", "ACPI/SSDT-EC.aml": "2", "ACPI/SSDT-PLUG.aml": "1", "Drivers/OpenRuntime.efi": "b8", "Drivers/HfsPlus.efi": "1",
                 "Kexts/Lilu.kext/\(info)": "2", "Kexts/NVMeFix.kext/\(info)": "1", "Kexts/VirtualSMC.kext/\(info)": "1",
             ]
+            // The SSD writes no log file and has real serial numbers. The folder is like the USB drive, with samples.
+            $0.configs = ["1": .init(rest: "1", values: .with(target: 3)), "2": .init(rest: "2", values: .with(target: 65, serials: .sample))]
             $0.config = ConfigDeclarations(
                 kexts: ["Lilu", "VirtualSMC", "AppleALC", "NVMeFix"].map { .init(bundle: EFIPath("\($0).kext"), executable: nil, infoPlist: EFIPath(info), isEnabled: true) },
                 acpi: ["SSDT-EC.aml", "SSDT-PLUG.aml"].map { .init(path: EFIPath($0), isEnabled: true) },

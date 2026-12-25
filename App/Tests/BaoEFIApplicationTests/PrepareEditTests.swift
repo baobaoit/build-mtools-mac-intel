@@ -9,7 +9,7 @@ struct PrepareEditTests {
     let folder = FolderPath("/Users/me/EFI")
     let build = OpenCoreBuild(version: OpenCoreVersion("1.0.8")!, type: .release)
     let connected = PartitionList([.ssd])
-    var prepare: PrepareEdit { PrepareEdit(folders: mac, images: mac, releases: mac, validator: mac) }
+    var prepare: PrepareEdit { PrepareEdit(folders: mac, images: mac, configs: mac, releases: mac, validator: mac) }
 
     /// An EFI with an old Lilu, and a folder with a new one. Everything is fine.
     init() async {

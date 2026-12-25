@@ -129,7 +129,7 @@ private struct StepSymbol: View {
     }
 }
 
-/// A short note that stands out.
+/// A short text that stands out.
 struct Callout: View {
     let symbol: String
     var color: Color = .secondary
@@ -142,6 +142,37 @@ struct Callout: View {
         }
         .padding(12)
         .background(color.opacity(0.1), in: .rect(cornerRadius: 10))
+    }
+}
+
+/// A callout with a title, and maybe a button for what can be done about it.
+struct NoteBox<Action: View>: View {
+    let symbol: String
+    let color: Color
+    let note: Note
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note.title).fontWeight(.semibold)
+                    Text(note.details).font(.callout).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            action
+        }
+        .padding(12)
+        .background(color.opacity(0.1), in: .rect(cornerRadius: 10))
+    }
+}
+
+extension NoteBox where Action == EmptyView {
+    init(symbol: String, color: Color, note: Note) {
+        self.init(symbol: symbol, color: color, note: note) { EmptyView() }
     }
 }
 

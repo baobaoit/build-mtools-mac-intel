@@ -69,6 +69,12 @@ final class StandIns: Sendable {
         for (path, text) in files { try put(text, at: "My OC/\(path)") }
     }
 
+    /// The config.plist in the folder as it is, or an empty one.
+    func sourceConfig() async throws -> ConfigFile {
+        let bytes = (try? Data(contentsOf: URL(filePath: source.path).appending(path: "config.plist"))) ?? Data()
+        return ConfigFile(bytes: Array(bytes), digest: FileDigest("not used"))
+    }
+
     /// All files on the working copy with their contents, as seen by mtools.
     func list(_ image: Image) throws -> [String] {
         try sh("export LC_ALL=C.UTF-8; rm -rf out; mkdir out; mcopy -s -n -i '\(folders.image(image).path)' '::/*' out/; cd out; find . -type f | sort | while read -r f; do echo \"${f#./}=$(cat \"$f\")\"; done")

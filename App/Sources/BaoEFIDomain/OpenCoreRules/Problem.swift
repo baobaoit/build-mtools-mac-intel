@@ -15,12 +15,25 @@ public enum Problem: Hashable, Sendable {
     case vaultEnabled
     case ocvalidate(String)
 
+    // The settings of the drive in config.plist.
+    case sampleSerials([DriveKey])
+    case noSerials([DriveKey])
+    case automaticIsOff
+    case otherModel(onEFI: String, inFolder: String)
+    case unusableSerialsOnEFI
+    case unreadableOnEFI([DriveSetting])
+    case unclearSettings([DriveKey])
+    case targetIsNot3
+    /// About a value that was kept from the EFI.
+    case ocvalidateOnKept(String, DriveSetting)
+
     /// The file the problem is about, relative to `EFI/OC`.
     public var path: EFIPath? {
         switch self {
         case .nameClash(let path), .copyMismatch(let path), .emptyFile(let path), .emptyKext(let path),
              .damagedFile(let path), .undeclaredKext(let path), .missingFile(let path), .openRuntimeMismatch(let path, _, _): path
-        case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized, .vaultEnabled, .ocvalidate: nil
+        case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized, .vaultEnabled, .ocvalidate, .sampleSerials, .noSerials,
+             .automaticIsOff, .otherModel, .unusableSerialsOnEFI, .unreadableOnEFI, .unclearSettings, .targetIsNot3, .ocvalidateOnKept: nil
         }
     }
 
@@ -40,7 +53,15 @@ public enum Problem: Hashable, Sendable {
         case .openRuntimeMismatch(let path, let found?, let needed): "\(path) is from \(found), but this EFI uses OpenCore \(needed)"
         case .openRuntimeMismatch(let path, nil, let needed): "\(path) is not from OpenCore \(needed)"
         case .vaultEnabled: "Vault is turned on in config.plist"
-        case .ocvalidate(let message): "ocvalidate: \(message)"
+        case .ocvalidate(let message), .ocvalidateOnKept(let message, _): "ocvalidate: \(message)"
+        case .sampleSerials: "config.plist has sample serial numbers"
+        case .noSerials: "config.plist has no serial numbers"
+        case .automaticIsOff: "PlatformInfo → Automatic is off"
+        case .otherModel: "The folder is for another Mac model"
+        case .unusableSerialsOnEFI: "The serial numbers on the EFI cannot be kept"
+        case .unreadableOnEFI: "Some settings could not be read from the EFI"
+        case .unclearSettings: "Some settings in config.plist are missing or doubled"
+        case .targetIsNot3: "Target must be 3 on this drive"
         }
     }
 
@@ -63,8 +84,37 @@ public enum Problem: Hashable, Sendable {
         case .openRuntimeMismatch(_, _, let needed): return "Use OpenRuntime.efi from the OpenCore \(needed) download. Otherwise the Mac may stop at boot."
         case .vaultEnabled: return "Set Misc > Security > Vault to Optional. With Vault on, the Mac may not start after files change."
         case .ocvalidate: return "Correct this setting in config.plist, then choose Reload."
+        case .sampleSerials(let keys): return "Still sample values: \(keys.map(\.rawValue).joined(separator: ", ")). \(Self.enterRealSerials)"
+        case .noSerials(let keys):
+            return "\(Self.list(keys.map(\.rawValue))) \(keys.count == 1 ? "is" : "are") empty or set to OEM, which only works on a real Mac. \(Self.enterRealSerials)"
+        case .automaticIsOff: return "OpenCore then ignores the serial numbers that this app checks. Turn it on in config.plist, then choose Reload."
+        case .otherModel(let old, let new): return "The serial numbers on the EFI belong to \(old), but the folder has \(new). Choose which serial numbers to use."
+        case .unusableSerialsOnEFI: return "They are sample values, empty or set to OEM. Choose Use folder for the serial numbers."
+        case .unreadableOnEFI(let settings): return "Choose a value for \(Self.list(settings.map(\.nameInText)))."
+        case .unclearSettings(let keys):
+            return "\(Self.list(keys.map(\.rawValue))) must \(keys.count == 1 ? "" : "each ")be there exactly once, with a valid value. Correct config.plist, then choose Reload."
+        case .targetIsNot3: return "The edited copy has another value, so it cannot be written. Choose Reload."
+        case .ocvalidateOnKept(_, .serials): return "This value was kept from the EFI. Enter the real serial numbers in config.plist, choose Reload, then Use folder."
+        case .ocvalidateOnKept(_, let setting): return "This value was kept from the EFI. Choose Use folder for \(setting.nameInText)."
         }
     }
 
+    private static let enterRealSerials = "Enter the real ones in config.plist, then choose Reload."
+
+    /// Such as "A, B and C".
+    private static func list(_ names: [String]) -> String {
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+    }
+
     private static let replaceInFolder = "Replace it in your folder with a new copy from its original download, then choose Reload."
+}
+
+extension DriveSetting {
+    fileprivate var nameInText: String {
+        switch self {
+        case .target: "Target"
+        case .applePanic: "ApplePanic"
+        case .serials: "the serial numbers"
+        }
+    }
 }

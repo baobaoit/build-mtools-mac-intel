@@ -111,7 +111,7 @@ struct ChangeListTests {
         await app.mac.set { $0.validatorFails = true }
         await app.go(to: .edited)
         guard case .editing(let editing) = app.model.screen, let edit = editing.edit else { Issue.record("\(app.model.screen)"); return }
-        let checks = ProgressStep.checks(edit.report, openCore: OpenCoreVersion("1.0.8")!)
+        let checks = ProgressStep.checks(edit, openCore: OpenCoreVersion("1.0.8")!)
         #expect(checks.count == Check.allCases.count)
         #expect(checks.last?.title == "ocvalidate 1.0.8")
         #expect(checks.last?.state == .failed)
@@ -197,6 +197,8 @@ struct StepListTests {
 @MainActor
 @Suite("T4.2 Names and warnings")
 struct NameTests {
+    private func writing(_ kind: AppModel.Writing.Kind) -> AppModel.Writing { AppModel.Writing(backup: .sample(), kind: kind) }
+
     @Test("The sidebar names the OpenCore version once it is known, for each drive")
     func openCore() async {
         let app = await TestApp()
@@ -229,7 +231,7 @@ struct NameTests {
     ])
     func restart(outcome: WriteOutcome, warns: Bool) {
         for kind in [AppModel.Writing.Kind.edit, .restoreOpenCore, .restore, .repair] {
-            let text = Texts.title(of: outcome, kind) + " " + Texts.details(of: outcome, kind, drive: "Internal SSD")
+            let text = Texts.title(of: outcome, kind) + " " + Texts.details(of: outcome, writing(kind), drive: "Internal SSD")
             #expect(text.lowercased().contains("not restart") == warns)
         }
     }
@@ -238,15 +240,15 @@ struct NameTests {
     func refused() {
         let outcome = WriteOutcome.notWritten(.refused("Empty kext: /EFI/OC/Kexts/A.kext"))
         #expect(Texts.title(of: outcome, .edit) == "The last check stopped the write")
-        #expect(Texts.details(of: outcome, .edit, drive: "Internal SSD") == "Nothing was written. Empty kext: /EFI/OC/Kexts/A.kext")
+        #expect(Texts.details(of: outcome, writing(.edit), drive: "Internal SSD") == "Nothing was written. Empty kext: /EFI/OC/Kexts/A.kext")
     }
 
     @Test("A restore says how much of the EFI it put back")
     func restored() {
         #expect(Texts.title(of: .restored, .restoreOpenCore) == "EFI/OC restored and verified")
-        #expect(Texts.details(of: .restored, .restoreOpenCore, drive: "Internal SSD") == "EFI/OC of Internal SSD is again as it was in the backup. The files outside it have not changed.")
+        #expect(Texts.details(of: .restored, writing(.restoreOpenCore), drive: "Internal SSD") == "EFI/OC of Internal SSD is again as it was in the backup. The files outside it have not changed.")
         #expect(Texts.title(of: .restored, .restore) == "Backup restored and verified")
-        #expect(Texts.details(of: .rolledBack, .restoreOpenCore, drive: "Internal SSD") == "Internal SSD is as it was before the restore.")
+        #expect(Texts.details(of: .rolledBack, writing(.restoreOpenCore), drive: "Internal SSD") == "Internal SSD is as it was before the restore.")
     }
 
     @Test("Why a restore was not possible")

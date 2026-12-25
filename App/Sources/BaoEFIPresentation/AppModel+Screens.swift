@@ -48,6 +48,8 @@ extension AppModel {
         public let warnings: [Problem]
         public internal(set) var folder: FolderPath?
         public internal(set) var reading = Reading.noFolder
+        /// Settings of the drive that should not come from the usual place. Another folder, or reading it again, starts over.
+        var choices = DriveChoices()
 
         public var edit: PreparedEdit? { if case .read(let edit) = reading { edit } else { nil } }
         public var failure: String? { if case .failed(let message) = reading { message } else { nil } }
@@ -86,12 +88,15 @@ extension AppModel {
 
         public let backup: Backup
         public let kind: Kind
+        /// `EFI/OC` of the backup, but with another `Target`.
+        public let setsTarget: Bool
         public private(set) var phase = Phase.before
         public private(set) var isWaitingForPassword = false
 
-        init(backup: Backup, kind: Kind) {
+        init(backup: Backup, kind: Kind, setsTarget: Bool = false) {
             self.backup = backup
             self.kind = kind
+            self.setsTarget = setsTarget
         }
 
         mutating func advance(to stage: Stage) {
@@ -112,7 +117,11 @@ extension AppModel {
         /// The write ended while the app was closed, or was cut off with it.
         public let wasResumed: Bool
         let editing: Editing?
+        /// After the whole partition was restored, if OpenCore may write log files to this drive now.
+        var unsuitedTarget: RestoreBackup.UnsuitedTarget?
 
+        public var note: Note? { unsuitedTarget.map(Note.init) }
+        public var canSetTarget: Bool { unsuitedTarget?.canBeSet == true }
         public var partition: PartitionID { writing.backup.partition }
         public var canGoBackToEdit: Bool { editing?.session.state == .open }
     }
@@ -128,6 +137,8 @@ extension AppModel {
 
         public let backup: Backup
         public internal(set) var scope: Scope
+        /// For `openCore`: what the drive will have.
+        public internal(set) var target = RestoredTarget.asInBackup
         /// Nil while the backup is being checked.
         public internal(set) var openCore: OpenCoreIdentification?
         /// Why the backup cannot be restored.
@@ -135,5 +146,6 @@ extension AppModel {
 
         public var isChecking: Bool { openCore == nil && problem == nil }
         public var canRestore: Bool { !isChecking && problem == nil }
+        public var note: Note? { scope == .openCore && canRestore && target == .cannotChange ? .targetCannotChange : nil }
     }
 }

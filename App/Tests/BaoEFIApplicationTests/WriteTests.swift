@@ -185,7 +185,7 @@ struct ResumeWriteTests {
 @Suite("T2.8 Restore a whole partition")
 struct RestoreWholePartitionTests {
     let mac = FakeMac()
-    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac) }
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, configs: mac, time: mac) }
 
     init() async {
         await mac.set { $0.outcome = .restored; $0.saved = [.sample()] }
@@ -239,9 +239,9 @@ struct RestoreWholePartitionTests {
         await mac.set { $0.backupFiles = ["old": ["config.plist": "1"]] }
         await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .repair) }
         await mac.set { $0.pending = PendingWrite(backup: .sample(), kind: .edit, damage: .damaged) }
-        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .openCore) }
+        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .openCore(.asInBackup)) }
         await mac.set { $0.recordIsUnreadable = true }
-        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .openCore) }
+        await #expect(throws: UnresolvedWrite()) { try await restore(.sample(), .openCore(.asInBackup)) }
         #expect(await mac.calls.isEmpty)
     }
 
@@ -264,7 +264,7 @@ struct RestoreWholePartitionTests {
 @Suite("T4.10 Restore only EFI/OC")
 struct RestoreOpenCoreTests {
     let mac = FakeMac()
-    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac) }
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, configs: mac, time: mac) }
 
     init() async {
         await mac.set {
@@ -426,7 +426,7 @@ struct ManageBackupsTests {
         _ = copied
         _ = try await WriteEFI(partitions: mac, device: mac, backups: mac, images: mac)(checkedSession())
         await mac.set { $0.backupFiles = ["old": ["config.plist": "1"]] }
-        _ = try await RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac)(.sample())
+        _ = try await RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, configs: mac, time: mac)(.sample())
         #expect(await !mac.calls.contains { $0.hasPrefix("delete ") && $0 != "delete working copy" })
         #expect(await mac.saved.contains(.sample()))
     }
@@ -481,7 +481,7 @@ struct ForgetDamageTests {
 @Suite("T4.7 Looking at a backup before it is restored")
 struct CheckBackupTests {
     let mac = FakeMac()
-    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, time: mac) }
+    var restore: RestoreBackup { RestoreBackup(partitions: mac, device: mac, backups: mac, images: mac, configs: mac, time: mac) }
 
     init() async {
         await mac.set { $0.backupFiles = ["old": ["config.plist": "1"]] }
@@ -497,7 +497,7 @@ struct CheckBackupTests {
 
     @Test("Nothing is written while checking")
     func good() async throws {
-        #expect(try await restore.check(.sample()) == .openCore)
+        #expect(try await restore.check(.sample()) == .openCore(.asInBackup))
         #expect(await mac.calls.isEmpty)
     }
 

@@ -72,6 +72,8 @@ Nên thêm thư mục chứa `config.plist` của bạn vào `check` và `push`.
 efi-safe push ~/efi-work ~/Documents/OpenCore/OC
 ```
 
+**Cẩn thận với `config.plist`:** cách này chép nguyên file của bạn vào EFI, gồm cả serial và `Misc → Debug → Target`. Nếu file của bạn có serial mẫu hoặc `Target` là 65, EFI sẽ mất serial thật và OpenCore sẽ ghi file log mỗi lần boot. App BaoEFI tự giữ các mục này theo từng ổ, xem [hướng dẫn](docs/HUONG_DAN_APP.md#thiết-lập-riêng-của-từng-ổ).
+
 Quay về bản gốc: `efi-safe restore ~/efi-work`
 
 `restore` ghi lại **cả phân vùng EFI**, gồm cả file của Windows. App BaoEFI có thêm cách chỉ khôi phục `EFI/OC`.

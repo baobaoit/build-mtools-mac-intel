@@ -52,9 +52,11 @@ public struct VerticalAlignment: Sendable { public static let top = Self(), cent
 public struct Alignment: Sendable { public static let leading = Self(), center = Self(), trailing = Self() }
 public struct Edge { public struct Set: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let horizontal = Set(rawValue: 1), vertical = Set(rawValue: 2), top = Set(rawValue: 4), bottom = Set(rawValue: 8), leading = Set(rawValue: 16), trailing = Set(rawValue: 32), all = Set(rawValue: 15) } }
 public enum VerticalEdge { case top, bottom }
+public enum Axis { public struct Set: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let horizontal = Set(rawValue: 1), vertical = Set(rawValue: 2) } }
 public struct VStack<C: View>: Prim { public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) {} }
 public struct HStack<C: View>: Prim { public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) {} }
 public struct ScrollView<C: View>: Prim { public init(@ViewBuilder content: () -> C) {} }
+public struct ViewThatFits<C: View>: Prim { public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> C) {} }
 public struct Group<C: View>: Prim { public init(@ViewBuilder content: () -> C) {} }
 public struct Section<C: View>: Prim { public init(_ t: LocalizedStringKey, @ViewBuilder content: () -> C) {}; public init<H: View>(@ViewBuilder content: () -> C, @ViewBuilder header: () -> H) {} }
 public struct ZStack<C: View>: Prim { public init(@ViewBuilder content: () -> C) {} }
@@ -88,6 +90,8 @@ public struct Button<L: View>: Prim { public init(action: @escaping @MainActor (
 extension Button where L == Text { public init(_ k: LocalizedStringKey, action: @escaping @MainActor () -> Void) {}; @_disfavoredOverload public init<S: StringProtocol>(_ s: S, action: @escaping @MainActor () -> Void) {}
   public init(_ k: LocalizedStringKey, role: ButtonRole?, action: @escaping @MainActor () -> Void) {}; @_disfavoredOverload public init<S: StringProtocol>(_ s: S, role: ButtonRole?, action: @escaping @MainActor () -> Void) {} }
 extension Button where L == Label<Text, Image> { public init(_ k: LocalizedStringKey, systemImage: String, action: @escaping @MainActor () -> Void) {}; @_disfavoredOverload public init<S: StringProtocol>(_ s: S, systemImage: String, action: @escaping @MainActor () -> Void) {} }
+public struct Toggle<L: View>: Prim {}
+extension Toggle where L == Text { public init(_ k: LocalizedStringKey, isOn: Binding<Bool>) {}; @_disfavoredOverload public init<S: StringProtocol>(_ s: S, isOn: Binding<Bool>) {} }
 public struct Menu<L: View, C: View>: Prim { public init(@ViewBuilder content: () -> C, @ViewBuilder label: () -> L) {} }
 extension Menu where L == Label<Text, Image> { public init(_ k: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> C) {}; @_disfavoredOverload public init<S: StringProtocol>(_ s: S, systemImage: String, @ViewBuilder content: () -> C) {} }
 public protocol PrimitiveButtonStyle {}; public struct BP: PrimitiveButtonStyle {}; public struct PL: PrimitiveButtonStyle {}; public struct BL: PrimitiveButtonStyle {}
