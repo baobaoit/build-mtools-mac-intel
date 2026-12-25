@@ -98,7 +98,7 @@ struct ConfigPlistTests {
     func empty() async {
         let oem = await values(config(mlb: "<string/>", rom: "<string>OEM</string>", serial: "<string></string>", uuid: "<string>OEM</string>"))
         #expect(oem.unclearKeys.isEmpty)
-        #expect(oem.serials?.emptyKeys == [.mlb, .rom, .serialNumber, .uuid])
+        #expect(oem.serials?.emptyKeys == [.mlb, .rom, .serialNumber])
         #expect(await values(config(rom: "<data></data>")).serials?.emptyKeys == [.rom])
         #expect(await values(config(rom: "<data>T0VN</data>")).serials?.emptyKeys == [.rom])
     }

@@ -56,7 +56,7 @@ Trong `config.plist` có vài mục thuộc về ổ, không thuộc về thư m
 | Serial (`MLB`, `ROM`, `SystemSerialNumber`, `SystemUUID`) | Giữ của ổ | Giữ của ổ |
 
 - Các mục này nằm dưới dòng `config.plist` ở bước Edit. Mục nào có mũi tên lên xuống thì bấm vào để đổi giữa **Keep from EFI** và **Use folder**. Bấm **Reload** thì trở về như bảng trên.
-- Thư mục có thể để serial mẫu. App chỉ chặn khi bản sắp ghi còn serial mẫu, nghĩa là ổ đích cũng chưa có serial thật.
+- Thư mục có thể để serial mẫu. App chỉ chặn khi bản sắp ghi còn serial mẫu, nghĩa là ổ đích cũng chưa có serial thật. App nói rõ mục nào chưa phải serial thật, trên EFI và trong thư mục. `SystemUUID` trống hoặc là `OEM` thì không sao.
 - Muốn đổi serial của ổ thì điền serial thật vào `config.plist` trong thư mục, bấm **Reload**, rồi chọn **Use folder**. Nếu thư mục nằm trong một repo Git, trả lại serial mẫu trước khi commit.
 - Muốn tìm lỗi boot thì boot bằng USB, vì `Target` trên SSD luôn là 3.
 

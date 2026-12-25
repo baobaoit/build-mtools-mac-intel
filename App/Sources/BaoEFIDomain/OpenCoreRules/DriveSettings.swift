@@ -64,7 +64,8 @@ public struct DriveSettings: Hashable, Sendable {
     public var hasUnclearFolder: Bool { !inFolder.unclearKeys.isEmpty }
 
     public func result(of setting: DriveSetting) -> Result {
-        if inFolder.unclearKeys.contains(where: { $0.setting == setting }) { return .unusable }
+        // The model and Automatic decide what the serial numbers mean.
+        if inFolder.unclearKeys.contains(where: { ($0.setting ?? .serials) == setting }) { return .unusable }
         if setting == .target, kind == .ssd, onEFI.target != DriveKind.targetOfSSD { return .setTo(DriveKind.targetOfSSD) }
 
         let old = onEFI.isUsable(setting), new = inFolder.isUsable(setting)
@@ -78,7 +79,8 @@ public struct DriveSettings: Hashable, Sendable {
             }
         }
         if setting != .serials, kind == .usb { return .useFolder }
-        if setting == .serials, onEFI.model != inFolder.model { return .undecided }
+        // Without Automatic, OpenCore ignores the ones on the EFI. Keeping them would give this Mac other serial numbers than it has now.
+        if setting == .serials, onEFI.model != inFolder.model || !onEFI.isAutomatic { return .undecided }
         return old ? .keep : .undecided
     }
 
@@ -136,9 +138,21 @@ extension DriveSettings {
     public func serialProblems(on result: DriveValues) -> [Problem] {
         let unclear = (hasUnclearFolder ? inFolder : result).unclearKeys.filter { !$0.isAboutLogFiles }
         if !unclear.isEmpty { return [.unclearSettings(unclear)] }
+        let problems: [Problem] = switch self.result(of: .serials) {
         // Another problem explains what has to be chosen. The value that is there until then is of no interest.
-        let problems = self.result(of: .serials) == .undecided ? [choiceOfSerials].compactMap(\.self) : result.serials?.problems ?? []
+        case .undecided: [choiceOfSerials].compactMap(\.self)
+        case .unusable: noRealSerials
+        // An unclear folder is not adapted, so the copy still has the ones of the folder.
+        case .keep where hasUnclearFolder: []
+        default: result.serials?.problems ?? []
+        }
         return problems + (result.isAutomatic ? [] : [.automaticIsOff])
+    }
+
+    /// The folder may have samples, so the ones on the EFI that are not real have to be named, too.
+    private var noRealSerials: [Problem] {
+        guard let old = onEFI.serials, let new = inFolder.serials else { return inFolder.serials?.problems ?? [] }
+        return [.noRealSerials(onEFI: old.unusableKeys, inFolder: new.unusableKeys)]
     }
 
     /// Nil if the one about unreadable settings already says it.
@@ -146,7 +160,8 @@ extension DriveSettings {
         guard let serials = onEFI.serials, let old = onEFI.model, let new = inFolder.model else {
             return result(of: .applePanic) == .undecided ? nil : .unreadableOnEFI([.serials])
         }
-        return serials.isUsable ? .otherModel(onEFI: old, inFolder: new) : .unusableSerialsOnEFI
+        if !serials.isUsable { return .unusableSerialsOnEFI(serials.unusableKeys) }
+        return onEFI.isAutomatic ? .otherModel(onEFI: old, inFolder: new) : .unusedSerialsOnEFI
     }
 
     /// - Parameter result: what the config.plist on the edited copy really says.
@@ -158,7 +173,8 @@ extension DriveSettings {
             let isSerialUnreadable = self.result(of: .serials) == .undecided && onEFI.serials == nil
             problems.append(.unreadableOnEFI([.applePanic] + (isSerialUnreadable ? [.serials] : [])))
         }
-        if kind == .ssd, result.target != DriveKind.targetOfSSD { problems.append(.targetIsNot3) }
+        // An unclear folder is not adapted yet.
+        if kind == .ssd, !hasUnclearFolder, result.target != DriveKind.targetOfSSD { problems.append(.targetIsNot3) }
         return problems
     }
 

@@ -72,7 +72,8 @@ public struct SerialNumbers: Hashable, Sendable, CustomStringConvertible, Custom
         return keys
     }
 
-    /// With an empty value or `OEM`, OpenCore looks for the one of the computer itself, which only a real Mac has.
+    /// With an empty value or `OEM`, OpenCore uses the one of the computer itself, which only a real Mac has.
+    /// `SystemUUID` is never among these keys, because every computer has a UUID. A drive without one keeps working as it is.
     public var emptyKeys: [DriveKey] {
         func isEmpty(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) || text == "OEM" }
 
@@ -80,11 +81,16 @@ public struct SerialNumbers: Hashable, Sendable, CustomStringConvertible, Custom
         if isEmpty(mlb) { keys.append(.mlb) }
         if rom.isEmpty || rom == Array("OEM".utf8) { keys.append(.rom) }
         if isEmpty(serialNumber) { keys.append(.serialNumber) }
-        if isEmpty(uuid) { keys.append(.uuid) }
         return keys
     }
 
-    public var isUsable: Bool { sampleKeys.isEmpty && emptyKeys.isEmpty }
+    /// Those that need a real value.
+    public var unusableKeys: [DriveKey] {
+        let keys = Set(sampleKeys + emptyKeys)
+        return DriveKey.allCases.filter(keys.contains)
+    }
+
+    public var isUsable: Bool { unusableKeys.isEmpty }
 
     var problems: [Problem] {
         (sampleKeys.isEmpty ? [] : [.sampleSerials(sampleKeys)]) + (emptyKeys.isEmpty ? [] : [.noSerials(emptyKeys)])
@@ -98,7 +104,7 @@ public struct DriveValues: Hashable, Sendable {
     public let serials: SerialNumbers?
     /// The Mac that the serial numbers belong to.
     public let model: String?
-    /// If this is off, OpenCore does not use `serials`.
+    /// If this is off, OpenCore ignores `serials`.
     public let isAutomatic: Bool
     /// Keys that are missing, appear more than once or have a value of the wrong kind.
     public let unclearKeys: [DriveKey]

@@ -188,6 +188,31 @@ struct SettingRowTests {
         #expect(app.row(.serials)?.options.count == 2, "the way out is to use the folder")
     }
 
+    @Test("While a key in the folder is unclear, only the row it belongs to is marked", arguments: [
+        (DriveValues.with(target: nil, serials: .sample, unclear: [.target]), ["1 problem", "Unchanged", "Keep from EFI"]),
+        (.with(target: 65, applePanic: nil, serials: .sample, unclear: [.applePanic]), ["Keep from EFI", "1 problem", "Keep from EFI"]),
+        (.with(target: 65, serials: nil, unclear: [.mlb]), ["Keep from EFI", "Unchanged", "1 problem"]),
+        (.with(target: 65, serials: nil, model: nil, unclear: [.model]), ["Keep from EFI", "Unchanged", "1 problem"]),
+    ])
+    func unclear(folder: DriveValues, results: [String]) async {
+        await app.configs(efi: .with(target: 3), folder: folder)
+        await app.go(to: .edited)
+        #expect(app.list?.settings.map(\.result) == results)
+        #expect(app.list?.settings.allSatisfy { $0.options.isEmpty } == true)
+        #expect(app.model.reviewHint == "Fix 1 problem to continue")
+    }
+
+    @Test("Serial numbers that OpenCore does not use on the EFI: a choice is asked for")
+    func unusedOnEFI() async {
+        await app.configs(efi: .with(automatic: false), folder: .with(serials: .sample))
+        await app.go(to: .edited)
+        #expect(app.row(.serials)?.result == "Choose…")
+        #expect(app.row(.serials)?.options.map(\.title) == ["Keep from EFI", "Use folder (sample)"])
+        #expect(app.model.reviewHint == "Fix 1 problem to continue")
+        await app.model.choose(.efi, for: .serials)
+        #expect(app.model.canReview)
+    }
+
     @Test("The settings start closed when they are all the same, or when the problem is another one")
     func startsClosed() async throws {
         await app.configs(efi: .with(), folder: .with())
@@ -257,6 +282,31 @@ struct ReviewSettingsTests {
     func alreadyRight() async {
         #expect(await note(efi: .with(target: 65), folder: .with(target: 3)) == "Target set to 3 (EFI has 65)")
         #expect(await note(efi: .with(target: nil, unclear: [.target]), folder: .with(target: 3)) == "Target set to 3")
+    }
+
+    @Test("Says that OpenCore starts to use the serial numbers, even if they stay the same")
+    func automaticTurnedOn() async {
+        let sentence = "Automatic turned on (EFI has it off), so OpenCore will use the serial numbers"
+        #expect(await note(efi: .with(automatic: false), folder: .with()) == sentence)
+        let app = await TestApp()
+        await app.configs(efi: .with(automatic: false), folder: .with(serials: .sample))
+        await app.go(to: .edited)
+        await app.model.choose(.efi, for: .serials)
+        app.model.review()
+        guard case .reviewing(let review) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(ChangeList(review.edit).settingsNote == "Kept from the EFI: serial numbers. " + sentence)
+    }
+
+    @Test("Nobody knows whether Automatic was on when the EFI cannot be read")
+    func unreadableEFI() async {
+        let app = await TestApp()
+        await app.configs(efi: .unreadable, folder: .with(target: 3))
+        await app.go(to: .edited)
+        await app.model.choose(.folder, for: .applePanic)
+        await app.model.choose(.folder, for: .serials)
+        app.model.review()
+        guard case .reviewing(let review) = app.model.screen else { Issue.record("\(app.model.screen)"); return }
+        #expect(ChangeList(review.edit).settingsNote == "Target set to 3. From the folder: ApplePanic On (EFI has –), serial numbers")
     }
 
     @Test("Nothing to say when nothing differs")

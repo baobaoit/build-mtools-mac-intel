@@ -39,7 +39,7 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D21 | Một số thiết lập trong `config.plist` thuộc về ổ, không thuộc về thư mục: `Target`, `ApplePanic` và 4 mục serial. App ghép chúng vào bản sắp ghi theo bảng ở mục 4. Thư mục của bạn không bao giờ bị sửa |
 | D22 | Có hai luật: ổ nối bằng USB dùng để tìm lỗi boot nên theo thư mục. Mọi ổ khác, kể cả ổ ngoài không phải USB, theo luật SSD |
 | D23 | Trên SSD, `Target` luôn là 3 để OpenCore không ghi file log. Không có lựa chọn khác. Muốn tìm lỗi boot thì dùng USB |
-| D24 | Bản sắp ghi còn serial mẫu, serial trống, hoặc `PlatformInfo → Automatic` tắt: **chặn ghi**. App không bao giờ hiện hay ghi lại số serial |
+| D24 | Bản sắp ghi còn serial mẫu, serial trống, hoặc `PlatformInfo → Automatic` tắt: **chặn ghi**. Riêng `SystemUUID` trống hoặc là `OEM` thì cho qua. App không bao giờ hiện hay ghi lại số serial |
 | D25 | Khôi phục lên SSD ưu tiên máy chạy lại được: `Target` về 3 nếu sửa được an toàn, không thì trả đúng nguyên bản và báo trước |
 
 ## 3. Kiến trúc (Domain-Driven Design)
@@ -141,9 +141,11 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 | Không đọc được `ApplePanic` hoặc serial trên EFI | Dừng, bạn chọn |
 | Thư mục có `SystemProductName` khác với EFI | Dừng, bạn chọn dùng serial nào |
 | Serial trên EFI không dùng được, thư mục có serial thật | Dừng, bạn chọn |
-| Bản sắp ghi có serial mẫu, hoặc serial trống hay là `OEM` | **Blocked** |
-| `PlatformInfo → Automatic` tắt hoặc không có | **Blocked**, vì khi đó OpenCore không dùng 4 mục serial này |
-| Một trong các mục trên bị thiếu hoặc lặp lại trong thư mục, hoặc sai kiểu | **Blocked**, nêu tên mục. App không đoán giá trị nào được dùng |
+| EFI có `PlatformInfo → Automatic` tắt hoặc không có, thư mục có serial khác | Dừng, bạn chọn. OpenCore đang bỏ qua serial trên EFI đó, nên giữ lại cũng làm máy đổi serial. Nếu serial hai bên giống nhau thì không hỏi, chỉ ghi chú ở bước Review |
+| Bản sắp ghi có serial mẫu, hoặc `MLB`, `ROM`, `SystemSerialNumber` trống hay là `OEM` | **Blocked**. Khi cả hai bên đều không dùng được thì nêu tên mục cần sửa của từng bên |
+| `SystemUUID` trống hay là `OEM` | Cho qua. OpenCore dùng UUID có sẵn của máy, nên ổ vẫn chạy như trước |
+| Thư mục có `PlatformInfo → Automatic` tắt hoặc không có | **Blocked**, vì khi đó OpenCore không dùng 4 mục serial này |
+| Một trong các mục trên bị thiếu hoặc lặp lại trong thư mục, hoặc sai kiểu | **Blocked**, nêu tên mục. App không đoán giá trị nào được dùng, và chưa ghép gì. Vì vậy không báo thêm những gì app sẽ tự ghép sau khi bạn sửa xong |
 | SSD mà bản sắp ghi có `Target` khác 3 | **Blocked**. Đây là lớp kiểm tra thứ hai, bình thường không xảy ra |
 
 **Khôi phục**
@@ -286,3 +288,4 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q18 | `Target`, `ApplePanic` và serial khác nhau giữa SSD, USB và thư mục | Giữ theo ổ đích, chặn ghi khi còn serial mẫu. SSD chỉ được ghi `Target` là 3 |
 | Q19 | Khôi phục Backup của SSD có `Target` là 65 | Về 3 nếu làm được, nếu không thì chấp nhận 65 |
 | Q20 | Ổ ngoài không phải USB | Giống SSD trong máy |
+| Q21 | `SystemUUID` trống hoặc là `OEM` | Cho qua |

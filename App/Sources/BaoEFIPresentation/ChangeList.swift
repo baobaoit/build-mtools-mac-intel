@@ -180,7 +180,7 @@ private extension Problem {
     /// Whether the problem should mark the row of this setting.
     func belongs(to setting: DriveSetting) -> Bool {
         switch self {
-        case .sampleSerials, .noSerials, .automaticIsOff, .otherModel, .unusableSerialsOnEFI: setting == .serials
+        case .sampleSerials, .noSerials, .automaticIsOff, .noRealSerials, .otherModel, .unusableSerialsOnEFI, .unusedSerialsOnEFI: setting == .serials
         case .unreadableOnEFI(let settings): settings.contains(setting)
         // The model and Automatic decide what the serial numbers mean.
         case .unclearSettings(let keys): keys.contains { ($0.setting ?? .serials) == setting }
@@ -262,6 +262,10 @@ private extension DriveSettings {
         }
         list(.efi, "Kept from the EFI")
         list(.folder, "From the folder")
+        // Even the same serial numbers are new to this Mac then. A folder without Automatic is never written.
+        if onEFI.serials != nil, !onEFI.isAutomatic {
+            sentences.append("Automatic turned on (EFI has it off), so OpenCore will use the serial numbers")
+        }
         return sentences.isEmpty ? nil : sentences.joined(separator: ". ")
     }
 }

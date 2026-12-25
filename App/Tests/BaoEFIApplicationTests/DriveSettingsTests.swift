@@ -69,8 +69,7 @@ struct PrepareDriveSettingsTests {
     func samples() async throws {
         await configs(efi: .with(serials: .sample), folder: .with(serials: .sample))
         let (session, edit) = try await run()
-        #expect(edit.report.problems(of: .serials) == [.sampleSerials([.mlb, .rom, .serialNumber, .uuid])])
-        #expect(edit.report.problems.count == 1)
+        #expect(edit.report.problems == [.noRealSerials(onEFI: [.mlb, .rom, .serialNumber, .uuid], inFolder: [.mlb, .rom, .serialNumber, .uuid])])
         #expect(throws: WriteRefusal.checksFailed) { try session.writeRequest(connected: PartitionList([.ssd])) }
     }
 
@@ -78,7 +77,7 @@ struct PrepareDriveSettingsTests {
     func choice() async throws {
         await configs(efi: .with(target: 3, serials: .sample), folder: .with(target: 65))
         let (session, edit) = try await run()
-        #expect(edit.report.problems == [.unusableSerialsOnEFI])
+        #expect(edit.report.problems == [.unusableSerialsOnEFI([.mlb, .rom, .serialNumber, .uuid])])
         #expect(throws: WriteRefusal.checksFailed) { try session.writeRequest(connected: PartitionList([.ssd])) }
         var choices = DriveChoices()
         choices.choose(.folder, for: .serials, in: edit.settings.inFolder)
@@ -105,6 +104,15 @@ struct PrepareDriveSettingsTests {
         #expect(edit.report.problems == [.unclearSettings([.target])])
         #expect(await mac.configOnCopy == .init(rest: "b", values: unclear), "the copy has the config.plist of the folder")
         #expect(throws: WriteRefusal.checksFailed) { try session.writeRequest(connected: PartitionList([.ssd])) }
+    }
+
+    @Test("A folder that is not clear is not adapted at all, and only that is reported")
+    func missingAmongOthers() async throws {
+        let unclear = DriveValues.with(target: 65, applePanic: nil, serials: .sample, unclear: [.applePanic])
+        await configs(efi: .with(target: 3), folder: unclear)
+        let edit = try await run().1
+        #expect(edit.report.problems == [.unclearSettings([.applePanic])])
+        #expect(await mac.configOnCopy == .init(rest: "b", values: unclear))
     }
 
     @Test("The checks read config.plist from the image again (AT-24, AT-38)")

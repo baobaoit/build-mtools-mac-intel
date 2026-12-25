@@ -167,7 +167,7 @@ struct StandInFlowTests {
             EditSession(partition: partition, backup: backup), folder: mac.source, openCore: OpenCoreBuild(version: OpenCoreVersion("1.0.8")!, type: .release)
         )
         let report = try result.get().report
-        #expect(report.problems == [.sampleSerials([.mlb, .rom, .serialNumber, .uuid])])
+        #expect(report.problems == [.noRealSerials(onEFI: [.mlb, .rom, .serialNumber, .uuid], inFolder: [.mlb, .rom, .serialNumber, .uuid])])
         #expect(report.notRun.isEmpty)
         let write = WriteEFI(partitions: DiskutilPartitions(tools: mac.tools), device: mac.device, backups: mac.store, images: mac.images)
         await #expect(throws: WriteRefusal.checksFailed) { try await write(session) }

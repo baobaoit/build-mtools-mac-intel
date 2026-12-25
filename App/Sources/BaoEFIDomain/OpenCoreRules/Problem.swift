@@ -19,8 +19,12 @@ public enum Problem: Hashable, Sendable {
     case sampleSerials([DriveKey])
     case noSerials([DriveKey])
     case automaticIsOff
+    /// Neither side can be used. These are the keys that need a real value.
+    case noRealSerials(onEFI: [DriveKey], inFolder: [DriveKey])
     case otherModel(onEFI: String, inFolder: String)
-    case unusableSerialsOnEFI
+    case unusableSerialsOnEFI([DriveKey])
+    /// `Automatic` is off on the EFI.
+    case unusedSerialsOnEFI
     case unreadableOnEFI([DriveSetting])
     case unclearSettings([DriveKey])
     case targetIsNot3
@@ -33,7 +37,8 @@ public enum Problem: Hashable, Sendable {
         case .nameClash(let path), .copyMismatch(let path), .emptyFile(let path), .emptyKext(let path),
              .damagedFile(let path), .undeclaredKext(let path), .missingFile(let path), .openRuntimeMismatch(let path, _, _): path
         case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized, .vaultEnabled, .ocvalidate, .sampleSerials, .noSerials,
-             .automaticIsOff, .otherModel, .unusableSerialsOnEFI, .unreadableOnEFI, .unclearSettings, .targetIsNot3, .ocvalidateOnKept: nil
+             .automaticIsOff, .noRealSerials, .otherModel, .unusableSerialsOnEFI, .unusedSerialsOnEFI, .unreadableOnEFI, .unclearSettings, .targetIsNot3,
+             .ocvalidateOnKept: nil
         }
     }
 
@@ -58,7 +63,9 @@ public enum Problem: Hashable, Sendable {
         case .noSerials: "config.plist has no serial numbers"
         case .automaticIsOff: "PlatformInfo → Automatic is off"
         case .otherModel: "The folder is for another Mac model"
+        case .noRealSerials: "Some serial numbers are not real"
         case .unusableSerialsOnEFI: "The serial numbers on the EFI cannot be kept"
+        case .unusedSerialsOnEFI: "The serial numbers on the EFI are not in use"
         case .unreadableOnEFI: "Some settings could not be read from the EFI"
         case .unclearSettings: "Some settings in config.plist are missing or doubled"
         case .targetIsNot3: "Target must be 3 on this drive"
@@ -89,7 +96,12 @@ public enum Problem: Hashable, Sendable {
             return "\(Self.list(keys.map(\.rawValue))) \(keys.count == 1 ? "is" : "are") empty or set to OEM, which only works on a real Mac. \(Self.enterRealSerials)"
         case .automaticIsOff: return "OpenCore then ignores the serial numbers that this app checks. Turn it on in config.plist, then choose Reload."
         case .otherModel(let old, let new): return "The serial numbers on the EFI belong to \(old), but the folder has \(new). Choose which serial numbers to use."
-        case .unusableSerialsOnEFI: return "They are sample values, empty or set to OEM. Choose Use folder for the serial numbers."
+        case .noRealSerials(let onEFI, let inFolder):
+            return "On the EFI: \(onEFI.map(\.rawValue).joined(separator: ", ")). In the folder: \(inFolder.map(\.rawValue).joined(separator: ", ")). "
+                + "These are sample values, empty or set to OEM. Enter all four real ones in config.plist, choose Reload, then Use folder."
+        case .unusableSerialsOnEFI(let keys):
+            return "\(Self.list(keys.map(\.rawValue))) \(keys.count == 1 ? "is a sample value" : "are sample values"), empty or set to OEM. Choose Use folder for the serial numbers."
+        case .unusedSerialsOnEFI: return "PlatformInfo → Automatic is off there, so OpenCore ignores them. Choose which serial numbers to use."
         case .unreadableOnEFI(let settings): return "Choose a value for \(Self.list(settings.map(\.nameInText)))."
         case .unclearSettings(let keys):
             return "\(Self.list(keys.map(\.rawValue))) must \(keys.count == 1 ? "" : "each ")be there exactly once, with a valid value. Correct config.plist, then choose Reload."

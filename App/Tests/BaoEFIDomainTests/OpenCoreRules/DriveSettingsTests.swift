@@ -7,6 +7,9 @@ extension SerialNumbers {
     static let sample = SerialNumbers(mlb: "M0000000000000001", rom: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66], serialNumber: "W00000000001", uuid: "00000000-0000-0000-0000-000000000000")
     static let mine = SerialNumbers(mlb: "C02TESTTESTTEST01", rom: [0, 1, 2, 3, 4, 5], serialNumber: "C02TESTTEST1", uuid: "11111111-2222-4333-8444-555555555555")
     static let others = SerialNumbers(mlb: "C02OTHEROTHEROT02", rom: [6, 7, 8, 9, 10, 11], serialNumber: "C02OTHEROTH2", uuid: "66666666-7777-4888-9999-000000000000")
+    static let onlyROMIsSample = SerialNumbers(mlb: "C02TESTTESTTEST01", rom: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66], serialNumber: "C02TESTTEST1", uuid: "11111111-2222-4333-8444-555555555555")
+
+    static func mine(uuid: String) -> SerialNumbers { SerialNumbers(mlb: "C02TESTTESTTEST01", rom: [0, 1, 2, 3, 4, 5], serialNumber: "C02TESTTEST1", uuid: uuid) }
 }
 
 private func values(
@@ -45,11 +48,25 @@ struct SerialNumberTests {
 
     @Test("Empty and OEM both mean that there is none (AT-09)")
     func empty() {
-        #expect(SerialNumbers(mlb: "", rom: [], serialNumber: "", uuid: "").emptyKeys == [.mlb, .rom, .serialNumber, .uuid])
-        #expect(SerialNumbers(mlb: "OEM", rom: Array("OEM".utf8), serialNumber: "OEM", uuid: "OEM").emptyKeys == [.mlb, .rom, .serialNumber, .uuid])
+        #expect(SerialNumbers(mlb: "", rom: [], serialNumber: "", uuid: "").emptyKeys == [.mlb, .rom, .serialNumber])
+        #expect(SerialNumbers(mlb: "OEM", rom: Array("OEM".utf8), serialNumber: "OEM", uuid: "OEM").emptyKeys == [.mlb, .rom, .serialNumber])
         #expect(SerialNumbers(mlb: "a", rom: [], serialNumber: " ", uuid: "b").emptyKeys == [.rom, .serialNumber])
         #expect(!SerialNumbers(mlb: "a", rom: [1], serialNumber: "", uuid: "b").isUsable)
         #expect(SerialNumbers.mine.emptyKeys.isEmpty)
+    }
+
+    @Test("Without a UUID, or with OEM, OpenCore uses the one that every computer has", arguments: ["", " ", "OEM"])
+    func uuidOfTheComputer(uuid: String) {
+        let serials = SerialNumbers.mine(uuid: uuid)
+        #expect(serials.isUsable)
+        #expect(serials.unusableKeys.isEmpty)
+    }
+
+    @Test("Those that need a real value are named in the usual order")
+    func unusable() {
+        #expect(SerialNumbers(mlb: "", rom: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66], serialNumber: "OEM", uuid: "OEM").unusableKeys == [.mlb, .rom, .serialNumber])
+        #expect(SerialNumbers.sample.unusableKeys == [.mlb, .rom, .serialNumber, .uuid])
+        #expect(SerialNumbers.mine.unusableKeys.isEmpty)
     }
 
     @Test("They never appear in a text, however deep they are inside something else (AT-21)")
@@ -175,7 +192,23 @@ struct UnclearDriveSettingsTests {
         let settings = settings(.ssd, efi: values(target: 3, serials: .sample), folder: values(serials: .sample))
         #expect(settings.result(of: .serials) == .unusable)
         #expect(settings.options(for: .serials).isEmpty)
-        #expect(problems(settings) == [.sampleSerials([.mlb, .rom, .serialNumber, .uuid])])
+        #expect(problems(settings) == [.noRealSerials(onEFI: [.mlb, .rom, .serialNumber, .uuid], inFolder: [.mlb, .rom, .serialNumber, .uuid])])
+    }
+
+    @Test("The one on the EFI that is not real is named, because the folder may have samples", arguments: [DriveKind.ssd, .usb])
+    func onlyOneSample(kind: DriveKind) {
+        let both = settings(kind, efi: values(target: 3, serials: .onlyROMIsSample), folder: values(target: 3, serials: .sample))
+        #expect(problems(both) == [.noRealSerials(onEFI: [.rom], inFolder: [.mlb, .rom, .serialNumber, .uuid])])
+        let one = settings(kind, efi: values(target: 3, serials: .onlyROMIsSample), folder: values(target: 3))
+        #expect(problems(one) == [.unusableSerialsOnEFI([.rom])])
+    }
+
+    @Test("A drive that uses the UUID of the computer keeps it", arguments: ["", "OEM"], [DriveKind.ssd, .usb])
+    func uuidOfTheComputer(uuid: String, kind: DriveKind) {
+        let settings = settings(kind, efi: values(target: 3, serials: .mine(uuid: uuid)), folder: values(target: 3, serials: .sample))
+        #expect(settings.result(of: .serials) == .keep)
+        #expect(settings.expected.serials == .mine(uuid: uuid))
+        #expect(problems(settings).isEmpty)
     }
 
     @Test("Serial numbers that cannot be read from the EFI, and samples in the folder: there is nothing to choose (AT-31)")
@@ -189,7 +222,7 @@ struct UnclearDriveSettingsTests {
     @Test("Empty ones, and Automatic turned off (AT-09, AT-10)")
     func empty() {
         let none = SerialNumbers(mlb: "", rom: [], serialNumber: "C02TESTTEST1", uuid: "OEM")
-        #expect(problems(settings(.ssd, efi: values(target: 3, serials: none), folder: values(serials: none))) == [.noSerials([.mlb, .rom, .uuid])])
+        #expect(problems(settings(.ssd, efi: values(target: 3, serials: none), folder: values(serials: none))) == [.noRealSerials(onEFI: [.mlb, .rom], inFolder: [.mlb, .rom])])
         #expect(problems(settings(.usb, efi: values(), folder: values(automatic: false))) == [.automaticIsOff])
         let mixed = SerialNumbers(mlb: "", rom: [1], serialNumber: "W00000000001", uuid: "a")
         #expect(problems(settings(.usb, efi: .unreadable, folder: values(serials: mixed))) == [.sampleSerials([.serialNumber]), .noSerials([.mlb])])
@@ -201,7 +234,7 @@ struct UnclearDriveSettingsTests {
         let before = settings(.ssd, efi: values(target: 3, serials: .sample), folder: folder)
         #expect(before.result(of: .serials) == .undecided)
         #expect(before.options(for: .serials) == [.init(source: .efi, isUsable: false), .init(source: .folder, isUsable: true)])
-        #expect(problems(before) == [.unusableSerialsOnEFI])
+        #expect(problems(before) == [.unusableSerialsOnEFI([.mlb, .rom, .serialNumber, .uuid])])
 
         var choices = DriveChoices()
         choices.choose(.folder, for: .serials, in: folder)
@@ -231,6 +264,33 @@ struct UnclearDriveSettingsTests {
     @Test("The same serial numbers on both sides leave nothing to choose, even for another model")
     func sameSerials() {
         #expect(settings(.usb, efi: values(), folder: values(model: "MacBookPro16,4")).result(of: .serials) == .unchanged)
+        #expect(settings(.usb, efi: values(automatic: false), folder: values()).result(of: .serials) == .unchanged)
+    }
+
+    @Test("Serial numbers that OpenCore ignores, because Automatic is off on the EFI, are not kept without asking",
+          arguments: [SerialNumbers.sample, .others], [DriveKind.ssd, .usb])
+    func unusedOnEFI(serials: SerialNumbers, kind: DriveKind) {
+        let efi = values(target: 3, automatic: false), folder = values(target: 3, serials: serials)
+        let before = settings(kind, efi: efi, folder: folder)
+        #expect(before.result(of: .serials) == .undecided)
+        #expect(before.options(for: .serials) == [.init(source: .efi, isUsable: true), .init(source: .folder, isUsable: serials == .others)])
+        #expect(problems(before) == [.unusedSerialsOnEFI])
+        #expect(problems(settings(kind, efi: efi, folder: values(target: 3, serials: serials, model: "MacBookPro16,4"))) == [.unusedSerialsOnEFI], "the more important reason")
+
+        var choices = DriveChoices()
+        choices.choose(.efi, for: .serials, in: folder)
+        let after = settings(kind, efi: efi, folder: folder, choices: choices)
+        #expect(after.result(of: .serials) == .keep)
+        #expect(after.expected == values(target: 3))
+        #expect(problems(after).isEmpty)
+    }
+
+    @Test("Automatic off on the EFI, and serial numbers there that are not real: only the folder can be used")
+    func unusedAndUnusable() {
+        let folderIsFine = settings(.ssd, efi: values(target: 3, serials: .onlyROMIsSample, automatic: false), folder: values())
+        #expect(problems(folderIsFine) == [.unusableSerialsOnEFI([.rom])])
+        let neither = settings(.ssd, efi: values(target: 3, serials: .onlyROMIsSample, automatic: false), folder: values(serials: .sample))
+        #expect(problems(neither) == [.noRealSerials(onEFI: [.rom], inFolder: [.mlb, .rom, .serialNumber, .uuid])])
     }
 
     @Test("Values that cannot be read from the EFI (AT-14)")
@@ -262,6 +322,34 @@ struct UnclearDriveSettingsTests {
         #expect(problems(both) == [.unclearSettings([.rom, .automatic]), .unclearSettings([.target])])
         #expect(both.result(of: .serials) == .unusable)
         #expect(!settings(.ssd, efi: .unreadable, folder: values()).hasUnclearFolder)
+    }
+
+    /// The copy still has the config.plist of the folder then. What the app will do about it later is no problem.
+    @Test("As long as a key in the folder is unclear, nothing is reported that will be adapted anyway", arguments: [DriveKind.ssd, .usb])
+    func onlyUnclear(kind: DriveKind) {
+        let efi = values(target: 3)
+        #expect(problems(settings(kind, efi: efi, folder: values(target: nil, serials: .sample, unclear: [.target]))) == [.unclearSettings([.target])])
+        #expect(problems(settings(kind, efi: efi, folder: values(target: 65, applePanic: nil, serials: .sample, unclear: [.applePanic]))) == [.unclearSettings([.applePanic])])
+        #expect(problems(settings(kind, efi: efi, folder: values(target: 65, serials: nil, unclear: [.mlb]))) == [.unclearSettings([.mlb])])
+    }
+
+    @Test("What is wrong besides an unclear key is still reported")
+    func unclearAndMore() {
+        let off = settings(.ssd, efi: values(target: 3), folder: values(target: nil, automatic: false, unclear: [.target]))
+        #expect(problems(off) == [.automaticIsOff, .unclearSettings([.target])])
+        let samples = settings(.ssd, efi: values(target: 3, serials: .onlyROMIsSample), folder: values(target: nil, serials: .sample, unclear: [.target]))
+        #expect(problems(samples) == [.noRealSerials(onEFI: [.rom], inFolder: [.mlb, .rom, .serialNumber, .uuid]), .unclearSettings([.target])])
+        let otherModel = settings(.ssd, efi: values(target: 3), folder: values(target: nil, model: "MacBookPro16,4", unclear: [.target]))
+        #expect(otherModel.result(of: .serials) == .unchanged)
+    }
+
+    @Test("Without a clear model or Automatic in the folder there is no use in choosing serial numbers", arguments: [DriveKey.model, .automatic], [DriveKind.ssd, .usb])
+    func unclearMeaning(key: DriveKey, kind: DriveKind) {
+        let folder = values(target: 65, serials: .others, model: key == .model ? nil : "MacBookPro16,2", automatic: key != .automatic, unclear: [key])
+        let settings = settings(kind, efi: values(target: 3), folder: folder)
+        #expect(settings.result(of: .serials) == .unusable)
+        #expect(settings.options(for: .serials).isEmpty)
+        #expect(problems(settings) == [.unclearSettings([key])])
     }
 
     @Test("The edited copy is judged by what it really holds, not by what was planned (AT-24)")

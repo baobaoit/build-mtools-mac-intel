@@ -82,6 +82,12 @@ struct Screens {
             await app.go(to: .edited)
         },
         Screen(name: "07-review") { await $0.go(to: .review) },
+        Screen(name: "07b-review-automatic-was-off", width: 1010) { app in
+            await app.mac.set { $0.configs["1"]?.values = .with(automatic: false) }
+            await app.go(to: .edited)
+            await app.model.choose(.efi, for: .serials)
+            app.model.review()
+        },
         Screen(name: "08-writing") { app in
             await app.go(to: .review)
             await app.pause(at: "write") { await app.model.write() }

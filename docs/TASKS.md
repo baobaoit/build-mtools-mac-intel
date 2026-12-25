@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6): giao diện đã xem qua ảnh, ghi và khôi phục đạt trên ổ ảo của macOS. Chưa thử trên USB hay SSD thật |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6): giao diện đã xem qua ảnh, ghi và khôi phục đạt trên ổ ảo của macOS. Review PR 3 thấy 9 chỗ, đã sửa 5 chỗ cần sửa trước khi merge (F45 đến F49). Chưa thử trên USB hay SSD thật |
 | Cập nhật | 2026-12-25 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -75,6 +75,11 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F42 | Khôi phục một Backup của SSD có `Target` là 65 thì SSD lại ghi log | Đặt về 3 khi khôi phục `EFI/OC`. Không sửa được an toàn thì trả nguyên bản và cảnh báo trước | T6.3 |
 | F43 | Đọc `config.plist` bằng bộ đọc plist rồi ghi lại sẽ mất ghi chú và đổi thứ tự các mục | Chỉ thay đúng giá trị trong nội dung file. Mục bị lặp hoặc đọc ra hai nghĩa khác nhau thì chặn, không đoán | T6.4 |
 | F44 | Mỗi lệnh app chạy xong để lại 2 file chưa đóng. Trên Linux, quá khoảng 1350 file mở thì Foundation đọc ra ngoài vùng nhớ khi chạy lệnh, nên `tests/all.sh` dừng giữa chừng. Bản Foundation của macOS không có đoạn code đó | Đóng file ngay khi lệnh kết thúc | T3.1 |
+| F45 | Review PR 3: thư mục thiếu hoặc lặp một mục thì app báo thêm lỗi không có thật, ví dụ bảo điền serial thật dù ổ đã có | Chỉ báo mục đó và những lỗi thật khác. Không báo những gì app sẽ tự ghép | R15 |
+| F46 | Review PR 3: khi serial của cả hai bên đều không dùng được, app chỉ kể mục của thư mục, không nói mục nào trên ổ | Nêu tên mục của từng bên, không nêu giá trị | R16 |
+| F47 | Review PR 3: app chặn `SystemUUID` trống hoặc là `OEM`, và nói `OEM` chỉ chạy trên máy Mac thật. Với `SystemUUID` thì không đúng | Cho qua, theo ý bạn | R17 |
+| F48 | Review PR 3: EFI đang tắt `Automatic` thì OpenCore không dùng serial trên đó, nhưng app vẫn giữ lại mà không hỏi, nên máy đổi serial | Bạn chọn. Serial hai bên giống nhau thì ghi chú ở bước Review | R18 |
+| F49 | Review PR 3: serial bị ghi sai kiểu thì `ocvalidate` in luôn giá trị, và app hiện nguyên câu | Giấu giá trị ngay khi đọc kết quả của `ocvalidate`. Không rõ là mục nào thì cũng giấu | R19 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -186,6 +191,11 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R12 | Không quên EFI đang hỏng (F38) | Log cũ ghi "đã xong" không thay được log của lần ghi hỏng. Sửa xong thì tự quên | |
 | 🟩 | R13 | `ocvalidate` của bản OpenCore cũ (F39) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với file đúng và file sai | Bản 0.6.7 và 0.6.8 chỉ có cho Mac |
 | 🟩 | R14 | Bộ lọc của workflow `screens` (F40) | Push chỉ sửa code ngoài phần giao diện, workflow vẫn chạy (51591391152) | |
+| 🟩 | R15 | Không báo lỗi không có thật (F45) | Mục không đọc rõ đi cùng serial mẫu, cùng `Target` 65, và thiếu `SystemProductName`: chỉ một lỗi, không có menu thừa. `Automatic` tắt vẫn bị báo | |
+| 🟩 | R16 | Nêu tên serial không dùng được trên EFI (F46) | Chỉ `ROM` trên ổ là mẫu thì nói đúng `ROM` | |
+| 🟩 | R17 | Cho qua `SystemUUID` trống hoặc là `OEM` (F47) | Giữ nguyên trên ổ và ghi được, cả USB và SSD. UUID mẫu vẫn bị chặn | Ổ thật |
+| 🟩 | R18 | EFI đang tắt `Automatic` (F48) | Hỏi trước, cả USB và SSD. Review nói rõ OpenCore sẽ bắt đầu dùng serial | |
+| 🟩 | R19 | Giấu serial trong lỗi của `ocvalidate` (F49) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với serial sai kiểu, cả khi giá trị xuống dòng hoặc câu bị cắt | |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
@@ -229,7 +239,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3
 | US-11 App bị tắt khi đang ghi | T1.11 | T2.7, R6 | T0.4, T3.2, R8, R12 | T4.6, R6 |
 | US-12 Khôi phục Backup | T1.10, T4.10 | T2.8, T4.10 | T3.2, T3.9, T4.10, R11 | T4.7, T4.10, R10 |
 | US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9, R4 | T4.2, T4.7 |
-| US-14 Thiết lập riêng của từng ổ | T6.1 | T6.2, T6.3 | T6.4 | T6.5, T6.6 |
+| US-14 Thiết lập riêng của từng ổ | T6.1, R15 đến R18 | T6.2, T6.3 | T6.4, R19 | T6.5, T6.6, R18 |
 
 ## Nhật ký
 
@@ -269,3 +279,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3
 | 2026-12-25 | Workflow `screens` (51723390966): **fail** ở bước build, chưa có ảnh nào. Trình biên dịch Swift trên Mac bị lỗi khi dịch dấu tích trong menu ở bước Edit. Linux dùng cùng phiên bản 6.3.3 nhưng không gặp, nên không tái hiện được tại đây. Đã đổi sang cách nối mà app đã dùng cho hộp thông báo, cách đó đã biên dịch được trên Mac. Bạn đã cho chạy lại |
 | 2026-12-25 | Workflow `screens` (51724435285): **đạt**, đủ 50 ảnh của 25 màn hình. Đã xem từng ảnh, Light và Dark, cả cửa sổ hẹp nhất: không có chữ bị cắt hay chồng nhau, các dòng mới khớp phác thảo. Ảnh không cho thấy hai chỗ: menu khi đang mở, và ô "Target will be set to 3" ở bước Edit vì nằm dưới phần phải cuộn. Hai chỗ này mới được kiểm tra bằng test, chưa được nhìn trên Mac |
 | 2026-12-25 | Bạn cho chạy workflow `app` với ô thử ghi (51725438964): **đạt** sau 20 phút, 463 test không có lỗi trên macOS 26 Intel. Trên ổ ảo theo luật SSD, cả ổ và thư mục đều có `Target` là 65: ghi xong thì ổ có `Target` là 3 và giữ serial của ổ, khôi phục `EFI/OC` xong thì `config.plist` chỉ khác bản gốc ở `Target`, khôi phục cả phân vùng thì giống từng byte. Có bản `BaoEFI-0.0.4-45c31b1-write-tested` để tải tới 24/1/2027. Luật USB chưa chạy trên Mac, vì ổ ảo không phải USB |
+| 2026-12-25 | Review PR 3 thấy 9 chỗ, đã ghi trong PR. Theo ý bạn, sửa 5 chỗ cần sửa trước khi merge (F45 đến F49) và cho qua `SystemUUID` trống hoặc là `OEM`. 4 chỗ còn lại (bình luận 6 đến 9 trong PR) để sau. Test viết trước và đã thấy fail trước khi sửa. Cố ý làm hỏng 29 kiểu ở phần vừa sửa: 25 kiểu bị bắt ngay, 1 kiểu cần thêm test, 2 kiểu cho thấy điều kiện thừa nên đã bỏ, 1 kiểu không đổi gì trên màn hình. Thử mọi tổ hợp của ổ, thư mục và lựa chọn (1,7 triệu): không có trường hợp nào ghi `Target` khác 3 lên SSD hay ghi serial mẫu. Chạy `ocvalidate` 1.0.8 với 960 serial sai kiểu, đủ mọi độ dài: không lần nào lộ giá trị. **Chưa thử trên Mac** |

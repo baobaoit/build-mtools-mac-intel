@@ -72,8 +72,8 @@ Tôi muốn dùng chung một thư mục cho SSD và USB mà không làm mất t
 - Serial của ổ đích được giữ, trên cả SSD và USB. `ApplePanic` của SSD cũng vậy.
 - Ổ ngoài không nối bằng USB theo luật của SSD.
 - Mục nào đổi được nguồn thì đổi ngay trên dòng đó. `Target` trên SSD không đổi được.
-- Còn serial mẫu, serial trống, hoặc `Automatic` tắt thì không cho ghi.
-- Không đọc được giá trị trên EFI, hoặc thư mục dành cho mẫu máy khác, thì dừng và hỏi tôi.
+- Còn serial mẫu, serial trống, hoặc `Automatic` tắt thì không cho ghi, và nói rõ mục nào cần sửa. `SystemUUID` trống hoặc là `OEM` thì cho qua.
+- Không đọc được giá trị trên EFI, thư mục dành cho mẫu máy khác, hoặc EFI đang tắt `Automatic`, thì dừng và hỏi tôi.
 - Không bao giờ hiện số serial, kể cả trong log và thông báo lỗi.
 - Khôi phục `EFI/OC` lên SSD thì `Target` về 3 nếu làm được. Không làm được thì cảnh báo trước khi ghi.
 - Không bao giờ sửa thư mục của tôi.
