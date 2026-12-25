@@ -146,6 +146,8 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 | `SystemUUID` trống hay là `OEM` | Cho qua. OpenCore dùng UUID có sẵn của máy, nên ổ vẫn chạy như trước |
 | Thư mục có `PlatformInfo → Automatic` tắt hoặc không có | **Blocked**, vì khi đó OpenCore không dùng 4 mục serial này |
 | Một trong các mục trên bị thiếu hoặc lặp lại trong thư mục, hoặc sai kiểu | **Blocked**, nêu tên mục. App không đoán giá trị nào được dùng, và chưa ghép gì. Vì vậy không báo thêm những gì app sẽ tự ghép sau khi bạn sửa xong |
+| Thừa khoảng trắng hoặc xuống dòng quanh tên mục hay quanh giá trị | Bỏ qua khoảng trắng đó, giống OpenCore. Vì vậy `Target` và `Target` thừa dấu cách là một mục bị lặp, và serial mẫu thừa dấu cách vẫn là serial mẫu |
+| `ROM` ghi bằng `<string>`, không phải `OEM` | Coi là không đọc được, vì OpenCore cũng bỏ qua |
 | SSD mà bản sắp ghi có `Target` khác 3 | **Blocked**. Đây là lớp kiểm tra thứ hai, bình thường không xảy ra |
 
 **Khôi phục**
@@ -165,6 +167,8 @@ File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi c�
 |---|---|
 | Chỉ `EFI/OC` | Đặt về 3, báo trước và sau khi ghi. Không sửa được an toàn thì trả đúng nguyên bản và cảnh báo trước khi ghi |
 | Cả phân vùng | Trả đúng nguyên bản. Xong thì báo `Target` là bao nhiêu và có nút **Set to 3…**, nút này khôi phục lại `EFI/OC` của chính Backup đó |
+
+Đọc `config.plist` trong Backup bị lỗi thì khác với Backup không có `config.plist`: khôi phục `EFI/OC` thì dừng, chưa ghi gì, và nêu lỗi. Đã ghi xong cả phân vùng thì báo là không đọc được `Target`.
 
 **Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục (`config.plist` khớp trừ các thiết lập riêng của ổ), không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, không có serial mẫu, `Target` hợp với ổ, `ocvalidate` không báo lỗi.
 

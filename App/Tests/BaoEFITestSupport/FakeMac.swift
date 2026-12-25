@@ -1,6 +1,9 @@
 import BaoEFIApplication
 import BaoEFIDomain
 
+/// How long something may take that needs no time at all, on a Mac that is busy with other tests.
+let patience = Duration.seconds(20)
+
 /// Stands in for the whole outside world and records every call in order.
 actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor, PreparedFolderReader, ReleaseCatalogSource, Validator, TimeSource, Preferences {
     struct Failure: Error, Equatable {}
@@ -14,7 +17,14 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
     var pausePoint: String?
     private var waiting: [CheckedContinuation<Void, Never>] = []
     func resume() { pausePoint = nil; waiting.forEach { $0.resume() }; waiting = [] }
-    func waitUntilPaused() async { while waiting.isEmpty { await Task.yield() } }
+    func waitUntilPaused() async {
+        let end = ContinuousClock.now + patience
+        while waiting.isEmpty {
+            // Better than waiting for ever, or looking at the app at the wrong time.
+            precondition(.now < end, "The app never came to: \(pausePoint ?? "nothing")")
+            await Task.yield()
+        }
+    }
     private func pause(at call: String) async {
         guard let pausePoint, call.hasPrefix(pausePoint) else { return }
         await withCheckedContinuation { waiting.append($0) }
@@ -129,7 +139,10 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
         case .workingCopy: return try tree(working)
         }
     }
+    /// Whether the next reads of a config.plist fail. Later ones do not.
+    var configReadsFail: [Bool] = []
     func configFile(in image: Image) async throws -> ConfigFile? {
+        if !configReadsFail.isEmpty, configReadsFail.removeFirst() { throw Failure() }
         let config = try await contents(of: image)[EFIPath("config.plist")].map(Self.configFile)
         if let configOnImage, image.isWorkingCopy { return Self.configFile(configOnImage) }
         return config
@@ -180,6 +193,8 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
     var editingFails = false
     /// If the editor also changes something it should not.
     var editorIsCareless = false
+    /// If the editor says that it has changed something, but has not.
+    var editorIsLazy = false
     private static func configFile(_ digest: FileDigest) -> ConfigFile { ConfigFile(bytes: Array(digest.description.utf8), digest: digest) }
     private func config(_ file: ConfigFile) -> Config { configs[file.digest.description] ?? Config(rest: file.digest.description, values: .usual) }
     /// Of the working copy, as it was planned.
@@ -188,6 +203,7 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
     func isSame(_ config: ConfigFile, as other: ConfigFile) async -> Bool { self.config(config).rest == self.config(other).rest }
     func replacing(_ values: [DriveKey: NewConfigValue], in file: ConfigFile) async throws -> ConfigFile {
         if editingFails { throw Failure() }
+        if editorIsLazy { return file }
         func source(_ key: DriveKey, _ old: DriveValues) -> DriveValues {
             if case .copied(let other) = values[key] { config(other).values } else { old }
         }

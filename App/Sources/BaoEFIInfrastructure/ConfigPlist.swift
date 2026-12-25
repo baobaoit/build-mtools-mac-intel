@@ -13,7 +13,7 @@ public struct ConfigPlistEditor: ConfigEditor {
 
     public func values(in config: ConfigFile) async -> DriveValues {
         let plist = ConfigPlist(config.bytes)
-        let mlb = plist[.mlb]?.text, rom = plist[.rom]?.bytes, serialNumber = plist[.serialNumber]?.text, uuid = plist[.uuid]?.text
+        let mlb = plist[.mlb]?.text, rom = plist[.rom]?.rom, serialNumber = plist[.serialNumber]?.text, uuid = plist[.uuid]?.text
         let serials: SerialNumbers? = if let mlb, let rom, let serialNumber, let uuid { .init(mlb: mlb, rom: rom, serialNumber: serialNumber, uuid: uuid) } else { nil }
         return DriveValues(
             target: plist[.target]?.number, applePanic: plist[.applePanic]?.bool, serials: serials, model: plist[.model]?.text,
@@ -54,6 +54,11 @@ extension ConfigFile {
     }
 }
 
+private extension String {
+    /// OpenCore ignores the spaces and line breaks around a text, and Foundation does not.
+    var withoutOuterSpaces: String { trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\u{B}\u{C}\r")) }
+}
+
 /// Finds the settings of the drive in the text of a config.plist.
 private struct ConfigPlist {
     struct Value {
@@ -65,15 +70,16 @@ private struct ConfigPlist {
         // Foundation can turn one kind into another, for example `true` into 1. OpenCore does not.
         var number: Int? { element == "integer" ? content as? Int : nil }
         var bool: Bool? { element == "true" || element == "false" ? element == "true" : nil }
-        var text: String? { element == "string" ? content as? String : nil }
-        var bytes: [UInt8]? { element == "data" ? (content as? Data).map(Array.init) : text.map { Array($0.utf8) } }
+        var text: String? { element == "string" ? (content as? String)?.withoutOuterSpaces : nil }
+        /// OpenCore has no room for a string as long as a ROM, so it ignores one. `OEM` fits, and so does nothing at all.
+        var rom: [UInt8]? { element == "data" ? (content as? Data).map(Array.init) : text.flatMap { ["OEM", ""].contains($0) ? Array($0.utf8) : nil } }
 
         func isValid(for key: DriveKey) -> Bool {
             switch key {
             case .target: number != nil
             case .applePanic, .automatic: bool != nil
             case .mlb, .serialNumber, .uuid: text != nil
-            case .rom: bytes != nil
+            case .rom: rom != nil
             case .model: text?.isEmpty == false
             }
         }
@@ -162,7 +168,7 @@ private struct PlistText {
             case ("plist", _): continue
             case ("key", .start):
                 guard let end = bytes[position...].firstIndex(of: UInt8(ascii: "<")), let closing = self.tag(at: end), closing.name == "key", closing.kind == .end else { return nil }
-                let name = String(decoding: bytes[position..<end], as: UTF8.self)
+                let name = String(decoding: bytes[position..<end], as: UTF8.self).withoutOuterSpaces
                 // OpenCore reads `T&#97;rget` as it is written, and Foundation as `Target`.
                 if name.contains("&#") { return nil }
                 key = name

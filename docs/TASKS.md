@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6): giao diện đã xem qua ảnh, ghi và khôi phục đạt trên ổ ảo của macOS. Review PR 3 thấy 9 chỗ, đã sửa 5 chỗ cần sửa trước khi merge (F45 đến F49). Chưa thử trên USB hay SSD thật |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6): giao diện đã xem qua ảnh, ghi và khôi phục đạt trên ổ ảo của macOS. Review PR 3 thấy 9 chỗ, đã sửa hết (F45 đến F54), 4 chỗ sau cùng sửa sau khi merge. Chưa thử trên USB hay SSD thật |
 | Cập nhật | 2026-12-25 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -80,6 +80,11 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F47 | Review PR 3: app chặn `SystemUUID` trống hoặc là `OEM`, và nói `OEM` chỉ chạy trên máy Mac thật. Với `SystemUUID` thì không đúng | Cho qua, theo ý bạn | R17 |
 | F48 | Review PR 3: EFI đang tắt `Automatic` thì OpenCore không dùng serial trên đó, nhưng app vẫn giữ lại mà không hỏi, nên máy đổi serial | Bạn chọn. Serial hai bên giống nhau thì ghi chú ở bước Review | R18 |
 | F49 | Review PR 3: serial bị ghi sai kiểu thì `ocvalidate` in luôn giá trị, và app hiện nguyên câu | Giấu giá trị ngay khi đọc kết quả của `ocvalidate`. Không rõ là mục nào thì cũng giấu | R19 |
+| F50 | Review PR 3: đọc `config.plist` trong Backup bị lỗi thì app coi như Backup không có file đó, nên khôi phục xong `Target` vẫn là 65 mà không cảnh báo, hoặc nêu sai lý do | Dừng khi chưa ghi gì và nêu đúng lỗi. Sau khi khôi phục cả phân vùng thì báo là không đọc được `Target` | R20 |
+| F51 | Review PR 3: OpenCore bỏ khoảng trắng quanh tên mục, app thì không, nên không thấy `Target` bị lặp | Bỏ khoảng trắng giống OpenCore | R21 |
+| F52 | Thấy khi sửa F51: OpenCore cũng bỏ khoảng trắng quanh giá trị. Serial mẫu thừa một dấu cách thì app coi là serial thật và **cho ghi** | Bỏ khoảng trắng quanh giá trị trước khi so | R21 |
+| F53 | Review PR 3: `ROM` ghi bằng `<string>` thì OpenCore bỏ qua, nhưng app coi là serial thật | Chỉ nhận `OEM` hoặc để trống, còn lại coi là không đọc được | R22 |
+| F54 | Review PR 3: test của menu chạy mãi khi app sai, thay vì báo lỗi. Test của sidebar và bước chờ dùng chung cũng vậy | Mọi vòng chờ trong test giao diện dừng sau 20 giây và báo lỗi | R23 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -196,6 +201,10 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R17 | Cho qua `SystemUUID` trống hoặc là `OEM` (F47) | Giữ nguyên trên ổ và ghi được, cả USB và SSD. UUID mẫu vẫn bị chặn | Ổ thật |
 | 🟩 | R18 | EFI đang tắt `Automatic` (F48) | Hỏi trước, cả USB và SSD. Review nói rõ OpenCore sẽ bắt đầu dùng serial | |
 | 🟩 | R19 | Giấu serial trong lỗi của `ocvalidate` (F49) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với serial sai kiểu, cả khi giá trị xuống dòng hoặc câu bị cắt | |
+| 🟩 | R20 | Không bỏ qua lỗi đọc Backup (F50) | Lỗi khi hỏi và lỗi khi ghi: chưa ghi gì, nêu đúng lỗi. Ổ USB không bị cảnh báo thừa. Thêm test cho bước đọc lại `Target`, trước đây chưa test nào kiểm tra | Mac ảo, ổ thật |
+| 🟩 | R21 | Bỏ khoảng trắng giống OpenCore (F51, F52) | `Target` lặp mà thừa dấu cách bị chặn, serial mẫu thừa dấu cách vẫn bị nhận ra. 2.200 file sinh ngẫu nhiên, so với `ocvalidate` 1.0.8 | |
+| 🟩 | R22 | `ROM` ghi bằng `<string>` (F53) | Chuỗi 12, 8, 5 và 3 ký tự đều bị coi là không đọc được. `OEM` và để trống như trước | |
+| 🟩 | R23 | Test không treo (F54) | Làm app quên lựa chọn: test báo lỗi sau 21 giây, trước đây chạy mãi | |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
@@ -239,7 +248,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3
 | US-11 App bị tắt khi đang ghi | T1.11 | T2.7, R6 | T0.4, T3.2, R8, R12 | T4.6, R6 |
 | US-12 Khôi phục Backup | T1.10, T4.10 | T2.8, T4.10 | T3.2, T3.9, T4.10, R11 | T4.7, T4.10, R10 |
 | US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9, R4 | T4.2, T4.7 |
-| US-14 Thiết lập riêng của từng ổ | T6.1, R15 đến R18 | T6.2, T6.3 | T6.4, R19 | T6.5, T6.6, R18 |
+| US-14 Thiết lập riêng của từng ổ | T6.1, R15 đến R18 | T6.2, T6.3, R20 | T6.4, R19, R21, R22 | T6.5, T6.6, R18 |
 
 ## Nhật ký
 
@@ -282,3 +291,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3
 | 2026-12-25 | Review PR 3 thấy 9 chỗ, đã ghi trong PR. Theo ý bạn, sửa 5 chỗ cần sửa trước khi merge (F45 đến F49) và cho qua `SystemUUID` trống hoặc là `OEM`. 4 chỗ còn lại (bình luận 6 đến 9 trong PR) để sau. Test viết trước và đã thấy fail trước khi sửa. Cố ý làm hỏng 29 kiểu ở phần vừa sửa: 25 kiểu bị bắt ngay, 1 kiểu cần thêm test, 2 kiểu cho thấy điều kiện thừa nên đã bỏ, 1 kiểu không đổi gì trên màn hình. Thử mọi tổ hợp của ổ, thư mục và lựa chọn (1,7 triệu): không có trường hợp nào ghi `Target` khác 3 lên SSD hay ghi serial mẫu. Chạy `ocvalidate` 1.0.8 với 960 serial sai kiểu, đủ mọi độ dài: không lần nào lộ giá trị. **Chưa thử trên Mac** |
 | 2026-12-25 | Workflow `screens` (51736521099): **đạt**, 52 ảnh của 26 màn hình. So với lượt trước: 48 ảnh giống, 2 ảnh đổi đúng chỗ vừa sửa, 2 ảnh mới là bước Review khi EFI đang tắt `Automatic`. Đã xem 4 ảnh này: câu dài tự xuống dòng, không bị cắt, kể cả ở cửa sổ hẹp nhất |
 | 2026-12-25 | Bạn cho chạy workflow `app` với ô thử ghi cho các bản sửa của PR 3 (51737679809): **đạt** sau 22 phút, 478 test không có lỗi trên macOS 26 Intel, gồm ghi và khôi phục trên ổ ảo theo luật SSD. Có bản `BaoEFI-0.0.5-235fab0-write-tested` để tải tới 24/1/2027. Theo ý bạn, đã trả lời và đóng bình luận 1 đến 5, và merge PR 3 khi workflow này đạt |
+| 2026-12-25 | PR 3 đã merge vào `main` (23b3336). Lượt `screens` trên `main` (51740906032) đạt, đủ 52 ảnh. Theo ý bạn, sửa tiếp 4 chỗ "để sau được" (F50, F51, F53, F54). Trong lúc sửa thấy thêm F52: serial mẫu thừa một dấu cách lọt qua bước chặn. Test viết trước và đã thấy fail trước khi sửa. Cố ý làm hỏng 11 kiểu, cả 11 đều bị bắt. So với `ocvalidate` 1.0.8 trên 2.200 file sinh ngẫu nhiên: code cũ đọc sai 4 file, code mới không sai file nào. **Chưa thử trên Mac** |

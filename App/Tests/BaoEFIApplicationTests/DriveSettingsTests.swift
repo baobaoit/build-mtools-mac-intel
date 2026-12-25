@@ -216,6 +216,30 @@ struct RestoreTargetTests {
         #expect(try await restore.check(.sample()) == .openCore(.cannotChange))
     }
 
+    @Test("An editor that does not change Target although it says so is not trusted either")
+    func lazy() async throws {
+        await mac.set { $0.editorIsLazy = true }
+        #expect(try await restore.check(.sample()) == .openCore(.cannotChange))
+    }
+
+    @Test("If config.plist cannot be read from the backup, that is said and nothing is written (AT-40)")
+    func cannotRead() async throws {
+        await mac.set { $0.configReadsFail = [true] }
+        await #expect(throws: FakeMac.Failure.self) { try await restore.check(.sample()) }
+        // The person has agreed to something. Then it cannot be read any more.
+        for agreed in [RestoredTarget.setTo3(from: 65), .asInBackup] {
+            await mac.set { $0.configReadsFail = [true] }
+            await #expect(throws: FakeMac.Failure.self) { try await restore(.sample(), .openCore(agreed)) }
+        }
+        #expect(await mac.calls.isEmpty)
+    }
+
+    @Test("A backup without config.plist goes back as it is")
+    func noConfig() async throws {
+        await mac.set { $0.backupFiles = ["old": ["a": "2"]] }
+        #expect(try await restore.check(.sample()) == .openCore(.asInBackup))
+    }
+
     @Test("Sample serial numbers in a backup do not stop it: a drive that starts comes first (AT-29)")
     func samples() async throws {
         await mac.set { $0.configs["65"]?.values = .with(target: 65, serials: .sample) }
@@ -265,6 +289,14 @@ struct RestoreTargetTests {
             $0.editingFails = state == "cannot be edited"
         }
         #expect(await restore.unsuitedTarget(after: .sample()) == .init(value: 65, canBeSet: false))
+    }
+
+    @Test("If it cannot be read after the whole partition was restored, that is said, too (AT-40)")
+    func wholePartitionCannotRead() async throws {
+        await mac.set { $0.configReadsFail = [true] }
+        #expect(await restore.unsuitedTarget(after: .sample()) == .init(value: nil, canBeSet: false))
+        await mac.set { $0.configReadsFail = [true] }
+        #expect(await restore.unsuitedTarget(after: .sample(of: .usb, id: "usb")) == nil)
     }
 
     @Test("Nothing to say on USB, with 3, without config.plist, or without the drive")

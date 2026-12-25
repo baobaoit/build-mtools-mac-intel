@@ -101,6 +101,24 @@ struct ConfigPlistTests {
         #expect(oem.serials?.emptyKeys == [.mlb, .rom, .serialNumber])
         #expect(await values(config(rom: "<data></data>")).serials?.emptyKeys == [.rom])
         #expect(await values(config(rom: "<data>T0VN</data>")).serials?.emptyKeys == [.rom])
+        #expect(await values(config(rom: "<string/>")).serials?.emptyKeys == [.rom])
+    }
+
+    /// A ROM has 6 bytes, and a string needs one more for its end. ocvalidate has nothing against it.
+    @Test("Another string is no ROM, because OpenCore ignores it (AT-41)", arguments: ["112233AABBCC", "ESIzRFVm", "oem", "12345"])
+    func romAsString(text: String) async {
+        let values = await values(config(rom: "<string>\(text)</string>"))
+        #expect(values.serials == nil)
+        #expect(values.unclearKeys == [.rom])
+    }
+
+    @Test("Spaces and line breaks around a text do not count, because OpenCore ignores them (AT-41)", arguments: [" ", "\n\t\t\t", "\r\n"])
+    func spaces(space: String) async {
+        func text(_ text: String) -> String { "<string>\(space)\(text)\(space)</string>" }
+        let spaced = config(mlb: text("M0000000000000001"), serial: text("W00000000001"), uuid: text("00000000-0000-0000-0000-000000000000"), model: "<key>SystemProductName</key>\(text("MacBookPro16,2"))")
+        #expect(await values(spaced) == DriveValues(target: 65, applePanic: true, serials: sample, model: "MacBookPro16,2", isAutomatic: true))
+        #expect(await values(config(mlb: text("OEM"), rom: text("OEM"), serial: text(""))).serials?.emptyKeys == [.mlb, .rom, .serialNumber])
+        #expect(await values(config(serial: text("C02 TEST"))).serials == SerialNumbers(mlb: "M0000000000000001", rom: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66], serialNumber: "C02 TEST", uuid: "00000000-0000-0000-0000-000000000000"))
     }
 
     @Test("A setting that is missing, doubled or of the wrong kind is named, and never guessed (AT-32)", arguments: [
@@ -114,6 +132,11 @@ struct ConfigPlistTests {
         ("<key>Automatic</key>\n\t\t<true/>", "<key>Automatic</key><true/><key>Automatic</key><false/>", [.automatic]),
         ("<key>Automatic</key>\n\t\t<true/>", "<key>Automatic</key><string>yes</string>", [.automatic]),
         ("<key>Debug</key>", "<key>Debug</key><dict/><key>Debug</key>", [.target, .applePanic]),
+        // OpenCore ignores spaces around a key, so these are doubled, too. ocvalidate says nothing about them.
+        ("<key>AppleDebug</key>\n\t\t\t<true/>", "<key>Target </key><integer>65</integer>", [.target]),
+        ("<key>AppleDebug</key>\n\t\t\t<true/>", "<key>\n\tTarget</key><integer>65</integer>", [.target]),
+        ("<key>Debug</key>", "<key> Debug</key><dict/><key>Debug</key>", [.target, .applePanic]),
+        ("<key>MLB</key>", "<key>MLB </key>", [.mlb]),
         ("<key>Boot</key>", "<key>Debug</key><dict><key>Target</key><integer>3</integer></dict><key>Boot</key>", [.target, .applePanic]),
         ("<key>PlatformInfo</key>", "<key>Platform</key>", [.mlb, .rom, .serialNumber, .uuid, .model]),
         // OpenCore and Foundation read `&#97;` differently.
