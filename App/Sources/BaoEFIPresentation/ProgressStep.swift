@@ -59,12 +59,14 @@ extension ProgressStep {
 // MARK: Checks
 
 extension ProgressStep {
-    public static func checks(_ report: CheckReport, openCore: OpenCoreVersion) -> [ProgressStep] {
-        Check.allCases.map { check in
+    public static func checks(_ edit: PreparedEdit, openCore: OpenCoreVersion) -> [ProgressStep] {
+        let report = edit.report, isAdapted = edit.settings.expected != edit.settings.inFolder
+        return Check.allCases.map { check in
             let problems = report.problems(of: check).count
             let title = Texts.title(of: check, openCore: openCore)
             if report.notRun.contains(check) { return ProgressStep(title, detail: "Could not run", .failed) }
-            return problems == 0 ? ProgressStep(title, .done) : ProgressStep(title, detail: ChangeList.count(problems, "problem"), .failed)
+            let detail = check == .matchesFolder && isAdapted ? "Except the drive-specific settings" : nil
+            return problems == 0 ? ProgressStep(title, detail: detail, .done) : ProgressStep(title, detail: ChangeList.count(problems, "problem"), .failed)
         }
     }
 }

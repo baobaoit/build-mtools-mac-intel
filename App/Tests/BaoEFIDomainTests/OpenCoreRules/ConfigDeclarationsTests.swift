@@ -32,6 +32,13 @@ struct ConfigDeclarationsTests {
 
 @Suite("Files of a folder")
 struct FileTreeTests {
+    @Test("Replacing the contents of a file changes nothing else, and adds no file")
+    func replacing() throws {
+        let files = try tree(["config.plist": "1", "a": "2", "Kexts/A.kext/": ""])
+        #expect(try files.replacing(EFIPath("CONFIG.plist"), with: FileDigest("9")) == tree(["config.plist": "9", "a": "2", "Kexts/A.kext/": ""]))
+        #expect(files.replacing(EFIPath("b"), with: FileDigest("9")) == files)
+    }
+
     @Test("Hidden files are left out")
     func hidden() throws {
         let files = try tree(["Kexts/Lilu.kext/a": "1", "Kexts/._Lilu.kext": "2", "Kexts/Lilu.kext/.DS_Store": "3"])

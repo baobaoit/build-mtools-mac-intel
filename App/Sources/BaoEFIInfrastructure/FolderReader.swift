@@ -18,7 +18,10 @@ public struct FolderReader: PreparedFolderReader {
             guard let config = listing.files.first(where: { EFIPath($0) == Self.configFile }) else { throw UnreadableFolder(.noConfigPlist) }
             let data = try Data(contentsOf: listing.url(of: config))
             guard !data.isEmpty else { throw UnreadableFolder(.problem(.emptyFile(Self.configFile))) }
-            return PreparedFolder(files: try await listing.tree(), config: try Self.declarations(in: data), kextVersions: listing.kextVersions())
+            let declarations = try Self.declarations(in: data), configFile = try await ConfigFile(data)
+            // The file may be saved again meanwhile, so its digest must not come from another read.
+            let files = try await listing.tree().replacing(Self.configFile, with: configFile.digest)
+            return PreparedFolder(files: files, config: declarations, configFile: configFile, kextVersions: listing.kextVersions())
         } catch let error as UnreadableFolder {
             throw error
         } catch let error as FileTree.NameClash {

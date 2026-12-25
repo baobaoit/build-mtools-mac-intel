@@ -48,19 +48,33 @@ public protocol BackupStore: Sendable {
 public protocol ImageStore: Sendable {
     /// The files in `EFI/OC`.
     func contents(of image: Image) async throws -> FileTree
+    /// `EFI/OC/config.plist`, nil if there is none.
+    func configFile(in image: Image) async throws -> ConfigFile?
     /// The version of each outermost kext, by path in `EFI/OC`. Kexts without a readable version are left out.
     func kextVersions(in image: Image) async throws -> [EFIPath: String]
     /// Creates a fresh working copy from the backup, replacing an earlier one.
     func makeWorkingCopy(of backup: Backup) async throws
-    func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, toWorkingCopyOf backup: Backup) async throws(ApplyFailure)
+    /// - Parameter config: goes to the copy instead of the config.plist in the folder.
+    func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, config: ConfigFile, toWorkingCopyOf backup: Backup) async throws(ApplyFailure)
     /// Makes `EFI/OC` in the working copy of `current` the one of another backup. Nothing else changes.
-    func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup) async throws(ApplyFailure)
+    /// - Parameter config: goes to the copy instead of the config.plist in the backup.
+    func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup, config: ConfigFile?) async throws(ApplyFailure)
     /// Nil if the file system is fine.
     func fileSystemError(in image: Image) async throws -> String?
     /// Files that are not empty but cut off or unreadable, such as half a kext binary or a broken plist.
     func damagedFiles(in image: Image) async throws -> [EFIPath]
     func digest(of image: Image) async -> FileDigest?
     func deleteWorkingCopy(of backup: Backup) async
+}
+
+/// Works on the text of a config.plist. It neither reads nor writes the file itself.
+public protocol ConfigEditor: Sendable {
+    func values(in config: ConfigFile) async -> DriveValues
+    /// The same text with other values for these keys. Every other byte stays as it is.
+    /// Throws rather than guessing if one of them is not there exactly once.
+    func replacing(_ values: [DriveKey: NewConfigValue], in config: ConfigFile) async throws -> ConfigFile
+    /// Whether two files are the same byte by byte, apart from the settings of the drive.
+    func isSame(_ config: ConfigFile, as other: ConfigFile) async -> Bool
 }
 
 public protocol PreparedFolderReader: Sendable {

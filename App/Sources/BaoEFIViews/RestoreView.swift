@@ -15,6 +15,7 @@ struct RestoreView: View {
                 if let problem = question.problem {
                     Callout(symbol: "xmark.circle", color: .red, text: problem)
                 } else {
+                    if let note = question.note { NoteBox(symbol: "exclamationmark.triangle", color: .orange, note: note) }
                     note
                 }
             }
@@ -70,13 +71,19 @@ struct RestoreView: View {
         let target = Fact(name: "Restore to", value: partition.map { "\($0.driveName), \($0.device)" } ?? "Not connected")
         let openCore = Fact(name: "OpenCore in backup", value: question.openCore.map(Texts.name) ?? "–")
         return switch question.scope {
-        case .openCore: [target, openCore, file, Fact(name: "Files outside EFI/OC", value: "Not changed")]
+        case .openCore: [target, openCore] + logSetting + [file, Fact(name: "Files outside EFI/OC", value: "Not changed")]
         case .wholePartition(let damaged): [
             Fact(name: "Found", value: Texts.name(of: damaged.finding)), target, Fact(name: "Backup", value: backupDate),
             Fact(name: "Files outside EFI/OC", value: "Go back to \(question.backup.createdAt.day)", color: .orange),
         ]
         case .repair: [target, openCore, file]
         }
+    }
+
+    /// Only if the drive will have another `Target` than the backup, or should have.
+    private var logSetting: [Fact] {
+        guard let value = Texts.value(of: question.target) else { return [] }
+        return [Fact(name: "Target", value: value, color: question.target == .cannotChange ? .orange : .blue)]
     }
 
     private var file: Fact {

@@ -1,6 +1,6 @@
 /// The checks that must all pass before anything is written (docs/PLAN.md, section 4).
 public enum Check: Hashable, Sendable, CaseIterable {
-    case fileSystem, freeSpace, matchesFolder, undamagedFiles, declaredFiles, openRuntime, vault, ocvalidate
+    case fileSystem, freeSpace, matchesFolder, undamagedFiles, declaredFiles, openRuntime, vault, serials, logSetting, ocvalidate
 }
 
 public struct CheckReport: Hashable, Sendable {

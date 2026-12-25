@@ -12,7 +12,7 @@ struct TestApp {
 
     init() async {
         model = AppModel(useCases: UseCases(
-            partitions: mac, device: mac, backups: mac, images: mac, folders: mac, releases: mac, validator: mac, time: mac, preferences: mac
+            partitions: mac, device: mac, backups: mac, images: mac, configs: mac, folders: mac, releases: mac, validator: mac, time: mac, preferences: mac
         ))
         await mac.set {
             $0.efi = ["OpenCore.efi": "a8", "config.plist": "1", "Kexts/Lilu.kext/Contents/Info.plist": "1"]

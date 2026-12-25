@@ -62,17 +62,30 @@ public struct OCValidate: Validator {
 
     public func validate(_ config: URL, version: OpenCoreVersion) async throws -> [String] {
         let result = try await Command(folders.validator(version).path, [config.path]).run()
-        let lines = result.output.split(separator: "\n").map(String.init)
+        let output = Self.hidingSerials(in: result.output), lines = output.split(separator: "\n").map(String.init)
         // Up to 0.8.0 it does not name its version here. It was the right one when it was installed.
-        let named = Self.compatibleVersion(in: result.output)
-        guard named == nil || named == version else { throw ToolFailure(tool: "ocvalidate", result: result) }
+        let named = Self.compatibleVersion(in: output)
+        guard named == nil || named == version else { throw ToolFailure(tool: "ocvalidate", exitCode: result.exitCode, message: output) }
 
         let messages = lines.filter { !$0.hasPrefix("NOTE: ") && !$0.hasPrefix("Completed validating ") && !$0.isErrorCount }
         let passed = result.exitCode == 0 && lines.contains { $0.hasPrefix("Completed validating ") && $0.hasSuffix("No issues found.") }
         // An answer that is neither a pass nor a list of problems must not count as a pass.
-        guard passed == messages.isEmpty else { throw ToolFailure(tool: "ocvalidate", result: result) }
+        guard passed == messages.isEmpty else { throw ToolFailure(tool: "ocvalidate", exitCode: result.exitCode, message: output) }
         return messages
     }
+
+    /// ocvalidate repeats a value that it cannot read, such as `<…> contents, context <MLB>!`. Serial numbers must never be shown.
+    private static func hidingSerials(in output: String) -> String {
+        // The value can have line breaks. A message ends after 255 characters, so the name of the key may be missing or cut.
+        let message = /(OCS: Failed to [^<]*<)(.*?)(?:(>(?: contents| as type [^,]*), context <([^<>]*)>!)|(?=OCS: |Serialisation returns |$))/
+            .dotMatchesNewlines()
+        return output.replacing(message) { match in
+            guard let rest = match.output.3, let key = match.output.4 else { return "\(match.output.1)hidden>\n" }
+            return "\(match.output.1)\(keysOfSerials.contains(String(key)) ? "hidden" : String(match.output.2))\(rest)"
+        }
+    }
+
+    private static let keysOfSerials = Set(DriveKey.allCases.filter { $0.setting == .serials }.map(\.rawValue) + ["BoardSerialNumber", "ChassisSerialNumber"])
 }
 
 extension String {

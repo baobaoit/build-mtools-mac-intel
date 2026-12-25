@@ -19,6 +19,7 @@ private func serveDownloads(_ mac: StandIns) throws {
 private let v108 = OpenCoreVersion("1.0.8")!, v109 = OpenCoreVersion("1.0.9")!
 
 /// Puts a release into `downloads/` with an ocvalidate that finds as many problems as config.plist has lines with "wrong".
+/// It repeats what comes after the line "say" in config.plist.
 /// Up to 0.8.0 it names its version only if it cannot read a file.
 private func release(_ mac: StandIns, _ version: String, validatorVersion: String? = nil, type: String = "RELEASE") throws {
     let alwaysNamesVersion = try #require(OpenCoreVersion(version)) > OpenCoreVersion("0.8.0")!
@@ -29,6 +30,7 @@ private func release(_ mac: StandIns, _ version: String, validatorVersion: Strin
         [ -f "$1" ] && ! \(alwaysNamesVersion) || printf '\\nNOTE: This version of ocvalidate is only compatible with OpenCore version \(validatorVersion ?? version)!\\n\\n'
         [ -f "$1" ] || { echo "Failed to read $1"; exit 255; }
         if grep -q odd "$1"; then exit 0; fi
+        if grep -qx say "$1"; then sed 1d "$1"; printf 'Serialisation returns 1 error!\\n\\n\\nCompleted validating %s in 2 ms. Found 1 issue requiring attention.\\n' "$1"; exit 1; fi
         n=$(grep -c wrong "$1"); [ "$n" != 0 ] || { echo "Completed validating $1 in 2 ms. No issues found."; exit 0; }
         printf 'OCS: No schema for Foo at 2 index, context <Add>!\\nSerialisation returns 1 error!\\n\\nKernel->Add[1]->BundlePath is wrong!\\nCheckKernel returns 1 error!\\n\\nCompleted validating %s in 2 ms. Found 2 issues requiring attention.\\n' "$1"; exit 1
         X
@@ -210,6 +212,30 @@ struct OCValidateTests {
         #expect(try await validate("wrong") == ["OCS: No schema for Foo at 2 index, context <Add>!", "Kernel->Add[1]->BundlePath is wrong!"])
     }
 
+    /// What ocvalidate 1.0.8 says about such files. The values are made up.
+    @Test("A serial number that ocvalidate repeats is hidden (AT-21)", arguments: [
+        ("OCS: Failed to parse data field as value with type mdata and <3q2+7wECAwQ=> contents, context <ROM>!\n",
+         ["OCS: Failed to parse data field as value with type mdata and <hidden> contents, context <ROM>!"]),
+        ("OCS: Failed to calculate size of data field containing <TUFERVVQ> as type integer, context <MLB>!\n",
+         ["OCS: Failed to calculate size of data field containing <hidden> as type integer, context <MLB>!"]),
+        ("OCS: Failed to calculate size of data field containing <TUFERVVQ\n\t\t\tTUFERQ==> as type integer, context <SystemUUID>!\n",
+         ["OCS: Failed to calculate size of data field containing <hidden> as type integer, context <SystemUUID>!"]),
+        ("OCS: Failed to parse data field as blob with type string and <TUFERVVQ> contents, context <BoardSerialNumber>!\n",
+         ["OCS: Failed to parse data field as blob with type string and <hidden> contents, context <BoardSerialNumber>!"]),
+        // It stops after 255 characters, without a line break, so nobody can tell which setting this was.
+        ("OCS: Failed to calculate size of data field containing <\(String(repeating: "TUFERVVQ", count: 25))",
+         ["OCS: Failed to calculate size of data field containing <hidden>"]),
+        ("OCS: Failed to calculate size of data field containing <TUFERVVQ> as type integer, context <MLOCS: No schema for Foo at 2 index, context <Add>!\n",
+         ["OCS: Failed to calculate size of data field containing <hidden>", "OCS: No schema for Foo at 2 index, context <Add>!"]),
+        ("OCS: Failed to parse string field as value with type integer and <5> contents, context <Timeout>!\n"
+            + "OCS: Failed to calculate size of data field containing <TUFERVVQ> as type integer, context <SystemSerialNumber>!\n",
+         ["OCS: Failed to parse string field as value with type integer and <5> contents, context <Timeout>!",
+          "OCS: Failed to calculate size of data field containing <hidden> as type integer, context <SystemSerialNumber>!"]),
+    ])
+    func hidden(says: String, messages: [String]) async throws {
+        #expect(try await validate("say\n" + says) == messages)
+    }
+
     @Test("An answer it cannot understand is an error, never a pass", arguments: ["1.0.8", "0.8.0"])
     func odd(version: String) async throws {
         try release(mac, version)
@@ -257,6 +283,16 @@ struct LiveOCValidateTests {
         try StandIns.shell("cd '\(folder.path)'; curl -sfLO https://github.com/acidanthera/OpenCorePkg/releases/download/\(release)/OpenCore-\(release)-RELEASE.zip; unzip -qj *.zip Docs/Sample.plist; sed 's#<string>VirtualSMC.kext</string>#<string></string>#' Sample.plist > Bad.plist")
         #expect(try await validator.validate(folder.appending(path: "Sample.plist"), version: version) == [])
         #expect(try await validator.validate(folder.appending(path: "Bad.plist"), version: version) == ["Kernel->Add[1]->BundlePath does NOT contain .kext suffix!"])
+        // The made-up values stand where they have the wrong kind or the wrong length.
+        try StandIns.shell("""
+            cd '\(folder.path)'; sed -e 's#<data>ESIzRFVm</data>#<data>3q2+7wECAwQ=</data>#' -e 's#<string>M0000000000000001</string>#<data>TUFERVVQ</data>#' \\
+            -e 's#<string>W00000000001</string>#<data>TUFE\\nRVVQ</data>#' Sample.plist > Serials.plist
+            """)
+        let messages = try await validator.validate(folder.appending(path: "Serials.plist"), version: version)
+        #expect(messages.count == 3)
+        for key in ["ROM", "MLB", "SystemSerialNumber"] { #expect(messages.contains { $0.contains("<hidden>") && $0.hasSuffix("context <\(key)>!") }, "\(key)") }
+        for secret in ["3q2", "TUFE", "RVVQ"] { #expect(!messages.joined().contains(secret), "\(secret)") }
+
         let config = try FolderReader.declarations(in: Data(contentsOf: folder.appending(path: "Sample.plist")))
         #expect(config.kexts.contains { $0.bundle == EFIPath("Lilu.kext") })
         #expect(config.drivers.contains { $0.path == EFIPath("OpenRuntime.efi") })

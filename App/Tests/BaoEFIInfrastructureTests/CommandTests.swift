@@ -26,6 +26,18 @@ struct CommandTests {
         #expect(result.errors.utf8.count == 3_000_000)
     }
 
+    #if os(Linux)
+    @Test("Its output files are not left open")
+    func closesFiles() async throws {
+        // The command tells which files these are.
+        let result = try await Command("/bin/sh", ["-c", "readlink /proc/self/fd/1; readlink /proc/self/fd/2 >&2; readlink /proc/self/fd/2"]).run()
+        let files = result.output.split(separator: "\n")
+        try #require(files.count == 2)
+        let open = try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").compactMap { try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\($0)") }
+        #expect(!open.contains { file in files.contains { file.hasPrefix($0) } })
+    }
+    #endif
+
     @Test("Extra environment is added")
     func environment() async throws {
         let result = try await Command("/bin/sh", ["-c", "echo $BAO:$PATH"], environment: ["BAO": "1"]).run()

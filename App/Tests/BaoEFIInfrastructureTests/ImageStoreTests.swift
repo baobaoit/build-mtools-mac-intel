@@ -15,7 +15,7 @@ struct ImageStoreTests {
     private func apply(_ changes: [ChangePlan.Change]) async throws -> [String] {
         let backup = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: backup)
-        try await mac.images.apply(changes, from: mac.source, toWorkingCopyOf: backup)
+        try await mac.images.apply(changes, from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup)
         #expect(try await mac.images.fileSystemError(in: .workingCopy(backup)) == nil)
         #expect(await mac.store.digest(of: backup) == backup.digest, "the backup itself never changes")
         return try mac.list(.workingCopy(backup))
@@ -92,7 +92,7 @@ struct ImageStoreTests {
         try mac.sh("mkdir -p 'My OC/Kexts/Big.kext'; head -c 9000000 /dev/zero > 'My OC/Kexts/Big.kext/big'")
         let backup = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: backup)
-        await #expect { try await mac.images.apply([change("Kexts/Big.kext", .add)], from: mac.source, toWorkingCopyOf: backup) } throws: { error in
+        await #expect { try await mac.images.apply([change("Kexts/Big.kext", .add)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup) } throws: { error in
             guard case .full(let needed, let available)? = error as? ApplyFailure else { return false }
             return needed > 9_000_000 && needed < 9_100_000 && available > 8_000_000 && available < 8_388_608
         }
@@ -103,7 +103,7 @@ struct ImageStoreTests {
         try mac.sh("mkdir -p new/EFI/OC/Kexts/Big.kext 'My OC/Kexts/Big.kext'; head -c 5000000 /dev/zero | tee new/EFI/OC/Kexts/Big.kext/big > 'My OC/Kexts/Big.kext/big'; mcopy -s -Q -i \"$DEVICE\" new/EFI ::/")
         let backup = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: backup)
-        try await mac.images.apply([change("Kexts/Big.kext", .update)], from: mac.source, toWorkingCopyOf: backup)
+        try await mac.images.apply([change("Kexts/Big.kext", .update)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup)
     }
 
     @Test("Many small files are counted by the space they really take")
@@ -111,7 +111,7 @@ struct ImageStoreTests {
         try mac.sh("mkdir -p 'My OC/Kexts/Many.kext'; cd 'My OC/Kexts/Many.kext'; for i in $(seq 4200); do echo x > $i; done")
         let backup = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: backup)
-        await #expect { try await mac.images.apply([change("Kexts/Many.kext", .add)], from: mac.source, toWorkingCopyOf: backup) } throws: { error in
+        await #expect { try await mac.images.apply([change("Kexts/Many.kext", .add)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup) } throws: { error in
             guard case .full(let needed, let available)? = error as? ApplyFailure else { return false }
             return needed > available
         }
@@ -126,7 +126,7 @@ struct ImageStoreTests {
         for _ in 1...2 {
             try await mac.images.makeWorkingCopy(of: backup)
             #expect(await mac.images.digest(of: .workingCopy(backup)) == backup.digest)
-            try await mac.images.apply([change("config.plist", .replace)], from: mac.source, toWorkingCopyOf: backup)
+            try await mac.images.apply([change("config.plist", .replace)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup)
             #expect(await mac.images.digest(of: .workingCopy(backup)) != backup.digest)
         }
         await mac.images.deleteWorkingCopy(of: backup)
@@ -151,7 +151,7 @@ struct ImageStoreTests {
         let backup = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: backup)
         await #expect(throws: ApplyFailure.other("EFI/BOOT/BOOTx64.efi was changed by mistake.")) {
-            try await mac.images.apply([change("config.plist", .add)], from: mac.source, toWorkingCopyOf: backup)
+            try await mac.images.apply([change("config.plist", .add)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup)
         }
     }
 }
@@ -170,7 +170,7 @@ struct ReplaceOpenCoreTests {
         if !new.isEmpty { try mac.putOnEFI(new) }
         let current = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: current)
-        try await mac.images.replaceOpenCore(inWorkingCopyOf: current, with: backup)
+        try await mac.images.replaceOpenCore(inWorkingCopyOf: current, with: backup, config: nil)
         #expect(try await mac.images.contents(of: .workingCopy(current)) == mac.images.contents(of: .original(backup)))
         #expect(try await mac.images.fileSystemError(in: .workingCopy(current)) == nil)
         #expect(await mac.store.digest(of: current) == current.digest, "the backups themselves never change")
@@ -202,7 +202,7 @@ struct ReplaceOpenCoreTests {
         try mac.sh("mdeltree -i \"$DEVICE\" ::/EFI/OC; head -c 6000000 /dev/zero > other; mcopy -i \"$DEVICE\" other ::/other")
         let current = try await mac.backup()
         try await mac.images.makeWorkingCopy(of: current)
-        await #expect { try await mac.images.replaceOpenCore(inWorkingCopyOf: current, with: backup) } throws: { error in
+        await #expect { try await mac.images.replaceOpenCore(inWorkingCopyOf: current, with: backup, config: nil) } throws: { error in
             guard case .full(let needed, let available)? = error as? ApplyFailure else { return false }
             return needed > 5_000_000 && needed < 5_100_000 && available > 2_000_000 && available < 2_400_000
         }

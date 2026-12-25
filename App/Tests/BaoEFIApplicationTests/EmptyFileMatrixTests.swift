@@ -50,7 +50,7 @@ struct EmptyFileMatrixTests {
             $0.folderFiles[path] = row.inFolder
             $0.config = ConfigDeclarations(kexts: kexts, acpi: row.place == "ACPI" ? files : [], drivers: row.place == "Drivers" ? files : [], tools: row.place == "Tools" ? files : [])
         }
-        let (session, edit) = try await PrepareEdit(folders: mac, images: mac, releases: mac, validator: mac)(
+        let (session, edit) = try await PrepareEdit(folders: mac, images: mac, configs: mac, releases: mac, validator: mac)(
             EditSession(partition: .ssd, backup: .sample()), folder: FolderPath("/f"), openCore: OpenCoreBuild(version: OpenCoreVersion("1.0.8")!, type: .release))
         let canWrite = (try? session.writeRequest(connected: PartitionList([.ssd]))) != nil
         let warns = try !edit.get().unusedBrokenFiles.isEmpty

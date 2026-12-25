@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Trạng thái | **Đã duyệt** ngày 2026-12-24 |
-| Cập nhật | 2026-12-24 |
+| Cập nhật | 2026-12-25 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [TASKS.md](TASKS.md) |
 
 Người dùng duy nhất là **bạn**: dùng Hackintosh, macOS 26, OpenCore 1.0.8, hay sửa `config.plist` và kext, từng bị kext rỗng sau khi unmount EFI.
@@ -57,19 +57,33 @@ Tôi muốn biết chính xác cái gì sẽ thay đổi.
 - Mỗi mục hiện phiên bản trên EFI, trong thư mục, và kết quả theo bảng ở mục 4 của kế hoạch.
 - Thư mục chỉ có vài kext vừa sửa thì các kext khác vẫn được giữ.
 - File ẩn như `.DS_Store`, `._*` không bao giờ được chép.
+- Dưới `config.plist` có các thiết lập riêng của ổ và kết quả của từng mục (US-14).
 - Không có gì khác biệt thì báo "No changes" và không cho ghi.
 
 ### US-07 Bị chặn khi có vấn đề (màn hình 6)
 Tôi muốn app chặn trước khi SSD bị hỏng, và chỉ cách sửa.
-- Chặn khi: kext rỗng hoặc bị cắt cụt, kext không khớp `config.plist`, thiếu file được khai báo, `OpenRuntime.efi` sai phiên bản, Vault bật, plist hỏng, `ocvalidate` báo lỗi, EFI không đủ chỗ.
+- Chặn khi: kext rỗng hoặc bị cắt cụt, kext không khớp `config.plist`, thiếu file được khai báo, `OpenRuntime.efi` sai phiên bản, Vault bật, plist hỏng, còn serial mẫu, `ocvalidate` báo lỗi, EFI không đủ chỗ.
 - Mỗi vấn đề nêu tên file và cách sửa.
 - Nút đi tiếp bị khoá cho tới khi hết vấn đề. Không có cách bỏ qua.
+
+### US-14 Giữ thiết lập riêng của từng ổ (màn hình 5 đến 7, 11)
+Tôi muốn dùng chung một thư mục cho SSD và USB mà không làm mất thiết lập riêng của chúng.
+- SSD luôn có `Target` là 3 để không ghi file log khi boot. USB theo thư mục, để tìm lỗi boot.
+- Serial của ổ đích được giữ, trên cả SSD và USB. `ApplePanic` của SSD cũng vậy.
+- Ổ ngoài không nối bằng USB theo luật của SSD.
+- Mục nào đổi được nguồn thì đổi ngay trên dòng đó. `Target` trên SSD không đổi được.
+- Còn serial mẫu, serial trống, hoặc `Automatic` tắt thì không cho ghi, và nói rõ mục nào cần sửa. `SystemUUID` trống hoặc là `OEM` thì cho qua.
+- Không đọc được giá trị trên EFI, thư mục dành cho mẫu máy khác, hoặc EFI đang tắt `Automatic`, thì dừng và hỏi tôi.
+- Không bao giờ hiện số serial, kể cả trong log và thông báo lỗi.
+- Khôi phục `EFI/OC` lên SSD thì `Target` về 3 nếu làm được. Không làm được thì cảnh báo trước khi ghi.
+- Không bao giờ sửa thư mục của tôi.
 
 ## C. Ghi
 
 ### US-08 Xem lại trước khi ghi (màn hình 7)
 Tôi muốn hiểu app sắp làm gì trước khi nó làm thật.
 - Hiện mọi thay đổi, ổ đích, Backup sẽ dùng, và các bước sắp chạy.
+- `config.plist` ghi rõ mục nào được giữ hoặc đặt lại, không hiện số serial.
 - Chưa có gì được ghi cho tới khi tôi bấm nút Write và nhập mật khẩu.
 
 ### US-09 Ghi an toàn (màn hình 8, 9)
@@ -100,7 +114,7 @@ Tôi muốn biết kết quả dù app bị tắt đột ngột.
 ### US-12 Khôi phục từ Backup (màn hình 11)
 Tôi muốn quay lại một thời điểm cũ khi máy không boot được.
 - Chỉ hiện Backup thuộc đúng phân vùng đang chọn.
-- Chỉ `EFI/OC` trở về như cũ, mọi thứ khác như Windows giữ nguyên.
+- Chỉ `EFI/OC` trở về như cũ, mọi thứ khác như Windows giữ nguyên. Riêng `Target` trên SSD theo US-14.
 - Cả phân vùng EFI bị hỏng thì app dừng, giải thích, và chỉ khôi phục cả phân vùng khi tôi đồng ý.
 - Tự sao lưu trạng thái hiện tại trước khi khôi phục. Vì là hai việc, macOS có thể hỏi mật khẩu hai lần.
 - File Backup đã bị thay đổi thì không cho dùng.
@@ -126,6 +140,7 @@ Tôi muốn giữ Backup ở nơi khác và đánh dấu bản tốt.
 | Chặn khi kext không khớp hoặc `ocvalidate` lỗi | US-07 | Có |
 | Tự nhận diện OpenCore cho SSD và USB | US-03, US-04 | Có |
 | Không nâng cấp OpenCore | US-05 | Có |
+| SSD không ghi log khi boot, USB và thư mục thì có, không mất serial | US-14 | Có, trừ khi khôi phục một Backup mà `Target` không sửa được an toàn: app cảnh báo trước |
 | Hỏi mật khẩu một lần, không hỏng khi tắt cửa sổ | US-02, US-11 | Có |
 | Chỉ tập trung vào `EFI/OC`, không đụng bên ngoài | US-06, US-12 | Có, trừ khi cả phân vùng hỏng và bạn đồng ý khôi phục hết |
 | An toàn khi mất điện | US-12 | **Một phần**: không ngăn được, chỉ khôi phục được từ USB cứu hộ |

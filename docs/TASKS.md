@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8 |
-| Cập nhật | 2026-12-24 |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6): giao diện đã xem qua ảnh, ghi và khôi phục đạt trên ổ ảo của macOS. Review PR 3 thấy 9 chỗ, đã sửa 5 chỗ cần sửa trước khi merge (F45 đến F49). Chưa thử trên USB hay SSD thật |
+| Cập nhật | 2026-12-25 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
 **Ký hiệu trạng thái:** ⬜ chưa làm · 🟥 Red · 🟨 Yellow · 🟩 Green, xong · ⛔ đang bị chặn
@@ -22,7 +22,8 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 3. Infrastructure | 12 | 12 |
 | 4. Presentation | 9 | 8 |
 | Sửa sau khi rà soát | 15 | 15 |
-| 5. Đóng gói, thử thật | 6 | 1 |
+| 5. Đóng gói, thử thật | 6 | 2 |
+| 6. Thiết lập riêng của từng ổ | 7 | 7 |
 
 ## Điều phát hiện khi chia task
 
@@ -70,6 +71,15 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F38 | Review PR 1: EFI hỏng, rồi file ghi chép cũng hỏng, thì app dựa vào log của một lần ghi cũ hơn và quên mất chỗ hỏng | Tính cả log đã cất. Log mới nhất đã bị cất thì hỏi bạn | R12 |
 | F39 | Review PR 1: OpenCore 0.8.0 trở về trước không bao giờ ghi được, vì `ocvalidate` của các bản đó không in dòng phiên bản khi kiểm tra file | Chỉ từ chối khi nó ghi một phiên bản khác. Phiên bản đã được kiểm tra lúc cài | R13 |
 | F40 | Review PR 1: sửa chữ trên màn hình, hoặc code chỉ Mac biên dịch được, mà workflow `screens` không chạy | Chạy khi sửa bất kỳ code nào của app | R14 |
+| F41 | SSD dùng `Target` là 3 để không ghi log, USB và thư mục dùng 65. App chép nguyên `config.plist` nên SSD sẽ ghi log mỗi lần boot, và serial thật trên ổ bị thay bằng serial mẫu. `ocvalidate` không báo cả hai lỗi này | Ghép thiết lập riêng của từng ổ vào bản sắp ghi, chặn khi còn serial mẫu (mục 4 của kế hoạch) | T6.1 đến T6.6 |
+| F42 | Khôi phục một Backup của SSD có `Target` là 65 thì SSD lại ghi log | Đặt về 3 khi khôi phục `EFI/OC`. Không sửa được an toàn thì trả nguyên bản và cảnh báo trước | T6.3 |
+| F43 | Đọc `config.plist` bằng bộ đọc plist rồi ghi lại sẽ mất ghi chú và đổi thứ tự các mục | Chỉ thay đúng giá trị trong nội dung file. Mục bị lặp hoặc đọc ra hai nghĩa khác nhau thì chặn, không đoán | T6.4 |
+| F44 | Mỗi lệnh app chạy xong để lại 2 file chưa đóng. Trên Linux, quá khoảng 1350 file mở thì Foundation đọc ra ngoài vùng nhớ khi chạy lệnh, nên `tests/all.sh` dừng giữa chừng. Bản Foundation của macOS không có đoạn code đó | Đóng file ngay khi lệnh kết thúc | T3.1 |
+| F45 | Review PR 3: thư mục thiếu hoặc lặp một mục thì app báo thêm lỗi không có thật, ví dụ bảo điền serial thật dù ổ đã có | Chỉ báo mục đó và những lỗi thật khác. Không báo những gì app sẽ tự ghép | R15 |
+| F46 | Review PR 3: khi serial của cả hai bên đều không dùng được, app chỉ kể mục của thư mục, không nói mục nào trên ổ | Nêu tên mục của từng bên, không nêu giá trị | R16 |
+| F47 | Review PR 3: app chặn `SystemUUID` trống hoặc là `OEM`, và nói `OEM` chỉ chạy trên máy Mac thật. Với `SystemUUID` thì không đúng | Cho qua, theo ý bạn | R17 |
+| F48 | Review PR 3: EFI đang tắt `Automatic` thì OpenCore không dùng serial trên đó, nhưng app vẫn giữ lại mà không hỏi, nên máy đổi serial | Bạn chọn. Serial hai bên giống nhau thì ghi chú ở bước Review | R18 |
+| F49 | Review PR 3: serial bị ghi sai kiểu thì `ocvalidate` in luôn giá trị, và app hiện nguyên câu | Giấu giá trị ngay khi đọc kết quả của `ocvalidate`. Không rõ là mục nào thì cũng giấu | R19 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -181,17 +191,36 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 🟩 | R12 | Không quên EFI đang hỏng (F38) | Log cũ ghi "đã xong" không thay được log của lần ghi hỏng. Sửa xong thì tự quên | |
 | 🟩 | R13 | `ocvalidate` của bản OpenCore cũ (F39) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với file đúng và file sai | Bản 0.6.7 và 0.6.8 chỉ có cho Mac |
 | 🟩 | R14 | Bộ lọc của workflow `screens` (F40) | Push chỉ sửa code ngoài phần giao diện, workflow vẫn chạy (51591391152) | |
+| 🟩 | R15 | Không báo lỗi không có thật (F45) | Mục không đọc rõ đi cùng serial mẫu, cùng `Target` 65, và thiếu `SystemProductName`: chỉ một lỗi, không có menu thừa. `Automatic` tắt vẫn bị báo | |
+| 🟩 | R16 | Nêu tên serial không dùng được trên EFI (F46) | Chỉ `ROM` trên ổ là mẫu thì nói đúng `ROM` | |
+| 🟩 | R17 | Cho qua `SystemUUID` trống hoặc là `OEM` (F47) | Giữ nguyên trên ổ và ghi được, cả USB và SSD. UUID mẫu vẫn bị chặn | Ổ thật |
+| 🟩 | R18 | EFI đang tắt `Automatic` (F48) | Hỏi trước, cả USB và SSD. Review nói rõ OpenCore sẽ bắt đầu dùng serial | |
+| 🟩 | R19 | Giấu serial trong lỗi của `ocvalidate` (F49) | Chạy bản chính thức 0.6.9, 0.8.0, 0.8.1, 1.0.8 với serial sai kiểu, cả khi giá trị xuống dòng hoặc câu bị cắt | |
 
 ## Giai đoạn 5: Đóng gói, thử thật
 
 | | ID | Việc | Cách kiểm tra | Chạy ở |
 |---|---|---|---|---|
 | 🟩 | T5.1 | Đóng gói `.app` kèm `efi-safe`, mtools và giấy phép GPL | Mở được trên macOS 26, chạy đúng khi đường dẫn có dấu cách | **CI** |
-| 🟨 | T5.6 | Workflow `app`: đóng gói để thử, tải từ Artifacts, không cần tag | Tải được app chạy được. Ô thử ghi chạy hết luồng trên ổ ảo | **CI** |
+| 🟩 | T5.6 | Workflow `app`: đóng gói để thử, tải từ Artifacts, không cần tag | Tải được app chạy được. Ô thử ghi chạy hết luồng trên ổ ảo | **CI** |
 | 🟨 | T5.2 | [Hướng dẫn](HUONG_DAN_APP.md) cài và dùng, gồm cách cho phép app không chữ ký | Bạn làm theo được | Bạn |
 | ⬜ | T5.3 | Thử trọn luồng trên USB cứu hộ, gồm cả Restore, theo quy tắc của T0.8 | USB boot được sau khi ghi và sau khi khôi phục | Bạn |
 | ⬜ | T5.4 | Thử trên SSD, chỉ thay đổi nhỏ | Máy boot được | Bạn |
 | ⬜ | T5.5 | Khôi phục SSD từ Backup | Máy boot được, EFI giống hệt Backup | Bạn |
+
+## Giai đoạn 6: Thiết lập riêng của từng ổ
+
+Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3 vì đổi nội dung `config.plist` được ghi vào ổ. Luật nằm ở mục 4 của [kế hoạch](PLAN.md).
+
+| | ID | Việc | Test viết trước | Chạy ở |
+|---|---|---|---|---|
+| 🟩 | T6.1 | Luật cho USB và SSD, serial mẫu, lựa chọn của bạn | Đủ từng dòng của hai bảng ở mục 4. Số serial không có trong mọi mô tả và thông báo lỗi | Tại đây |
+| 🟩 | T6.2 | Ghép vào bản sắp ghi, rồi đọc lại từ chính bản đó để kiểm tra | Ghép sai, hoặc đổi thêm bất cứ gì khác, thì bị chặn | Tại đây |
+| 🟩 | T6.3 | Khôi phục lên SSD thì `Target` về 3 | Không sửa được an toàn thì trả nguyên bản. Không ghi khác với điều đã báo trên màn hình | Tại đây |
+| 🟩 | T6.4 | Sửa đúng giá trị trong nội dung `config.plist` | Giữ nguyên ghi chú, thứ tự, khoảng trắng, ngày sửa. Mục lặp, thiếu, sai kiểu thì bị nêu tên | Tại đây |
+| 🟩 | T6.5 | Dòng thiết lập ở Edit, ghi chú ở Review, câu hỏi và kết quả Restore | Nhãn, lựa chọn, thông báo cho từng trường hợp | Tại đây |
+| 🟩 | T6.6 | Màn hình SwiftUI, thêm 8 màn hình mẫu | Xem từng ảnh, Light và Dark, cả khi cửa sổ hẹp nhất | **CI** (`screens`) |
+| 🟩 | T6.7 | Trọn luồng trên ổ ảo của Mac | Ổ ảo theo luật SSD: ghi và khôi phục xong `Target` là 3, serial còn nguyên. Tại đây còn chạy với công cụ thật và lệnh macOS giả, cho cả USB và SSD | **CI** (`app`, có ô thử ghi) |
 
 ## Mỗi user story được làm ở đâu
 
@@ -210,6 +239,7 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | US-11 App bị tắt khi đang ghi | T1.11 | T2.7, R6 | T0.4, T3.2, R8, R12 | T4.6, R6 |
 | US-12 Khôi phục Backup | T1.10, T4.10 | T2.8, T4.10 | T3.2, T3.9, T4.10, R11 | T4.7, T4.10, R10 |
 | US-13 Xuất, quản lý Backup | T1.10 | T2.9 | T3.9, R4 | T4.2, T4.7 |
+| US-14 Thiết lập riêng của từng ổ | T6.1, R15 đến R18 | T6.2, T6.3 | T6.4, R19 | T6.5, T6.6, R18 |
 
 ## Nhật ký
 
@@ -245,3 +275,10 @@ Bạn duyệt cách sửa và phác thảo ngày 2026-12-24. Test viết trướ
 | 2026-12-24 | PR 1 đã merge vào `main` (31dc548). Lượt `screens` trên `main` (51593993009) đạt, 34 ảnh khớp với lượt đã xem. Môi trường cloud không cho push tag, nên bạn tự tạo tag khi cần. Theo ý bạn, thêm workflow `app` để lấy app thử từ Artifacts, `release` dùng lại phần build của nó. `v0.1.0` chỉ tạo sau khi thử USB đạt |
 | 2026-12-24 | Lượt đầu tiên của workflow `app` (51604806256): **kẹt** ở bước "Build the app" hơn 20 phút, bình thường khoảng 2 phút rưỡi. Vượt cả giới hạn của script lẫn của bước mà không dừng, giống ba job kẹt trước đây (`package`, `guards`, `mounted`). Bước đóng gói đã kẹt 2 trong 5 lần chạy. **Chưa biết nguyên nhân.** Bạn cho phép huỷ và chạy lại một lượt. Giới hạn của cả job giảm từ 70 xuống 35 phút khi không thử ghi |
 | 2026-12-24 | Lượt thứ hai của workflow `app` (51609660502): đạt sau 3 phút rưỡi, bước từng kẹt chỉ mất 1 phút 43 giây với cùng code app. App mở được trên macOS 26 Intel và liệt kê được ổ. Có bản `BaoEFI-0.0.2-caaa5f7` để tải tới 23/1/2027, **chưa qua bài thử ghi**. Danh sách tên nút cho VoiceOver trong log vẫn trống |
+| 2026-12-25 | Theo yêu cầu của bạn, thêm thiết lập riêng của từng ổ (F41 đến F43, US-14, giai đoạn 6). Test viết trước ở từng tầng. Trọn luồng với OpenCore 1.0.8, `ocvalidate`, mtools và `efi-safe` thật chạy hai lượt, một lượt như USB và một lượt như SSD, cả hai bên đều có `Target` là 65. Cố ý làm hỏng code 30 kiểu: 29 kiểu bị bắt ngay, kiểu còn lại cho thấy app chưa chặn một mục bị lặp mà tên viết bằng mã ký tự, đã sửa. Cũng sửa F44. `tests/all.sh` đạt. **Chưa thử trên Mac**: màn hình mới chờ ảnh của workflow `screens`, trọn luồng trên ổ ảo (T6.7) chờ bạn cho phép |
+| 2026-12-25 | Workflow `screens` (51723390966): **fail** ở bước build, chưa có ảnh nào. Trình biên dịch Swift trên Mac bị lỗi khi dịch dấu tích trong menu ở bước Edit. Linux dùng cùng phiên bản 6.3.3 nhưng không gặp, nên không tái hiện được tại đây. Đã đổi sang cách nối mà app đã dùng cho hộp thông báo, cách đó đã biên dịch được trên Mac. Bạn đã cho chạy lại |
+| 2026-12-25 | Workflow `screens` (51724435285): **đạt**, đủ 50 ảnh của 25 màn hình. Đã xem từng ảnh, Light và Dark, cả cửa sổ hẹp nhất: không có chữ bị cắt hay chồng nhau, các dòng mới khớp phác thảo. Ảnh không cho thấy hai chỗ: menu khi đang mở, và ô "Target will be set to 3" ở bước Edit vì nằm dưới phần phải cuộn. Hai chỗ này mới được kiểm tra bằng test, chưa được nhìn trên Mac |
+| 2026-12-25 | Bạn cho chạy workflow `app` với ô thử ghi (51725438964): **đạt** sau 20 phút, 463 test không có lỗi trên macOS 26 Intel. Trên ổ ảo theo luật SSD, cả ổ và thư mục đều có `Target` là 65: ghi xong thì ổ có `Target` là 3 và giữ serial của ổ, khôi phục `EFI/OC` xong thì `config.plist` chỉ khác bản gốc ở `Target`, khôi phục cả phân vùng thì giống từng byte. Có bản `BaoEFI-0.0.4-45c31b1-write-tested` để tải tới 24/1/2027. Luật USB chưa chạy trên Mac, vì ổ ảo không phải USB |
+| 2026-12-25 | Review PR 3 thấy 9 chỗ, đã ghi trong PR. Theo ý bạn, sửa 5 chỗ cần sửa trước khi merge (F45 đến F49) và cho qua `SystemUUID` trống hoặc là `OEM`. 4 chỗ còn lại (bình luận 6 đến 9 trong PR) để sau. Test viết trước và đã thấy fail trước khi sửa. Cố ý làm hỏng 29 kiểu ở phần vừa sửa: 25 kiểu bị bắt ngay, 1 kiểu cần thêm test, 2 kiểu cho thấy điều kiện thừa nên đã bỏ, 1 kiểu không đổi gì trên màn hình. Thử mọi tổ hợp của ổ, thư mục và lựa chọn (1,7 triệu): không có trường hợp nào ghi `Target` khác 3 lên SSD hay ghi serial mẫu. Chạy `ocvalidate` 1.0.8 với 960 serial sai kiểu, đủ mọi độ dài: không lần nào lộ giá trị. **Chưa thử trên Mac** |
+| 2026-12-25 | Workflow `screens` (51736521099): **đạt**, 52 ảnh của 26 màn hình. So với lượt trước: 48 ảnh giống, 2 ảnh đổi đúng chỗ vừa sửa, 2 ảnh mới là bước Review khi EFI đang tắt `Automatic`. Đã xem 4 ảnh này: câu dài tự xuống dòng, không bị cắt, kể cả ở cửa sổ hẹp nhất |
+| 2026-12-25 | Bạn cho chạy workflow `app` với ô thử ghi cho các bản sửa của PR 3 (51737679809): **đạt** sau 22 phút, 478 test không có lỗi trên macOS 26 Intel, gồm ghi và khôi phục trên ổ ảo theo luật SSD. Có bản `BaoEFI-0.0.5-235fab0-write-tested` để tải tới 24/1/2027. Theo ý bạn, đã trả lời và đóng bình luận 1 đến 5, và merge PR 3 khi workflow này đạt |

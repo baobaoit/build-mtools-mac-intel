@@ -23,7 +23,7 @@ struct EditView: View {
                 case .noFolder: ChooseFolder { isChoosingFolder = true }
                 case .reading: ProgressView("Reading and checking your folder").frame(maxWidth: .infinity).padding(60)
                 case .failed(let message): Callout(symbol: "xmark.circle", color: .red, text: message)
-                case .read(let edit): Comparison(edit: edit, openCore: editing.openCore.version)
+                case .read(let edit): Comparison(model: model, edit: edit, openCore: editing.openCore.version)
                 }
             }
         } buttons: {
@@ -89,13 +89,16 @@ private struct FolderBar: View {
 
 /// The changes on the left, the checks on the right.
 private struct Comparison: View {
+    let model: AppModel
     let edit: PreparedEdit
     let openCore: OpenCoreVersion
 
     var body: some View {
+        let list = ChangeList(edit)
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 14) {
-                ChangeTable(list: ChangeList(edit))
+                ChangeTable(model: model, list: list)
+                if let note = Note(list: list) { NoteBox(symbol: "info.circle", color: .blue, note: note) }
                 if !edit.report.problems.isEmpty { ProblemBox(problems: edit.report.problems) }
                 if !edit.unusedBrokenFiles.isEmpty {
                     Callout(symbol: "exclamationmark.triangle", color: .orange, text: "Empty or damaged, but not used by config.plist, so they are not copied: \(names(edit.unusedBrokenFiles))")
@@ -107,7 +110,7 @@ private struct Comparison: View {
             .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Checks").font(.headline)
-                StepBox(steps: ProgressStep.checks(edit.report, openCore: openCore))
+                StepBox(steps: ProgressStep.checks(edit, openCore: openCore))
             }
             .frame(width: 250)
         }
@@ -119,6 +122,7 @@ private struct Comparison: View {
 }
 
 private struct ChangeTable: View {
+    let model: AppModel
     let list: ChangeList
     /// The groups that the person opened or closed.
     @State private var toggled: Set<String> = []
@@ -130,12 +134,19 @@ private struct ChangeTable: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             if let config = list.config {
+                let isOpen = list.startsWithSettingsOpen != toggled.contains(config.name)
                 Divider()
-                ChangeRow(row: config, symbol: "doc.text")
+                GroupHeader(title: config.name, details: "Drive-specific settings", result: config.result, tone: config.tone, isOpen: isOpen) { toggle(config.name) }
+                if isOpen {
+                    ForEach(list.settings) { setting in
+                        Divider()
+                        SettingRow(model: model, row: setting)
+                    }
+                }
             }
             ForEach(list.groups) { group in
                 Divider()
-                GroupHeader(group: group, isOpen: isOpen(group)) { toggled.formSymmetricDifference([group.id]) }
+                GroupHeader(title: group.title, details: group.count, result: group.summary, tone: group.tone, isOpen: isOpen(group)) { toggle(group.id) }
                 if isOpen(group) {
                     ForEach(group.rows) { row in
                         Divider()
@@ -151,6 +162,10 @@ private struct ChangeTable: View {
     private func isOpen(_ group: ChangeList.Group) -> Bool {
         list.startsOpen(group) != toggled.contains(group.id)
     }
+
+    private func toggle(_ id: String) {
+        toggled.formSymmetricDifference([id])
+    }
 }
 
 private struct Columns<Item: View, OnEFI: View, InFolder: View, Result: View>: View {
@@ -164,7 +179,7 @@ private struct Columns<Item: View, OnEFI: View, InFolder: View, Result: View>: V
             item.frame(maxWidth: .infinity, alignment: .leading)
             onEFI.frame(width: 64, alignment: .leading)
             inFolder.frame(width: 64, alignment: .leading)
-            result.frame(width: 118, alignment: .trailing)
+            result.frame(width: 126, alignment: .trailing)
         }
         .lineLimit(1)
         .padding(.horizontal, 12)
@@ -191,8 +206,81 @@ private struct ChangeRow: View {
     }
 }
 
+/// A setting in config.plist that belongs to the drive.
+private struct SettingRow: View {
+    @Bindable var model: AppModel
+    let row: ChangeList.Setting
+
+    var body: some View {
+        if row.options.isEmpty {
+            columns { Text(row.result).fontWeight(weight).foregroundStyle(row.tone.color) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+        } else {
+            columns { menu }
+        }
+    }
+
+    private func columns<Result: View>(@ViewBuilder result: () -> Result) -> some View {
+        Columns {
+            Label {
+                // The name is worth more than where the setting is.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(row.name)
+                        Text(row.details).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(row.name)
+                }
+            } icon: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .accessibilityHidden(true)
+        } onEFI: {
+            Text(row.onEFI).foregroundStyle(.secondary).accessibilityHidden(true)
+        } inFolder: {
+            Text(row.inFolder).accessibilityHidden(true)
+        } result: {
+            result()
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            ForEach(row.options) { option in
+                // Shows a checkmark at the current one.
+                Toggle(option.title, isOn: $model[uses: option.source, for: row.setting]).disabled(!option.isUsable)
+            }
+        } label: {
+            // With its own colors and the plain style, like the menu of a backup.
+            HStack(spacing: 4) {
+                Text(row.result).fontWeight(weight)
+                Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }
+            .foregroundStyle(row.tone.color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(row.tone.color.opacity(0.12), in: .rect(cornerRadius: 6))
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        // As high as the other rows.
+        .padding(.vertical, -2)
+        .accessibilityLabel(label)
+    }
+
+    private var weight: Font.Weight { row.tone == .neutral ? .regular : .semibold }
+    private var label: String { "\(row.name), on EFI: \(row.onEFI), in folder: \(row.inFolder), \(row.result)" }
+}
+
 private struct GroupHeader: View {
-    let group: ChangeList.Group
+    let title: String
+    let details: String
+    let result: String
+    let tone: Tone
     let isOpen: Bool
     let toggle: @MainActor () -> Void
 
@@ -200,10 +288,10 @@ private struct GroupHeader: View {
         Button(action: toggle) {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(isOpen ? 90 : 0)).foregroundStyle(.secondary).frame(width: 16)
-                Text(group.title).fontWeight(.semibold)
-                Text(group.count).foregroundStyle(.secondary)
+                Text(title).fontWeight(.semibold)
+                Text(details).foregroundStyle(.secondary)
                 Spacer()
-                Text(group.summary).fontWeight(group.tone == .neutral ? .regular : .semibold).foregroundStyle(group.tone.color)
+                Text(result).fontWeight(tone == .neutral ? .regular : .semibold).foregroundStyle(tone.color)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -211,7 +299,7 @@ private struct GroupHeader: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(group.title), \(group.count), \(group.summary)")
+        .accessibilityLabel("\(title), \(details), \(result)")
         .accessibilityValue(isOpen ? "Open" : "Closed")
     }
 }

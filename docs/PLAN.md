@@ -3,14 +3,14 @@
 | | |
 |---|---|
 | Trạng thái | **Đã duyệt** ngày 2026-12-24 |
-| Cập nhật | 2026-12-24 |
+| Cập nhật | 2026-12-25 |
 | Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), [TASKS.md](TASKS.md) |
 
 ## 1. Mục tiêu
 
 Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân vùng EFI mà không mount EFI, và không để lại EFI hỏng khi có lỗi.
 
-**Không làm trong bản đầu:** sửa nội dung `config.plist`, nâng cấp OpenCore, tự tải kext, hỗ trợ Vault, USB định dạng MBR, phát hành cho người khác.
+**Không làm trong bản đầu:** sửa nội dung `config.plist` (trừ các thiết lập riêng của từng ổ ở mục 4), nâng cấp OpenCore, tự tải kext, hỗ trợ Vault, USB định dạng MBR, phát hành cho người khác.
 
 ## 2. Những gì đã chốt
 
@@ -36,6 +36,11 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D18 | Khôi phục mặc định chỉ thay `EFI/OC`. Chỉ khi cả phân vùng hỏng mới khôi phục cả phân vùng, và phải hỏi lại (mục 4) |
 | D19 | Backup, bản xuất ra và log được ép xuống hẳn ổ đĩa. Backup không có mặt trong danh sách khi chưa ép xong |
 | D20 | GitHub chỉ dùng cho hai việc: chụp ảnh giao diện, và đóng gói sản phẩm cuối. Mọi test không cần Mac chạy tại chỗ trên Linux (mục 9) |
+| D21 | Một số thiết lập trong `config.plist` thuộc về ổ, không thuộc về thư mục: `Target`, `ApplePanic` và 4 mục serial. App ghép chúng vào bản sắp ghi theo bảng ở mục 4. Thư mục của bạn không bao giờ bị sửa |
+| D22 | Có hai luật: ổ nối bằng USB dùng để tìm lỗi boot nên theo thư mục. Mọi ổ khác, kể cả ổ ngoài không phải USB, theo luật SSD |
+| D23 | Trên SSD, `Target` luôn là 3 để OpenCore không ghi file log. Không có lựa chọn khác. Muốn tìm lỗi boot thì dùng USB |
+| D24 | Bản sắp ghi còn serial mẫu, serial trống, hoặc `PlatformInfo → Automatic` tắt: **chặn ghi**. Riêng `SystemUUID` trống hoặc là `OEM` thì cho qua. App không bao giờ hiện hay ghi lại số serial |
+| D25 | Khôi phục lên SSD ưu tiên máy chạy lại được: `Target` về 3 nếu sửa được an toàn, không thì trả đúng nguyên bản và báo trước |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -56,7 +61,7 @@ Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai 
 | Vùng | Trách nhiệm | Khái niệm chính |
 |---|---|---|
 | **EFI Safety** | Chép, sao lưu, ghi, khôi phục | `EFIPartition`, `Backup`, `EditSession`, `WriteOutcome` |
-| **OpenCore Rules** | Hiểu nội dung EFI và quyết định thay đổi | `OpenCoreVersion`, `SourceFolder`, `ConfigDeclarations`, `ChangePlan`, `CheckReport` |
+| **OpenCore Rules** | Hiểu nội dung EFI và quyết định thay đổi | `OpenCoreVersion`, `SourceFolder`, `ConfigDeclarations`, `DriveSettings`, `ChangePlan`, `CheckReport` |
 
 ### Từ vựng chung
 
@@ -69,6 +74,7 @@ Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai 
 | Change Plan | Danh sách thay đổi: Replace, Update, Add, Remove, Keep, Unchanged, Blocked |
 | Check Report | Kết quả mọi kiểm tra. Có một lỗi là không được ghi |
 | Edit Session | Một lần làm việc, từ Copy đến Write, trên một phân vùng |
+| Drive Settings | Các thiết lập trong `config.plist` thuộc về ổ, và mỗi thiết lập lấy từ đâu |
 
 ### Luật bất biến (mỗi luật phải có test)
 
@@ -77,6 +83,7 @@ Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai 
 3. Đọc lại Source Folder thì kết quả kiểm tra cũ hết hiệu lực.
 4. Edit Session chỉ ghi được vào đúng phân vùng đã chép ra.
 5. Sau khi ghi xong, Edit Session kết thúc. Muốn sửa tiếp phải Copy lại.
+6. Ổ đổi cách nối (từ USB sang kiểu khác, hoặc ngược lại) sau khi Copy thì không ghi được, vì luật đã khác.
 
 ## 4. Luật thay đổi file
 
@@ -116,6 +123,31 @@ Kext được tính là đã khai báo nếu chính nó hoặc bất kỳ kext c
 
 Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` hay `EFI/Microsoft`, không được nhắc tới.
 
+**Thiết lập riêng của từng ổ trong `config.plist`**
+
+| Thiết lập | Ổ USB | SSD và mọi ổ không phải USB |
+|---|---|---|
+| `Misc → Debug → Target` | Theo thư mục | Luôn là 3 |
+| `Misc → Debug → ApplePanic` | Theo thư mục | Giữ của EFI |
+| `PlatformInfo → Generic`: `MLB`, `ROM`, `SystemSerialNumber`, `SystemUUID` | Giữ của EFI | Giữ của EFI |
+| Mọi thứ khác | Theo thư mục | Theo thư mục |
+
+- Khi hai bên khác nhau và đều dùng được, bạn đổi được nguồn ngay trên dòng đó, trừ `Target` trên SSD. Bốn mục serial luôn đi cùng nhau. Bấm Reload thì mọi lựa chọn trở về như bảng trên.
+- `Target` là tổng của nhiều số, 1 bật log và 64 ghi log ra file. Vì vậy 65 ghi file, 3 chỉ hiện lên màn hình.
+- App chỉ thay đúng giá trị đó trong nội dung file. Ghi chú, thứ tự và khoảng trắng giữ nguyên. Sau khi chép vào bản sắp ghi, app đọc lại từ đó, so các thiết lập này với điều bạn đã thấy, và so phần còn lại với thư mục.
+
+| Trường hợp | Kết quả |
+|---|---|
+| Không đọc được `ApplePanic` hoặc serial trên EFI | Dừng, bạn chọn |
+| Thư mục có `SystemProductName` khác với EFI | Dừng, bạn chọn dùng serial nào |
+| Serial trên EFI không dùng được, thư mục có serial thật | Dừng, bạn chọn |
+| EFI có `PlatformInfo → Automatic` tắt hoặc không có, thư mục có serial khác | Dừng, bạn chọn. OpenCore đang bỏ qua serial trên EFI đó, nên giữ lại cũng làm máy đổi serial. Nếu serial hai bên giống nhau thì không hỏi, chỉ ghi chú ở bước Review |
+| Bản sắp ghi có serial mẫu, hoặc `MLB`, `ROM`, `SystemSerialNumber` trống hay là `OEM` | **Blocked**. Khi cả hai bên đều không dùng được thì nêu tên mục cần sửa của từng bên |
+| `SystemUUID` trống hay là `OEM` | Cho qua. OpenCore dùng UUID có sẵn của máy, nên ổ vẫn chạy như trước |
+| Thư mục có `PlatformInfo → Automatic` tắt hoặc không có | **Blocked**, vì khi đó OpenCore không dùng 4 mục serial này |
+| Một trong các mục trên bị thiếu hoặc lặp lại trong thư mục, hoặc sai kiểu | **Blocked**, nêu tên mục. App không đoán giá trị nào được dùng, và chưa ghép gì. Vì vậy không báo thêm những gì app sẽ tự ghép sau khi bạn sửa xong |
+| SSD mà bản sắp ghi có `Target` khác 3 | **Blocked**. Đây là lớp kiểm tra thứ hai, bình thường không xảy ra |
+
 **Khôi phục**
 
 | Tình trạng EFI hiện tại | Kết quả |
@@ -127,9 +159,14 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 | Hai lần đọc khác nhau | Dừng. Không tự chuyển sang cả phân vùng |
 | Lần ghi trước đã làm hỏng, và giờ không đọc được | Vẫn ghi cả phân vùng, rồi đọc lại để so |
 
-File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi có file rỗng.
+File trong Backup được ghi lại đúng như lúc sao lưu, kể cả khi có file rỗng. Riêng `Target` khi khôi phục lên ổ không phải USB:
 
-**Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục, không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, `ocvalidate` không báo lỗi.
+| Khôi phục | `Target` trong Backup khác 3 |
+|---|---|
+| Chỉ `EFI/OC` | Đặt về 3, báo trước và sau khi ghi. Không sửa được an toàn thì trả đúng nguyên bản và cảnh báo trước khi ghi |
+| Cả phân vùng | Trả đúng nguyên bản. Xong thì báo `Target` là bao nhiêu và có nút **Set to 3…**, nút này khôi phục lại `EFI/OC` của chính Backup đó |
+
+**Kiểm tra bắt buộc trước khi ghi:** hệ thống file sạch, file khớp từng byte với thư mục (`config.plist` khớp trừ các thiết lập riêng của ổ), không có file rỗng hay plist hỏng, mọi kext, ACPI, driver, tool được khai báo đều tồn tại, `OpenRuntime.efi` cùng phiên bản OpenCore, Vault tắt, không có serial mẫu, `Target` hợp với ổ, `ocvalidate` không báo lỗi.
 
 ## 5. Cách viết code
 
@@ -248,3 +285,7 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q15 | Phát hành thế nào | Tag tạo bản nháp trong Releases chỉ bạn thấy. Đánh số theo mục 9 |
 | Q16 | Test `crash` và `clone` trên Mac | Bỏ, chỉ chạy trên Linux |
 | Q17 | Lấy app để thử khi chưa có tag | Workflow `app`, tải từ Artifacts, giữ 30 ngày. Có ô bật bài thử ghi trên ổ ảo |
+| Q18 | `Target`, `ApplePanic` và serial khác nhau giữa SSD, USB và thư mục | Giữ theo ổ đích, chặn ghi khi còn serial mẫu. SSD chỉ được ghi `Target` là 3 |
+| Q19 | Khôi phục Backup của SSD có `Target` là 65 | Về 3 nếu làm được, nếu không thì chấp nhận 65 |
+| Q20 | Ổ ngoài không phải USB | Giống SSD trong máy |
+| Q21 | `SystemUUID` trống hoặc là `OEM` | Cho qua |

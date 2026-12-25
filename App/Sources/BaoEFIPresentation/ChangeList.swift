@@ -44,8 +44,38 @@ public struct ChangeList: Hashable, Sendable {
         }
     }
 
+    /// A line below config.plist: a setting that belongs to the drive.
+    public struct Setting: Hashable, Sendable, Identifiable {
+        public struct Option: Hashable, Sendable, Identifiable {
+            public let source: DriveSettingSource
+            public let title: String
+            public let isUsable: Bool
+
+            public var id: DriveSettingSource { source }
+        }
+
+        public let setting: DriveSetting
+        public let name: String
+        /// Where it is in config.plist, or what it consists of.
+        public let details: String
+        public let onEFI: String
+        public let inFolder: String
+        public let result: String
+        public let tone: Tone
+        /// Empty if there is nothing to choose.
+        public let options: [Option]
+
+        public var id: DriveSetting { setting }
+    }
+
     /// Nil only if config.plist is neither in the folder nor on the EFI.
     public let config: Row?
+    /// The settings of the drive in config.plist.
+    public let settings: [Setting]
+    /// `Target` gets a value that is not the one of the EFI, whatever the folder has.
+    let setsTarget: Bool
+    /// For Review: which settings are not simply those of the folder. Nil if there are none.
+    public let settingsNote: String?
     /// ACPI, Drivers and Kexts, without the empty ones.
     public let groups: [Group]
     /// Only what will be written.
@@ -57,6 +87,9 @@ public struct ChangeList: Hashable, Sendable {
     public init(_ edit: PreparedEdit) {
         let rows = edit.plan.changes.map { Self.row($0, in: edit) }
         config = rows.first { $0.path == Self.configFile }
+        settings = DriveSetting.allCases.map { Setting($0, in: edit) }
+        setsTarget = if case .setTo = edit.settings.result(of: .target) { true } else { false }
+        settingsNote = edit.settings.note
         groups = ["ACPI", "Drivers", "Kexts"].compactMap { title in
             let inside = rows.filter { $0.path.isInside(EFIPath(title)) }
             return inside.isEmpty ? nil : Group(title: title, rows: inside)
@@ -78,6 +111,11 @@ public struct ChangeList: Hashable, Sendable {
         hasProblems ? group.tone == .problem : group.tone != .neutral
     }
 
+    /// The same goes for the settings below config.plist.
+    public var startsWithSettingsOpen: Bool {
+        settings.contains { hasProblems ? $0.tone == .problem : $0.result != Self.label(of: .unchanged).0 }
+    }
+
     private static let configFile = EFIPath("config.plist")
 
     private static func row(_ change: ChangePlan.Change, in edit: PreparedEdit) -> Row {
@@ -93,7 +131,7 @@ public struct ChangeList: Hashable, Sendable {
         return Row(path: change.path, onEFI: old, inFolder: new, result: result, tone: tone, details: details)
     }
 
-    private static func label(of action: ChangePlan.Action) -> (String, Tone) {
+    fileprivate static func label(of action: ChangePlan.Action) -> (String, Tone) {
         switch action {
         case .replace: ("Replace", .change)
         case .update: ("Update", .change)
@@ -133,8 +171,101 @@ private extension Problem {
     func belongs(to row: EFIPath) -> Bool {
         if let path { return path == row || path.isInside(row) }
         switch self {
-        case .ocvalidate, .vaultEnabled: return row == EFIPath("config.plist")
-        default: return false
+        case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized: return false
+        // The rest is about what config.plist says.
+        default: return row == EFIPath("config.plist")
         }
+    }
+
+    /// Whether the problem should mark the row of this setting.
+    func belongs(to setting: DriveSetting) -> Bool {
+        switch self {
+        case .sampleSerials, .noSerials, .automaticIsOff, .noRealSerials, .otherModel, .unusableSerialsOnEFI, .unusedSerialsOnEFI: setting == .serials
+        case .unreadableOnEFI(let settings): settings.contains(setting)
+        // The model and Automatic decide what the serial numbers mean.
+        case .unclearSettings(let keys): keys.contains { ($0.setting ?? .serials) == setting }
+        case .targetIsNot3: setting == .target
+        case .ocvalidateOnKept(_, let kept): kept == setting
+        default: false
+        }
+    }
+}
+
+// MARK: Settings of the drive
+
+private extension ChangeList.Setting {
+    init(_ setting: DriveSetting, in edit: PreparedEdit) {
+        let settings = edit.settings
+        self.setting = setting
+        name = setting.name
+        details = setting == .serials ? "4 settings" : "Misc → Debug"
+        let onEFI = settings.onEFI.text(for: setting), inFolder = settings.inFolder.text(for: setting)
+        self.onEFI = onEFI
+        self.inFolder = inFolder
+        options = settings.options(for: setting).map { option in
+            let isEFI = option.source == .efi, value = isEFI ? onEFI : inFolder
+            let remark = value == DriveValues.hidden ? "" : " (\(setting == .serials ? value.lowercased() : value))"
+            return Option(source: option.source, title: (isEFI ? "Keep from EFI" : "Use folder") + remark, isUsable: option.isUsable)
+        }
+
+        let result = settings.result(of: setting), problems = edit.report.problems.count { $0.belongs(to: setting) }
+        (self.result, tone) = switch result {
+        case .undecided: ("Choose…", .problem)
+        case _ where problems > 0: (ChangeList.count(problems, "problem"), .problem)
+        case .unchanged: ("Unchanged", .neutral)
+        case .keep: ("Keep from EFI", .neutral)
+        case .useFolder: ("Use folder", .change)
+        case .setTo(let value): ("Set to \(value)", .change)
+        // Its problem was not found, because the checks could not run.
+        case .unusable: ("Not checked", .problem)
+        }
+    }
+}
+
+private extension DriveSetting {
+    var name: String {
+        switch self {
+        case .target: "Target"
+        case .applePanic: "ApplePanic"
+        case .serials: "Serial numbers"
+        }
+    }
+}
+
+private extension DriveValues {
+    static let hidden = "Hidden", unknown = "–"
+
+    func text(for setting: DriveSetting) -> String {
+        switch setting {
+        case .target: target.map(String.init) ?? Self.unknown
+        case .applePanic: applePanic.map { $0 ? "On" : "Off" } ?? Self.unknown
+        case .serials: serials.map { !$0.sampleKeys.isEmpty ? "Sample" : !$0.emptyKeys.isEmpty ? "Empty" : Self.hidden } ?? Self.unknown
+        }
+    }
+}
+
+private extension DriveSettings {
+    var note: String? {
+        var sentences: [String] = []
+        if case .setTo(let value) = result(of: .target) {
+            let other = inFolder.target != value ? "folder has \(inFolder.text(for: .target))" : onEFI.target.map { "EFI has \($0)" }
+            sentences.append("Target set to \(value)" + (other.map { " (\($0))" } ?? ""))
+        }
+        func list(_ source: DriveSettingSource, _ intro: String) {
+            let settings = DriveSetting.allCases.filter { setting in
+                // That a USB drive takes these from the folder is nothing special.
+                self.source(of: setting) == source && !(source == .folder && kind == .usb && setting != .serials)
+            }
+            let (from, other, place) = source == .efi ? (onEFI, inFolder, "folder") : (inFolder, onEFI, "EFI")
+            let names = settings.map { $0 == .serials ? "serial numbers" : "\($0.name) \(from.text(for: $0)) (\(place) has \(other.text(for: $0)))" }
+            if !names.isEmpty { sentences.append("\(intro): \(names.joined(separator: ", "))") }
+        }
+        list(.efi, "Kept from the EFI")
+        list(.folder, "From the folder")
+        // Even the same serial numbers are new to this Mac then. A folder without Automatic is never written.
+        if onEFI.serials != nil, !onEFI.isAutomatic {
+            sentences.append("Automatic turned on (EFI has it off), so OpenCore will use the serial numbers")
+        }
+        return sentences.isEmpty ? nil : sentences.joined(separator: ". ")
     }
 }

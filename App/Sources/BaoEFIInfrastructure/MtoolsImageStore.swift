@@ -30,6 +30,16 @@ public struct MtoolsImageStore: ImageStore {
         }
     }
 
+    public func configFile(in image: Image) async throws -> ConfigFile? {
+        let files = try await mtools(image).extractAll()
+        guard let openCore = Self.openCoreFolder(in: files.url), let config = try Self.configFile(in: openCore) else { return nil }
+        return try await ConfigFile(Data(contentsOf: config))
+    }
+
+    private static func configFile(in openCore: URL) throws -> URL? {
+        try FileManager.default.contentsOfDirectory(atPath: openCore.path).first { EFIPath($0) == FolderReader.configFile }.map { openCore.appending(path: $0) }
+    }
+
     public func kextVersions(in image: Image) async throws -> [EFIPath: String] {
         let files = try await mtools(image).extractAll()
         guard let openCore = Self.openCoreFolder(in: files.url) else { return [:] }
@@ -76,7 +86,7 @@ public struct MtoolsImageStore: ImageStore {
         try? FileManager.default.removeItem(at: folders.image(.workingCopy(backup)))
     }
 
-    public func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, toWorkingCopyOf backup: Backup) async throws(ApplyFailure) {
+    public func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, config: ConfigFile, toWorkingCopyOf backup: Backup) async throws(ApplyFailure) {
         do {
             let image = mtools(.workingCopy(backup))
             // Old files go first: this makes room, and leaves nothing of an old kext inside the new one.
@@ -84,7 +94,7 @@ public struct MtoolsImageStore: ImageStore {
                 try await image.delete("\(Self.openCoreFolder)/\(change.path)")
             }
 
-            try await add(newFiles(changes, from: folder), to: image)
+            try await add(newFiles(changes, from: folder, config: config), to: image)
             try await checkRest(of: backup)
         } catch let failure as ApplyFailure {
             throw failure
@@ -93,7 +103,7 @@ public struct MtoolsImageStore: ImageStore {
         }
     }
 
-    public func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup) async throws(ApplyFailure) {
+    public func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup, config: ConfigFile?) async throws(ApplyFailure) {
         do {
             // The files of the backup are put back as they were, also hidden and empty ones.
             let files = try await mtools(.original(backup)).extractAll(), stage = try TemporaryFolder()
@@ -101,6 +111,7 @@ public struct MtoolsImageStore: ImageStore {
             guard let openCore = Self.openCoreFolder(in: files.url) else { throw ApplyFailure.other("There is no EFI/OC in the backup.") }
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: openCore, to: target)
+            if let config, let file = try Self.configFile(in: target) { try Self.write(config, to: file, datedLike: file) }
 
             let image = mtools(.workingCopy(current)), before = try await image.extractAll()
             if Self.openCoreFolder(in: before.url) != nil { try await image.delete(Self.openCoreFolder) }
@@ -122,7 +133,7 @@ public struct MtoolsImageStore: ImageStore {
     }
 
     /// Collects the files to add on this Mac's disk, in the same layout as on the EFI.
-    private func newFiles(_ changes: [ChangePlan.Change], from folder: FolderPath) throws -> TemporaryFolder {
+    private func newFiles(_ changes: [ChangePlan.Change], from folder: FolderPath, config: ConfigFile) throws -> TemporaryFolder {
         let paths = changes.filter { $0.action != .remove }.map(\.path)
         let stage = try TemporaryFolder()
         let target = stage.url.appending(path: Self.openCoreFolder)
@@ -136,9 +147,19 @@ public struct MtoolsImageStore: ImageStore {
         for path in source.files where isNew(path) {
             let file = target.appending(path: path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: source.url(of: path), to: file)
+            if EFIPath(path) == FolderReader.configFile {
+                try Self.write(config, to: file, datedLike: source.url(of: path))
+            } else {
+                try FileManager.default.copyItem(at: source.url(of: path), to: file)
+            }
         }
         return stage
+    }
+
+    private static func write(_ config: ConfigFile, to file: URL, datedLike original: URL) throws {
+        let date = try FileManager.default.attributesOfItem(atPath: original.path)[.modificationDate]
+        try Data(config.bytes).write(to: file, options: .atomic)
+        if let date { try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path) }
     }
 
     /// The space that files and folders take on FAT, rounded up to whole clusters.

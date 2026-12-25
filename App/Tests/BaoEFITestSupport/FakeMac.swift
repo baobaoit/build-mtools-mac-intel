@@ -2,7 +2,7 @@ import BaoEFIApplication
 import BaoEFIDomain
 
 /// Stands in for the whole outside world and records every call in order.
-actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFolderReader, ReleaseCatalogSource, Validator, TimeSource, Preferences {
+actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor, PreparedFolderReader, ReleaseCatalogSource, Validator, TimeSource, Preferences {
     struct Failure: Error, Equatable {}
 
     private(set) var calls: [String] = []
@@ -129,28 +129,80 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
         case .workingCopy: return try tree(working)
         }
     }
+    func configFile(in image: Image) async throws -> ConfigFile? {
+        let config = try await contents(of: image)[EFIPath("config.plist")].map(Self.configFile)
+        if let configOnImage, image.isWorkingCopy { return Self.configFile(configOnImage) }
+        return config
+    }
     func makeWorkingCopy(of backup: Backup) async throws { record("fresh working copy"); working = efi }
-    func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, toWorkingCopyOf backup: Backup) async throws(ApplyFailure) {
+    func apply(_ changes: [ChangePlan.Change], from folder: FolderPath, config: ConfigFile, toWorkingCopyOf backup: Backup) async throws(ApplyFailure) {
         record("apply \(changes.map(\.path.name))")
         if let applyFailure { throw applyFailure }
         for change in changes {
             working = working.filter { EFIPath($0.key) != change.path && !EFIPath($0.key).isInside(change.path) }
             guard change.action != .remove else { continue }
             for (path, digest) in folderFiles where EFIPath(path) == change.path || EFIPath(path).isInside(change.path) { working[path] = digest }
+            if change.path == EFIPath("config.plist") { working["config.plist"] = config.digest.description }
         }
         if let sabotage { working = sabotage }
     }
-    func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup) async throws(ApplyFailure) {
+    func replaceOpenCore(inWorkingCopyOf current: Backup, with backup: Backup, config: ConfigFile?) async throws(ApplyFailure) {
         record("replace EFI/OC with \(backup.id)")
         if let applyFailure { throw applyFailure }
-        working = sabotage ?? backupFiles[backup.id] ?? [:]
+        working = backupFiles[backup.id] ?? [:]
+        if let config { working["config.plist"] = config.digest.description }
+        if let sabotage { working = sabotage }
     }
     var versionsOnEFI: [EFIPath: String] = [:]
     func kextVersions(in image: Image) async throws -> [EFIPath: String] { versionsOnEFI }
-    func fileSystemError(in image: Image) async throws -> String? { record("check file system"); return fileSystemMessage }
+    var cannotCheckFileSystem = false
+    func fileSystemError(in image: Image) async throws -> String? {
+        record("check file system")
+        if cannotCheckFileSystem { throw Failure() }
+        return fileSystemMessage
+    }
     func damagedFiles(in image: Image) async throws -> [EFIPath] { record("check files of \(image.isWorkingCopy ? "working copy" : "backup")"); return damaged }
     func digest(of image: Image) async -> FileDigest? { imageDigest }
-    func deleteWorkingCopy(of backup: Backup) async { record("delete working copy"); working = [:] }
+    /// To look at it after the write.
+    var keepsWorkingCopy = false
+    func deleteWorkingCopy(of backup: Backup) async { record("delete working copy"); if !keepsWorkingCopy { working = [:] } }
+
+    // config.plist. In the tests, its digest stands for its contents.
+    struct Config: Equatable {
+        /// Everything but the settings of the drive.
+        var rest: String
+        var values: DriveValues
+    }
+    /// By digest. A config.plist that is not here has the usual settings.
+    var configs: [String: Config] = [:]
+    /// What is really on the image, if it should differ from what its digest says.
+    var configOnImage: FileDigest?
+    var editingFails = false
+    /// If the editor also changes something it should not.
+    var editorIsCareless = false
+    private static func configFile(_ digest: FileDigest) -> ConfigFile { ConfigFile(bytes: Array(digest.description.utf8), digest: digest) }
+    private func config(_ file: ConfigFile) -> Config { configs[file.digest.description] ?? Config(rest: file.digest.description, values: .usual) }
+    /// Of the working copy, as it was planned.
+    var configOnCopy: Config? { working["config.plist"].map { config(Self.configFile(FileDigest($0))) } }
+    func values(in config: ConfigFile) async -> DriveValues { self.config(config).values }
+    func isSame(_ config: ConfigFile, as other: ConfigFile) async -> Bool { self.config(config).rest == self.config(other).rest }
+    func replacing(_ values: [DriveKey: NewConfigValue], in file: ConfigFile) async throws -> ConfigFile {
+        if editingFails { throw Failure() }
+        func source(_ key: DriveKey, _ old: DriveValues) -> DriveValues {
+            if case .copied(let other) = values[key] { config(other).values } else { old }
+        }
+        var new = config(file)
+        let target = if case .number(let number) = values[.target] { number } else { source(.target, new.values).target }
+        new.values = DriveValues(
+            target: target, applePanic: source(.applePanic, new.values).applePanic, serials: source(.serialNumber, new.values).serials,
+            model: new.values.model, isAutomatic: new.values.isAutomatic, unclearKeys: new.values.unclearKeys
+        )
+        if editorIsCareless { new.rest += "x" }
+        // The same contents have the same digest.
+        let digest = configs.first { $0.value == new }?.key ?? "\(file.digest)e\(configs.count)"
+        configs[digest] = new
+        return Self.configFile(FileDigest(digest))
+    }
 
     // Prepared folder
     var folderFiles: [String: String] = [:]
@@ -161,7 +213,9 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
         record("read folder")
         await pause(at: "read folder")
         if let unreadableFolder { throw unreadableFolder }
-        do { return PreparedFolder(files: try tree(folderFiles), config: config, kextVersions: versionsInFolder) } catch { throw UnreadableFolder(.noConfigPlist) }
+        do { return PreparedFolder(
+            files: try tree(folderFiles), config: config, configFile: Self.configFile(FileDigest(folderFiles["config.plist"] ?? "")), kextVersions: versionsInFolder
+        ) } catch { throw UnreadableFolder(.noConfigPlist) }
     }
 
     // OpenCore releases and ocvalidate
@@ -199,6 +253,24 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, PreparedFold
     // Time
     func now() async -> Timestamp { Timestamp(secondsSince1970: 1_798_000_000) }
     func waitBeforeAskingAgain() async throws { record("wait") }
+}
+
+extension DriveValues {
+    /// Of a drive that needs nothing special: fine on every drive, and the same everywhere.
+    static let usual = with()
+
+    static func with(
+        target: Int? = 3, applePanic: Bool? = true, serials: SerialNumbers? = .mine, model: String? = "MacBookPro16,2", automatic: Bool = true, unclear: [DriveKey] = []
+    ) -> DriveValues {
+        DriveValues(target: target, applePanic: applePanic, serials: serials, model: model, isAutomatic: automatic, unclearKeys: unclear)
+    }
+}
+
+/// All made up, or the samples of OpenCore.
+extension SerialNumbers {
+    static let sample = SerialNumbers(mlb: "M0000000000000001", rom: [0x11, 0x22, 0x33, 0x44, 0x55, 0x66], serialNumber: "W00000000001", uuid: "00000000-0000-0000-0000-000000000000")
+    static let mine = SerialNumbers(mlb: "C02TESTTESTTEST01", rom: [0, 1, 2, 3, 4, 5], serialNumber: "C02TESTTEST1", uuid: "11111111-2222-4333-8444-555555555555")
+    static let others = SerialNumbers(mlb: "C02OTHEROTHEROT02", rom: [6, 7, 8, 9, 10, 11], serialNumber: "C02OTHEROTH2", uuid: "66666666-7777-4888-9999-000000000000")
 }
 
 extension Image {

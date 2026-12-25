@@ -19,6 +19,18 @@ struct CheckReportTests {
         .openRuntimeMismatch(EFIPath("Drivers/OpenRuntime.efi"), found: OpenCoreVersion("1.0.5"), needed: OpenCoreVersion("1.0.8")!),
         .vaultEnabled,
         .ocvalidate("Kernel->Add[0] is wrong"),
+        .sampleSerials([.mlb, .rom]),
+        .noSerials([.rom]),
+        .automaticIsOff,
+        .otherModel(onEFI: "MacBookPro16,2", inFolder: "MacBookPro16,4"),
+        .noRealSerials(onEFI: [.rom], inFolder: [.mlb, .rom]),
+        .unusableSerialsOnEFI([.rom]),
+        .unusedSerialsOnEFI,
+        .unreadableOnEFI([.applePanic, .serials]),
+        .unclearSettings([.target]),
+        .targetIsNot3,
+        .ocvalidateOnKept("PlatformInfo->Generic->SystemUUID is borked", .serials),
+        .ocvalidateOnKept("Misc->Debug->Target has unknown bits set!", .target),
     ]
 
     @Test("Passes when every check ran and found nothing")
@@ -61,6 +73,39 @@ struct CheckReportTests {
     ])
     func adviceForUncopiedFiles(problem: Problem) {
         #expect(!problem.fix.contains("your folder"))
+    }
+
+    @Test("Problems with the settings of the drive say which ones, and what to do", arguments: [
+        (Problem.sampleSerials([.mlb, .rom, .serialNumber, .uuid]), "config.plist has sample serial numbers",
+         "Still sample values: MLB, ROM, SystemSerialNumber, SystemUUID. Enter the real ones in config.plist, then choose Reload."),
+        (.noSerials([.mlb, .rom]), "config.plist has no serial numbers",
+         "MLB and ROM are empty or set to OEM, which only works on a real Mac. Enter the real ones in config.plist, then choose Reload."),
+        (.noSerials([.serialNumber]), "config.plist has no serial numbers",
+         "SystemSerialNumber is empty or set to OEM, which only works on a real Mac. Enter the real ones in config.plist, then choose Reload."),
+        (.noRealSerials(onEFI: [.rom], inFolder: [.mlb, .rom, .serialNumber, .uuid]), "Some serial numbers are not real",
+         "On the EFI: ROM. In the folder: MLB, ROM, SystemSerialNumber, SystemUUID. These are sample values, empty or set to OEM. "
+            + "Enter all four real ones in config.plist, choose Reload, then Use folder."),
+        (.unusableSerialsOnEFI([.rom]), "The serial numbers on the EFI cannot be kept",
+         "ROM is a sample value, empty or set to OEM. Choose Use folder for the serial numbers."),
+        (.unusableSerialsOnEFI([.mlb, .rom]), "The serial numbers on the EFI cannot be kept",
+         "MLB and ROM are sample values, empty or set to OEM. Choose Use folder for the serial numbers."),
+        (.unusedSerialsOnEFI, "The serial numbers on the EFI are not in use",
+         "PlatformInfo → Automatic is off there, so OpenCore ignores them. Choose which serial numbers to use."),
+        (.otherModel(onEFI: "MacBookPro16,2", inFolder: "MacBookPro16,4"), "The folder is for another Mac model",
+         "The serial numbers on the EFI belong to MacBookPro16,2, but the folder has MacBookPro16,4. Choose which serial numbers to use."),
+        (.unreadableOnEFI([.applePanic, .serials]), "Some settings could not be read from the EFI", "Choose a value for ApplePanic and the serial numbers."),
+        (.unreadableOnEFI([.serials]), "Some settings could not be read from the EFI", "Choose a value for the serial numbers."),
+        (.unclearSettings([.target, .applePanic]), "Some settings in config.plist are missing or doubled",
+         "Target and ApplePanic must each be there exactly once, with a valid value. Correct config.plist, then choose Reload."),
+        (.unclearSettings([.target]), "Some settings in config.plist are missing or doubled",
+         "Target must be there exactly once, with a valid value. Correct config.plist, then choose Reload."),
+        (.targetIsNot3, "Target must be 3 on this drive", "The edited copy has another value, so it cannot be written. Choose Reload."),
+        (.ocvalidateOnKept("X", .serials), "ocvalidate: X", "This value was kept from the EFI. Enter the real serial numbers in config.plist, choose Reload, then Use folder."),
+        (.ocvalidateOnKept("X", .target), "ocvalidate: X", "This value was kept from the EFI. Choose Use folder for Target."),
+    ])
+    func driveSettings(problem: Problem, title: String, fix: String) {
+        #expect(problem.title == title)
+        #expect(problem.fix == fix)
     }
 
     @Test("Blocked changes become problems")

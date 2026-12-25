@@ -75,6 +75,7 @@ public enum Texts {
         case .checksFailed: "Some checks did not pass."
         case .noChanges: "There is nothing to write."
         case .notConnected: "The drive is not connected."
+        case .connectedDifferently: "This drive is connected in another way than before, so other rules apply to it. Connect it as before, or start again."
         case .sharedID: "Two connected drives have the same ID, so it is not clear which one to use. Disconnect one of them."
         case .sessionEnded, .needsNewCopy: "This copy is out of date. Copy the EFI again."
         case .needsRestore: "The EFI may be damaged. Restore a backup first."
@@ -116,6 +117,15 @@ public enum Texts {
         }
     }
 
+    /// For the question whether to restore, nil if there is nothing to tell.
+    public static func value(of target: RestoredTarget) -> String? {
+        switch target {
+        case .asInBackup: nil
+        case .setTo3(let old): "\(old) in backup, set to 3"
+        case .cannotChange: "Cannot be set to 3"
+        }
+    }
+
     public static func title(of check: Check, openCore: OpenCoreVersion) -> String {
         switch check {
         case .fileSystem: "File system"
@@ -125,6 +135,8 @@ public enum Texts {
         case .declaredFiles: "Files match config.plist"
         case .openRuntime: "OpenRuntime matches OpenCore"
         case .vault: "Vault is off"
+        case .serials: "No sample serial numbers"
+        case .logSetting: "Log setting fits the drive"
         case .ocvalidate: "ocvalidate \(openCore)"
         }
     }
@@ -154,9 +166,12 @@ public enum Texts {
         }
     }
 
-    public static func details(of outcome: WriteOutcome, _ kind: AppModel.Writing.Kind, drive: String) -> String {
-        switch outcome {
+    public static func details(of outcome: WriteOutcome, _ writing: AppModel.Writing, drive: String) -> String {
+        let kind = writing.kind
+        return switch outcome {
         case .written: "The EFI of \(drive) now matches your edited copy, byte for byte."
+        case .restored where writing.setsTarget:
+            "EFI/OC of \(drive) is again as it was in the backup, except Target, which is now 3. The files outside it have not changed."
         case .restored where kind == .restoreOpenCore: "EFI/OC of \(drive) is again as it was in the backup. The files outside it have not changed."
         case .restored: "The EFI of \(drive) now matches the backup, byte for byte."
         case .notWritten(.blocked): "Nothing was written. \(drive) still has its original EFI."

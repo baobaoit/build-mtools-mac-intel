@@ -1,6 +1,8 @@
 public enum WriteRefusal: Error, Hashable {
     case notChecked, checksFailed, noChanges
     case notConnected, sharedID
+    /// Its config.plist was prepared for the rules of another kind of drive.
+    case connectedDifferently
     case sessionEnded, needsNewCopy, needsRestore
 }
 
@@ -40,6 +42,8 @@ public struct EditSession: Hashable, Sendable {
     }
 
     public let partition: PartitionID
+    /// How the drive was connected when it was copied decides what its config.plist must say.
+    public let kind: DriveKind
     public let backup: Backup
     public private(set) var state = State.open
     private var edit = Edit(number: 0)
@@ -48,6 +52,7 @@ public struct EditSession: Hashable, Sendable {
     public init(partition: EFIPartition, backup: Backup) throws(Backup.Unusable) {
         guard backup.partition == partition.id else { throw .otherPartition }
         self.partition = partition.id
+        kind = DriveKind(partition.connection)
         self.backup = backup
     }
 
@@ -70,7 +75,9 @@ public struct EditSession: Hashable, Sendable {
         guard case .checked(let plan, let report, let image) = progress else { throw .notChecked }
         guard report.passed, plan != .blocked else { throw .checksFailed }
         guard plan != .noChanges else { throw .noChanges }
-        return WriteRequest(partition: try connected.usablePartition(partition), backup: backup, image: image, isRestore: false)
+        let partition = try connected.usablePartition(partition)
+        guard DriveKind(partition.connection) == kind else { throw .connectedDifferently }
+        return WriteRequest(partition: partition, backup: backup, image: image, isRestore: false)
     }
 
     /// Call this after every write, and after this session's backup was restored.

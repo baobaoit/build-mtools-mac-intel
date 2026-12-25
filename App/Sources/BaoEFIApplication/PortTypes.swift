@@ -65,16 +65,39 @@ public struct BackupDraft: Hashable, Sendable {
     }
 }
 
+/// The contents of a config.plist. It has the serial numbers in it, so it is never shown, not even in an error message.
+public struct ConfigFile: Hashable, Sendable, CustomStringConvertible, CustomReflectable {
+    public let bytes: [UInt8]
+    public let digest: FileDigest
+
+    public init(bytes: [UInt8], digest: FileDigest) {
+        self.bytes = bytes
+        self.digest = digest
+    }
+
+    public var description: String { "config.plist (\(bytes.count) bytes)" }
+    public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
+}
+
+public enum NewConfigValue: Hashable, Sendable {
+    case number(Int)
+    /// Exactly as it is written there.
+    case copied(from: ConfigFile)
+}
+
 /// The folder with the person's own config.plist, kexts, ACPI files and drivers.
 public struct PreparedFolder: Hashable, Sendable {
     public let files: FileTree
     public let config: ConfigDeclarations
+    /// What `config` and the digest in `files` were made from, so that a file that changes meanwhile does not matter.
+    public let configFile: ConfigFile
     /// See `ImageStore.kextVersions(in:)`.
     public let kextVersions: [EFIPath: String]
 
-    public init(files: FileTree, config: ConfigDeclarations, kextVersions: [EFIPath: String] = [:]) {
+    public init(files: FileTree, config: ConfigDeclarations, configFile: ConfigFile, kextVersions: [EFIPath: String] = [:]) {
         self.files = files
         self.config = config
+        self.configFile = configFile
         self.kextVersions = kextVersions
     }
 }
@@ -89,12 +112,15 @@ public struct PendingWrite: Hashable, Sendable {
 
     public let backup: Backup
     public let kind: Kind
+    /// Whether `Target` differs from the restored backup, because the drive must have another one.
+    public let setsTarget: Bool
     /// How the partition was damaged, by this write or by an earlier one that is not repaired yet.
     public let damage: WriteOutcome?
 
-    public init(backup: Backup, kind: Kind, damage: WriteOutcome? = nil) {
+    public init(backup: Backup, kind: Kind, setsTarget: Bool = false, damage: WriteOutcome? = nil) {
         self.backup = backup
         self.kind = kind
+        self.setsTarget = setsTarget
         self.damage = damage
     }
 }
