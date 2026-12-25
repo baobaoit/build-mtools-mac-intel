@@ -37,6 +37,13 @@ struct TestApp {
         if place.rawValue >= Place.written.rawValue { await model.write() }
     }
 
+    /// Whether something that the app does on its own happens at all.
+    func eventually(_ happened: () -> Bool) async -> Bool {
+        let end = ContinuousClock.now + patience
+        while !happened() { if .now > end { return false }; await Task.yield() }
+        return true
+    }
+
     /// Looks at the app in the middle of an action.
     func during(_ call: String, _ action: @escaping @MainActor @Sendable () async -> Void, look: () async -> Void) async {
         await mac.set { $0.pausePoint = call }

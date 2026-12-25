@@ -91,7 +91,7 @@ struct SettingRowTests {
         #expect(app.model[uses: .efi, for: .applePanic])
         #expect(!app.model[uses: .folder, for: .applePanic])
         app.model[uses: .folder, for: .applePanic] = true
-        while app.row(.applePanic)?.result != "Use folder" { await Task.yield() }
+        #expect(await app.eventually { app.row(.applePanic)?.result == "Use folder" })
         #expect(!app.model[uses: .efi, for: .applePanic])
         #expect(app.model[uses: .folder, for: .applePanic])
         await app.mac.clearCalls()

@@ -90,7 +90,7 @@ struct SidebarTests {
         let app = await TestApp()
         await app.model.launch()
         let task = Task { await app.model.followPartitions() }
-        while app.model.partitions == nil { await Task.yield() }
+        #expect(await app.eventually { app.model.partitions != nil })
         #expect(app.model.selection == EFIPartition.ssd.id)
         #expect(app.model.partitions?.entries.map(\.partition.device) == ["disk0s1", "disk4s1"])
 
@@ -98,10 +98,10 @@ struct SidebarTests {
         app.model.chosenDrive = nil
         #expect(app.model.chosenDrive == EFIPartition.usb.id)
         await app.mac.connect([.ssd])
-        while app.model.partitions?.entries.count != 1 { await Task.yield() }
+        #expect(await app.eventually { app.model.partitions?.entries.count == 1 })
         #expect(app.model.selection == EFIPartition.ssd.id)
         await app.mac.connect([])
-        while app.model.partitions?.entries.isEmpty != true { await Task.yield() }
+        #expect(await app.eventually { app.model.partitions?.entries.isEmpty == true })
         #expect(app.model.selection == nil)
         await app.mac.finishChanges()
         await task.value
@@ -172,10 +172,10 @@ struct SidebarTests {
         await app.mac.set { $0.listFails = true }
         await app.model.launch()
         let task = Task { await app.model.followPartitions() }
-        while !app.model.cannotListDrives { await Task.yield() }
+        #expect(await app.eventually { app.model.cannotListDrives })
         await app.mac.set { $0.listFails = false }
         await app.mac.connect([.ssd, .usb])
-        while app.model.partitions == nil { await Task.yield() }
+        #expect(await app.eventually { app.model.partitions != nil })
         #expect(!app.model.cannotListDrives)
         await app.mac.finishChanges()
         await task.value
