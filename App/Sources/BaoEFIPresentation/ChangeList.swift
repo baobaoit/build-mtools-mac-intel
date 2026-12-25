@@ -49,7 +49,6 @@ public struct ChangeList: Hashable, Sendable {
         public struct Option: Hashable, Sendable, Identifiable {
             public let source: DriveSettingSource
             public let title: String
-            public let isCurrent: Bool
             public let isUsable: Bool
 
             public var id: DriveSettingSource { source }
@@ -206,9 +205,7 @@ private extension ChangeList.Setting {
         options = settings.options(for: setting).map { option in
             let isEFI = option.source == .efi, value = isEFI ? onEFI : inFolder
             let remark = value == DriveValues.hidden ? "" : " (\(setting == .serials ? value.lowercased() : value))"
-            return Option(
-                source: option.source, title: (isEFI ? "Keep from EFI" : "Use folder") + remark, isCurrent: option.source == settings.source(of: setting), isUsable: option.isUsable
-            )
+            return Option(source: option.source, title: (isEFI ? "Keep from EFI" : "Use folder") + remark, isUsable: option.isUsable)
         }
 
         let result = settings.result(of: setting), problems = edit.report.problems.count { $0.belongs(to: setting) }

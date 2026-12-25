@@ -65,12 +65,12 @@ struct SettingRowTests {
         #expect(app.model.canReview)
     }
 
-    @Test("Something with another usable value has a menu that shows the current one (R6)")
+    @Test("Something with another usable value has a menu (R6)")
     func menu() async throws {
         await app.configs(efi: .with(target: 3), folder: .with(target: 65, applePanic: false, serials: .others))
         await app.go(to: .edited)
         #expect(app.row(.applePanic)?.options == [
-            .init(source: .efi, title: "Keep from EFI (On)", isCurrent: true, isUsable: true), .init(source: .folder, title: "Use folder (Off)", isCurrent: false, isUsable: true),
+            .init(source: .efi, title: "Keep from EFI (On)", isUsable: true), .init(source: .folder, title: "Use folder (Off)", isUsable: true),
         ])
         #expect(app.row(.serials)?.options.map(\.title) == ["Keep from EFI", "Use folder"])
         #expect(app.row(.target)?.options.isEmpty == true)
@@ -78,11 +78,27 @@ struct SettingRowTests {
         await app.model.choose(.folder, for: .applePanic)
         #expect(app.row(.applePanic)?.result == "Use folder")
         #expect(app.row(.applePanic)?.tone == .change)
-        #expect(app.row(.applePanic)?.options.map(\.isCurrent) == [false, true])
         #expect(app.row(.serials)?.result == "Keep from EFI")
         await app.model.choose(.folder, for: .serials)
         #expect(app.list?.settings.map(\.result) == ["Keep from EFI", "Use folder", "Use folder"], "the earlier choice stays")
         #expect(app.model.canReview)
+    }
+
+    @Test("The menu itself: the current one is marked, and marking another one chooses it")
+    func marks() async throws {
+        await app.configs(efi: .with(target: 3), folder: .with(target: 65, applePanic: false))
+        await app.go(to: .edited)
+        #expect(app.model[uses: .efi, for: .applePanic])
+        #expect(!app.model[uses: .folder, for: .applePanic])
+        app.model[uses: .folder, for: .applePanic] = true
+        while app.row(.applePanic)?.result != "Use folder" { await Task.yield() }
+        #expect(!app.model[uses: .efi, for: .applePanic])
+        #expect(app.model[uses: .folder, for: .applePanic])
+        await app.mac.clearCalls()
+        // The menu does this when the marked one is clicked. It stays.
+        app.model[uses: .folder, for: .applePanic] = false
+        for _ in 1...50 { await Task.yield() }
+        #expect(await app.mac.calls.isEmpty)
     }
 
     @Test("A choice reads and checks everything again")
@@ -120,7 +136,7 @@ struct SettingRowTests {
         #expect(row.result == "Choose…")
         #expect(row.tone == .problem)
         #expect(row.options == [
-            .init(source: .efi, title: "Keep from EFI (sample)", isCurrent: false, isUsable: false), .init(source: .folder, title: "Use folder", isCurrent: false, isUsable: true),
+            .init(source: .efi, title: "Keep from EFI (sample)", isUsable: false), .init(source: .folder, title: "Use folder", isUsable: true),
         ])
         #expect(app.list?.config?.result == "1 problem")
         #expect(app.model.reviewHint == "Fix 1 problem to continue")

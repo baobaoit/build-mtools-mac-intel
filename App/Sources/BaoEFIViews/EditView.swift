@@ -23,8 +23,7 @@ struct EditView: View {
                 case .noFolder: ChooseFolder { isChoosingFolder = true }
                 case .reading: ProgressView("Reading and checking your folder").frame(maxWidth: .infinity).padding(60)
                 case .failed(let message): Callout(symbol: "xmark.circle", color: .red, text: message)
-                case .read(let edit):
-                    Comparison(edit: edit, openCore: editing.openCore.version) { source, setting in Task { await model.choose(source, for: setting) } }
+                case .read(let edit): Comparison(model: model, edit: edit, openCore: editing.openCore.version)
                 }
             }
         } buttons: {
@@ -90,15 +89,15 @@ private struct FolderBar: View {
 
 /// The changes on the left, the checks on the right.
 private struct Comparison: View {
+    let model: AppModel
     let edit: PreparedEdit
     let openCore: OpenCoreVersion
-    let choose: @MainActor (DriveSettingSource, DriveSetting) -> Void
 
     var body: some View {
         let list = ChangeList(edit)
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 14) {
-                ChangeTable(list: list, choose: choose)
+                ChangeTable(model: model, list: list)
                 if let note = Note(list: list) { NoteBox(symbol: "info.circle", color: .blue, note: note) }
                 if !edit.report.problems.isEmpty { ProblemBox(problems: edit.report.problems) }
                 if !edit.unusedBrokenFiles.isEmpty {
@@ -123,8 +122,8 @@ private struct Comparison: View {
 }
 
 private struct ChangeTable: View {
+    let model: AppModel
     let list: ChangeList
-    let choose: @MainActor (DriveSettingSource, DriveSetting) -> Void
     /// The groups that the person opened or closed.
     @State private var toggled: Set<String> = []
 
@@ -141,7 +140,7 @@ private struct ChangeTable: View {
                 if isOpen {
                     ForEach(list.settings) { setting in
                         Divider()
-                        SettingRow(row: setting) { choose($0, setting.setting) }
+                        SettingRow(model: model, row: setting)
                     }
                 }
             }
@@ -209,8 +208,8 @@ private struct ChangeRow: View {
 
 /// A setting in config.plist that belongs to the drive.
 private struct SettingRow: View {
+    @Bindable var model: AppModel
     let row: ChangeList.Setting
-    let choose: @MainActor (DriveSettingSource) -> Void
 
     var body: some View {
         if row.options.isEmpty {
@@ -250,7 +249,7 @@ private struct SettingRow: View {
         Menu {
             ForEach(row.options) { option in
                 // Shows a checkmark at the current one.
-                Toggle(option.title, isOn: Binding(get: { option.isCurrent }, set: { @MainActor _ in choose(option.source) })).disabled(!option.isUsable)
+                Toggle(option.title, isOn: $model[uses: option.source, for: row.setting]).disabled(!option.isUsable)
             }
         } label: {
             // With its own colors and the plain style, like the menu of a backup.

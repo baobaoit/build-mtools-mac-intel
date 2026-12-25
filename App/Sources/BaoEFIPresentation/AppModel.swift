@@ -371,6 +371,12 @@ public final class AppModel {
         await read(editing, folder)
     }
 
+    /// For the menu that marks the current source. Setting it, to either value, chooses this one.
+    public subscript(uses source: DriveSettingSource, for setting: DriveSetting) -> Bool {
+        get { if case .editing(let editing) = screen { editing.edit?.settings.source(of: setting) == source } else { false } }
+        set { Task { await choose(source, for: setting) } }
+    }
+
     private func read(_ editing: Editing, _ folder: FolderPath) async {
         var editing = editing
         editing.reading = .reading
