@@ -56,8 +56,11 @@ public struct Command: Sendable {
         process.arguments = arguments
         process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         process.standardInput = FileHandle.nullDevice
-        process.standardOutput = try FileHandle(forWritingTo: output)
-        process.standardError = try FileHandle(forWritingTo: errors)
+        let outputHandle = try FileHandle(forWritingTo: output), errorHandle = try FileHandle(forWritingTo: errors)
+        // The process may stay in memory for long after its end, and its files would stay open with it.
+        defer { try? outputHandle.close(); try? errorHandle.close() }
+        process.standardOutput = outputHandle
+        process.standardError = errorHandle
         return try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { ended in
                 running.end()
