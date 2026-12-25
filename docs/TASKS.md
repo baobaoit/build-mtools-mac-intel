@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6), chưa thử trên Mac |
+| Trạng thái | **Đã duyệt** ngày 2026-12-24. Đã sửa 9 lỗi tìm được khi rà soát, thêm nút Refresh và khôi phục riêng `EFI/OC`: đạt toàn bộ trên CI. Ba lỗi giao diện thấy trong ảnh chụp đã sửa và xác nhận bằng ảnh mới. Review PR 1 thấy thêm 5 lỗi, đã sửa (F36 đến F40). T4.9 cần bạn thử VoiceOver và bàn phím. Chờ bạn có máy và USB cho T0.8. Đã thêm thiết lập riêng của từng ổ (giai đoạn 6): giao diện đã xem qua ảnh chụp trên Mac của CI, chưa thử ghi trên Mac (T6.7) |
 | Cập nhật | 2026-12-25 |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [USER_STORIES.md](USER_STORIES.md) |
 
@@ -23,7 +23,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | 4. Presentation | 9 | 8 |
 | Sửa sau khi rà soát | 15 | 15 |
 | 5. Đóng gói, thử thật | 6 | 1 |
-| 6. Thiết lập riêng của từng ổ | 7 | 5 |
+| 6. Thiết lập riêng của từng ổ | 7 | 6 |
 
 ## Điều phát hiện khi chia task
 
@@ -209,7 +209,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3
 | 🟩 | T6.3 | Khôi phục lên SSD thì `Target` về 3 | Không sửa được an toàn thì trả nguyên bản. Không ghi khác với điều đã báo trên màn hình | Tại đây |
 | 🟩 | T6.4 | Sửa đúng giá trị trong nội dung `config.plist` | Giữ nguyên ghi chú, thứ tự, khoảng trắng, ngày sửa. Mục lặp, thiếu, sai kiểu thì bị nêu tên | Tại đây |
 | 🟩 | T6.5 | Dòng thiết lập ở Edit, ghi chú ở Review, câu hỏi và kết quả Restore | Nhãn, lựa chọn, thông báo cho từng trường hợp | Tại đây |
-| 🟨 | T6.6 | Màn hình SwiftUI, thêm 8 màn hình mẫu | Xem từng ảnh, Light và Dark, cả khi cửa sổ hẹp nhất | **CI** (`screens`) |
+| 🟩 | T6.6 | Màn hình SwiftUI, thêm 8 màn hình mẫu | Xem từng ảnh, Light và Dark, cả khi cửa sổ hẹp nhất | **CI** (`screens`) |
 | ⬜ | T6.7 | Trọn luồng trên ổ ảo của Mac | Ổ ảo theo luật SSD: ghi và khôi phục xong `Target` là 3, serial còn nguyên. Đã đạt tại đây với công cụ thật và lệnh macOS giả, cho cả USB và SSD | **CI** (`app`, có ô thử ghi), cần bạn cho phép |
 
 ## Mỗi user story được làm ở đâu
@@ -266,4 +266,5 @@ Bạn duyệt thiết kế và phác thảo ngày 2026-12-25. Làm trước T5.3
 | 2026-12-24 | Lượt đầu tiên của workflow `app` (51604806256): **kẹt** ở bước "Build the app" hơn 20 phút, bình thường khoảng 2 phút rưỡi. Vượt cả giới hạn của script lẫn của bước mà không dừng, giống ba job kẹt trước đây (`package`, `guards`, `mounted`). Bước đóng gói đã kẹt 2 trong 5 lần chạy. **Chưa biết nguyên nhân.** Bạn cho phép huỷ và chạy lại một lượt. Giới hạn của cả job giảm từ 70 xuống 35 phút khi không thử ghi |
 | 2026-12-24 | Lượt thứ hai của workflow `app` (51609660502): đạt sau 3 phút rưỡi, bước từng kẹt chỉ mất 1 phút 43 giây với cùng code app. App mở được trên macOS 26 Intel và liệt kê được ổ. Có bản `BaoEFI-0.0.2-caaa5f7` để tải tới 23/1/2027, **chưa qua bài thử ghi**. Danh sách tên nút cho VoiceOver trong log vẫn trống |
 | 2026-12-25 | Theo yêu cầu của bạn, thêm thiết lập riêng của từng ổ (F41 đến F43, US-14, giai đoạn 6). Test viết trước ở từng tầng. Trọn luồng với OpenCore 1.0.8, `ocvalidate`, mtools và `efi-safe` thật chạy hai lượt, một lượt như USB và một lượt như SSD, cả hai bên đều có `Target` là 65. Cố ý làm hỏng code 30 kiểu: 29 kiểu bị bắt ngay, kiểu còn lại cho thấy app chưa chặn một mục bị lặp mà tên viết bằng mã ký tự, đã sửa. Cũng sửa F44. `tests/all.sh` đạt. **Chưa thử trên Mac**: màn hình mới chờ ảnh của workflow `screens`, trọn luồng trên ổ ảo (T6.7) chờ bạn cho phép |
-| 2026-12-25 | Workflow `screens` (51723390966): **fail** ở bước build, chưa có ảnh nào. Trình biên dịch Swift trên Mac bị lỗi khi dịch dấu tích trong menu ở bước Edit. Linux dùng cùng phiên bản 6.3.3 nhưng không gặp, nên không tái hiện được tại đây. Đã đổi sang cách nối mà app đã dùng cho hộp thông báo, cách đó đã biên dịch được trên Mac. **Chờ bạn cho chạy lại** |
+| 2026-12-25 | Workflow `screens` (51723390966): **fail** ở bước build, chưa có ảnh nào. Trình biên dịch Swift trên Mac bị lỗi khi dịch dấu tích trong menu ở bước Edit. Linux dùng cùng phiên bản 6.3.3 nhưng không gặp, nên không tái hiện được tại đây. Đã đổi sang cách nối mà app đã dùng cho hộp thông báo, cách đó đã biên dịch được trên Mac. Bạn đã cho chạy lại |
+| 2026-12-25 | Workflow `screens` (51724435285): **đạt**, đủ 50 ảnh của 25 màn hình. Đã xem từng ảnh, Light và Dark, cả cửa sổ hẹp nhất: không có chữ bị cắt hay chồng nhau, các dòng mới khớp phác thảo. Ảnh không cho thấy hai chỗ: menu khi đang mở, và ô "Target will be set to 3" ở bước Edit vì nằm dưới phần phải cuộn. Hai chỗ này mới được kiểm tra bằng test, chưa được nhìn trên Mac |
