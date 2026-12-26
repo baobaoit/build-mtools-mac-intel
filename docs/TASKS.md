@@ -24,7 +24,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | Sửa sau khi rà soát | 15 | 15 |
 | 5. Đóng gói, thử thật | 6 | 2 |
 | 6. Thiết lập riêng của từng ổ | 7 | 7 |
-| 7. Build trên máy Apple silicon (thử nghiệm) | 6 | 3 |
+| 7. Build trên máy Apple silicon (thử nghiệm) | 6 | 4 |
 
 ## Điều phát hiện khi chia task
 
@@ -89,6 +89,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F55 | 8 trên 129 job `macos-26-intel` của repo này bị treo: giới hạn của bước và của script đều không chạy, mất log. [Dự án khác báo cùng triệu chứng](https://github.com/actions/runner-images/issues/15596) ngày 2026-12-25: 7 trên 435 job Intel, 0 trên 1350 job Apple silicon. GitHub chưa trả lời, **chưa biết nguyên nhân** | Thử chạy trên máy Apple silicon. Khi cả máy treo thì chỉ giới hạn của job dừng được, và trễ khoảng 5 phút | T7.2, T7.3 |
 | F56 | Trên máy Apple silicon, `build-app.sh` đóng gói ra app không chạy được trên máy Intel mà không báo gì | Luôn build cho Intel, và từ chối đóng gói nếu có file nào không phải chỉ dành cho Intel | T7.1 |
 | F57 | Màn hình của máy Apple silicon trên GitHub nhỏ hơn máy Intel, nên macOS co cửa sổ lại: rộng khoảng 1024 thay vì 1160, cao khoảng 677 thay vì 760. App vẫn cuộn được, nhưng cỡ mặc định thì không được chụp lần nào, mà workflow vẫn đạt vì chỉ đếm số ảnh | Khi chụp thì cửa sổ giữ nguyên cỡ dù màn hình nhỏ. Ảnh nhỏ hơn cỡ phải chụp là lỗi | T7.3 |
+| F58 | GitHub có lúc không đủ máy Apple silicon: một job chờ 5 phút mới có máy, một job khác chờ 15 phút thì bị hủy mà chưa chạy gì, nên cả lượt bị báo là hỏng. Khác với treo: không mất gì, nhưng phải chạy lại | Chưa sửa. Cần tính tới nếu chuyển bản phát hành sang Apple silicon | T7.4 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -244,7 +245,7 @@ Bạn duyệt thiết kế ngày 2026-12-26, vì GitHub sẽ ngừng runner Inte
 | 🟩 | T7.1 | Script build cho kiến trúc được chọn, và kiểm tra lại từng file chạy | Test viết trước: máy giả là Apple silicon, app cho Apple silicon hoặc universal thì không được đóng gói | Tại đây |
 | 🟨 | T7.2 | Workflow `app-arm`: đóng gói app và mtools cho Intel | Mọi file chạy là x86_64, chỉ dùng thư viện của macOS, mở và thoát được qua Rosetta. So với bản `0.0.6` build trên Intel từ cùng code | **CI** |
 | 🟩 | T7.3 | Chụp màn hình bằng bản cho Apple silicon (F57), thêm Edit và Review ở cửa sổ nhỏ nhất | Đủ 56 ảnh, đúng cỡ, bố cục giống ảnh từ máy Intel | **CI** |
-| ⬜ | T7.4 | Thử ghi trên ổ ảo bằng bản cho Apple silicon | `tests/app.sh` đạt. Chỉ chạy được sau khi workflow đã ở trên `main` và bạn tích chọn | **CI** |
+| 🟩 | T7.4 | Thử ghi trên ổ ảo bằng bản cho Apple silicon | `tests/app.sh` đạt, chạy cùng các test như trên máy Intel | **CI** |
 | 🟩 | T7.5 | Workflow `app` cũ vẫn chạy với script đã sửa | Đạt trên máy Intel, không thử ghi | **CI** |
 | ⬜ | T7.6 | Mở app từ workflow `app-arm` trên máy của bạn, không ghi gì | App mở được và liệt kê đúng ổ | Bạn |
 
@@ -316,3 +317,4 @@ Bạn duyệt thiết kế ngày 2026-12-26, vì GitHub sẽ ngừng runner Inte
 | 2026-12-26 | Lượt đầu của workflow `app-arm` (51896966736) trên máy Apple silicon: cả hai job chạy xong sau 2 phút, không treo. **Đóng gói đạt**: mọi file chạy chỉ dành cho Intel, app mở và thoát được qua Rosetta. Chưa so được với bản build trên Intel và chưa xem app dùng thư viện nào, vì môi trường này không tải được Artifacts. Cỡ file zip gần bằng bản Intel của cùng commit (1.164.411 và 1.164.529 byte). **Chụp hình chưa đạt** dù workflow báo đạt: đủ 52 ảnh, chữ và màu đúng, nhưng cửa sổ bị co lại (F57). Workflow `app` cũ trên Intel, không thử ghi (51896964476): đạt sau 3 phút rưỡi với script đã sửa |
 | 2026-12-26 | Bạn cho sửa phần chụp hình (F57), không đụng tới app. Test viết trước cho script. Chương trình chụp được chạy thử tại đây với màn hình giả 1024 × 768: bỏ phần sửa đi thì ra đúng cỡ của lượt hỏng và lần này bị báo lỗi, có phần sửa thì đủ 56 ảnh đúng cỡ. Ảnh bị cắt ở mép màn hình cũng bị báo lỗi. Sửa thêm một test lúc đạt lúc hỏng: lệnh `shasum` giả thoát mà không đọc dữ liệu, `shasum` thật thì không như vậy. **Chưa chạy trên Mac** |
 | 2026-12-26 | Workflow `app-arm` (51898934848) và `screens` (51898934838) cho bản sửa F57: **đạt**, không treo. Đủ 56 ảnh trên cả hai loại máy, cùng kích thước. So từng ảnh giữa Apple silicon và Intel, và so 52 ảnh cũ với lượt trước: chỉ lệch rất nhẹ, nhiều nhất 0,23% điểm ảnh. Cửa sổ nhỏ nhất thật ra là 1018 × 584: Edit và Review cuộn được, hàng nút luôn hiện, không có chữ chồng hay bị cắt. Đến nay 4 job Apple silicon, chưa job nào treo, còn quá ít để kết luận |
+| 2026-12-26 | Bạn cho chạy bài thử ghi trên máy Apple silicon (`app-arm`, 51935721273), không cần merge trước. **Thử ghi đạt**: 484 test, danh sách test đã chạy và đã bỏ qua giống hệt lượt trên Intel (51742282615). Chép, sửa, ghi, khôi phục trên ổ ảo rồi so từng byte mất 77 giây, trên Intel mất 696 giây, chưa rõ vì sao nhanh hơn nhiều như vậy. Riêng test hỏi GitHub danh sách OpenCore mới thì không kết nối được. Test này vốn được phép hỏng vì GitHub giới hạn số lần hỏi. **Đóng gói đạt.** Job `screens` bị hủy sau 15 phút vì GitHub không có máy trống (F58), nên GitHub báo cả lượt là hỏng. Không chạy lại, vì ảnh đã đạt ở lượt trước. Đến nay 6 job Apple silicon đã chạy, chưa job nào treo |
