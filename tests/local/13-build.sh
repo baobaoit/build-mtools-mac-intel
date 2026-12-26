@@ -43,7 +43,8 @@ tar -czf "$W/source.tar.gz" -C "$W/source" mtools-4.0.50
 fake make 'mv made mtools'
 fake otool 'echo "$2:"; echo "	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)"'
 # The checksum is that of the real source, so only this stand-in can accept the made-up one.
-fake shasum "case \"\$*\" in *-c*) [ -e $R/build/mtools-4.0.50.tar.gz ] ;; *) echo \"0  \${!#}\" ;; esac"
+# It reads its input like the real one: otherwise the command before it sometimes fails.
+fake shasum "case \"\$*\" in *-c*) cat > /dev/null; [ -e $R/build/mtools-4.0.50.tar.gz ] ;; *) echo \"0  \${!#}\" ;; esac"
 fake curl "echo \"\$*\" >> $W/curl-calls; while [ \"\$1\" != -o ]; do shift; done; cp $W/source.tar.gz \"\$2\""
 build() { rm -rf "$R/dist" "$R/build" "$W/configured"; (cd "$R" && scripts/build.sh "$@") > "$W/out" 2>&1; echo $?; }
 D="$R/dist/mtools-4.0.50-macos"

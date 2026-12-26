@@ -247,9 +247,9 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | | Khi nào | Làm gì |
 |---|---|---|
 | `tests/all.sh`, trên Linux | Trước mỗi lần push, và trước khi tạo tag | Mọi test không cần Mac |
-| Workflow `screens` | Tự chạy khi push có sửa code của app (`App/Sources`, `App/Package.swift`) | Build app, chụp mọi màn hình ở cả Light và Dark Mode. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
+| Workflow `screens` | Tự chạy khi push có sửa code của app (`App/Sources`, `App/Package.swift`) | Build app, chụp mọi màn hình ở cả Light và Dark Mode, báo lỗi nếu có ảnh nhỏ hơn cỡ phải chụp. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
 | Workflow `app` | Khi bạn bấm **Run workflow** trên trang Actions. Tự chạy khi sửa chính file workflow này trên nhánh khác `main` | Build mtools và app, mở thử app, đưa lên Artifacts trong 30 ngày. Có ô bật thêm bài thử ghi và khôi phục trên ổ ảo |
-| Workflow `app-arm`, đang thử nghiệm | Khi bạn bấm **Run workflow**. Tự chạy khi sửa chính file workflow này trên nhánh khác `main` | Chạy trên máy Apple silicon: build app và mtools cho Intel, mở thử qua Rosetta, đưa lên Artifacts. Chụp mọi màn hình bằng bản cho Apple silicon. Có ô thử ghi trên ổ ảo, khi đó chỉ đóng gói nếu bài thử ghi đạt |
+| Workflow `app-arm`, đang thử nghiệm | Khi bạn bấm **Run workflow**. Trên nhánh khác `main` thì tự chạy khi sửa file workflow này hoặc phần chụp hình | Chạy trên máy Apple silicon: build app và mtools cho Intel, mở thử qua Rosetta, đưa lên Artifacts. Chụp mọi màn hình bằng bản cho Apple silicon. Có ô thử ghi trên ổ ảo, khi đó chỉ đóng gói nếu bài thử ghi đạt |
 | Workflow `release` | Chỉ khi có tag dạng `v0.1.0` | Build bằng workflow `app`, rồi tạo bản nháp trong Releases. Bạn thử xong rồi tự bấm Publish |
 
 - GitHub không chặn giúp khi test tại chỗ chưa đạt. `tests/all.sh` chưa đạt thì không push.

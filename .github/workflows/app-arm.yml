@@ -11,9 +11,12 @@ on:
         description: First write and restore an EFI on a virtual disk (about 20 minutes)
         type: boolean
         default: false
-  push:   # only a change to this file, to see that it works before it is merged
+  push:   # only a change to this file or to what draws the pictures, to see that it works before it is merged
     branches-ignore: [main]
-    paths: [.github/workflows/app-arm.yml]
+    paths:
+      - .github/workflows/app-arm.yml
+      - App/Sources/BaoEFIScreens/**
+      - tests/screens.sh
 permissions:
   contents: read
 env:

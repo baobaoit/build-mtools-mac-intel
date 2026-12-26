@@ -19,7 +19,12 @@ struct Screens {
         Task {
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                for screen in all { try await draw(screen, to: folder) }
+                var tooSmall: [String] = []
+                for screen in all { tooSmall += try await draw(screen, to: folder) }
+                guard tooSmall.isEmpty else {
+                    print("Smaller than they should be: \(tooSmall.joined(separator: ", "))")
+                    exit(1)
+                }
                 exit(0)
             } catch {
                 print("Could not draw the screens: \(error)")
@@ -31,7 +36,9 @@ struct Screens {
 
     struct Screen {
         let name: String
+        /// The app starts with this size. A window never gets smaller than its content allows.
         var width: CGFloat = 1160
+        var height: CGFloat = 760
         /// Brings the app to this screen.
         let prepare: @MainActor (TestApp) async -> Void
     }
@@ -63,6 +70,8 @@ struct Screens {
             await app.model.continueToEdit()
             await app.model.chooseFolder(TestApp.folder)
         },
+        // As small as the window can be. The content scrolls.
+        Screen(name: "05e-edit-smallest", width: 1010, height: 480) { await $0.go(to: .edited) },
         Screen(name: "06-blocked") { app in
             await app.mac.set {
                 $0.folderFiles["Drivers/OpenRuntime.efi"] = "05"
@@ -88,6 +97,7 @@ struct Screens {
             await app.model.choose(.efi, for: .serials)
             app.model.review()
         },
+        Screen(name: "07c-review-smallest", width: 1010, height: 480) { await $0.go(to: .review) },
         Screen(name: "08-writing") { app in
             await app.go(to: .review)
             await app.pause(at: "write") { await app.model.write() }
@@ -155,8 +165,10 @@ struct Screens {
         },
     ]
 
+    /// Returns the names of the pictures that are too small.
     @MainActor
-    private static func draw(_ screen: Screen, to folder: URL) async throws {
+    private static func draw(_ screen: Screen, to folder: URL) async throws -> [String] {
+        var tooSmall: [String] = []
         let app = await TestApp()
         await app.fillWithDemoData()
         await screen.prepare(app)
@@ -164,24 +176,29 @@ struct Screens {
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             // A window of its own, as if the app had been opened in that mode.
             let window = ActiveWindow(
-                contentRect: NSRect(x: 0, y: 0, width: screen.width, height: 760),
+                contentRect: NSRect(x: 0, y: 0, width: screen.width, height: screen.height),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false
             )
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: appearance)
             window.contentViewController = NSHostingController(rootView: MainView(model: app.model))
             window.title = "BaoEFI"
-            window.setContentSize(NSSize(width: screen.width, height: 760))
+            window.setContentSize(NSSize(width: screen.width, height: screen.height))
             window.center()
             window.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate()
             try await Task.sleep(for: .milliseconds(900))
-            guard let picture = window.picture()?.representation(using: .png, properties: [:]) else { throw CannotDraw(name: screen.name) }
-            try picture.write(to: folder.appending(path: "\(screen.name)-\(suffix).png"))
-            print("\(screen.name)-\(suffix): \(picture.count) bytes")
+            let name = "\(screen.name)-\(suffix)"
+            guard let picture = window.picture(), let file = picture.representation(using: .png, properties: [:]) else { throw CannotDraw(name: name) }
+            try file.write(to: folder.appending(path: "\(name).png"))
+            // The size of the picture, not of the window: a part outside of the screen could be missing.
+            let width = CGFloat(picture.pixelsWide) / window.backingScaleFactor, height = CGFloat(picture.pixelsHigh) / window.backingScaleFactor
+            print("\(name): \(Int(width)) x \(Int(height)), \(file.count) bytes")
+            if width < screen.width || height < screen.height { tooSmall.append(name) }
             window.orderOut(nil)
         }
         await app.mac.resume()
+        return tooSmall
     }
 
     struct CannotDraw: Error {
@@ -193,6 +210,9 @@ struct Screens {
 private final class ActiveWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
+
+    /// Keeps its size on a screen that is too small for it, like the one of a build server.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 private extension EFIPartition {

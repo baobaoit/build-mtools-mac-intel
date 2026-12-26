@@ -8,12 +8,13 @@ cd "$(dirname "$0")/.."
 . tests/watchdog.sh
 watchdog 780   # the CI step is stopped after 15 minutes
 swift build --package-path App   # with the app itself, because nothing else compiles it between releases
-"$(swift build --package-path App --show-bin-path)/BaoEFIScreens" "$OUT"
+FAILED=0   # the pictures are printed first, because they show what is wrong
+"$(swift build --package-path App --show-bin-path)/BaoEFIScreens" "$OUT" || FAILED=1
 
 # An empty window makes a very small file.
 drawn=$(find "$OUT" -name '*.png' -size +20k | wc -l | tr -d ' ')
 expected=$((2 * $(grep -c 'Screen(name: "' App/Sources/BaoEFIScreens/Screens.swift)))   # Light and Dark Mode
-[ "$drawn" = "$expected" ] || { echo "Expected $expected pictures, but only $drawn show something" >&2; exit 1; }
+[ "$drawn" = "$expected" ] || { echo "Expected $expected pictures, but only $drawn show something" >&2; FAILED=1; }
 
 # Small copies in the log, for whoever can read the log but not download files.
 small=$(mktemp -d)
@@ -25,3 +26,4 @@ for picture in "$OUT"/*.png; do
   echo "::endgroup::"
 done
 rm -rf "$small"
+exit "$FAILED"
