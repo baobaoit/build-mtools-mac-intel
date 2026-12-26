@@ -1,12 +1,12 @@
 #!/bin/bash
 # Run every test that does not need a Mac. Run this before every push: GitHub does not run them.
-# Needs Linux (x86_64) with: swift 6.3, mtools, dosfstools, perl, python3, curl, unzip, sudo, shellcheck.
+# Needs Linux (x86_64) with: swift 6.3, mtools, dosfstools, perl, python3, curl, unzip, file, sudo, shellcheck.
 # tests/linux.sh makes private views of the system, so a container has to be started with --privileged.
 # The parts that need a Mac, only on a virtual disk: tests/e2e.sh and tests/app.sh.
 # Usage: tests/all.sh
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
-for c in swift mcopy mkfs.fat perl python3 curl unzip sudo shellcheck; do
+for c in swift mcopy mkfs.fat perl python3 curl unzip file sudo shellcheck; do
   command -v "$c" >/dev/null || { echo "Missing: $c" >&2; exit 2; }
 done
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
