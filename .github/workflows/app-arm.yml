@@ -1,0 +1,95 @@
+# A trial: makes the app for Intel Macs on a Mac with Apple silicon, because GitHub will give up its
+# Intel Macs and they often hang (docs/TASKS.md, F55). app.yml, screens.yml and release.yml still use
+# Intel. Do not write to a USB drive or an SSD with the app from here: what is tested on the virtual
+# disk is the same code, but built for Apple silicon.
+# Started by hand: Actions > app-arm > Run workflow.
+name: app-arm
+on:
+  workflow_dispatch:
+    inputs:
+      write_test:
+        description: First write and restore an EFI on a virtual disk (about 20 minutes)
+        type: boolean
+        default: false
+  push:   # only a change to this file or to what draws the pictures, to see that it works before it is merged
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/app-arm.yml
+      - App/Sources/BaoEFIScreens/**
+      - tests/screens.sh
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer   # the version that the Intel Macs use
+# When the whole Mac hangs, only the limit of the job stops it, about 5 minutes late, and there is no log.
+# The scripts stop themselves earlier and say which command was stuck: 13 minutes, tests/app.sh 35.
+jobs:
+  write-test:
+    if: ${{ inputs.write_test }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Programs for Intel can run   # ocvalidate of OpenCore 0.9 and older is made only for Intel
+        timeout-minutes: 1
+        run: arch -x86_64 /usr/bin/true
+      - name: Build mtools for this Mac
+        timeout-minutes: 5
+        run: scripts/build.sh arm64
+      - name: Write and restore an EFI on a virtual disk
+        timeout-minutes: 37
+        run: tests/app.sh dist/mtools-*-arm64/bin
+
+  package:
+    needs: write-test
+    # Compared by its result: a job that has run out of time counts as cancelled, not as failed.
+    if: ${{ !cancelled() && (needs.write-test.result == 'success' || needs.write-test.result == 'skipped') }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Programs for Intel can run
+        timeout-minutes: 1
+        run: arch -x86_64 /usr/bin/true
+      - name: Build mtools for Intel
+        timeout-minutes: 5
+        run: scripts/build.sh
+      - name: Build the app for Intel
+        timeout-minutes: 15
+        run: scripts/build-app.sh dist/mtools-*-x86_64
+        env:
+          BAOEFI_VERSION: 0.0.0   # not a number that app.yml has given to another app
+      - name: Open it from a folder with a space in its name
+        timeout-minutes: 5
+        run: tests/open-app.sh dist/BaoEFI.zip
+      - name: Choose the name
+        id: product
+        run: echo "name=BaoEFI-arm-trial-$GITHUB_RUN_NUMBER-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      # Last, so that there is nothing to download unless every step has passed.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.product.outputs.name }}
+          path: dist/BaoEFI.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtools-macos-x86_64
+          path: dist/mtools-*.tar.gz*
+          if-no-files-found: error
+          retention-days: 30
+
+  screens:   # drawn by an app that is built for Apple silicon, with made-up data
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app and draw the screens
+        timeout-minutes: 15
+        run: tests/screens.sh screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-screens
+          path: screens
+          if-no-files-found: ignore

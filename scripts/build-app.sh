@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build dist/BaoEFI.zip, the app with efi-safe and mtools inside. macOS only, no Xcode project.
+# Build dist/BaoEFI.zip, the app with efi-safe and mtools inside, for Intel Macs. macOS only, no Xcode project.
 # Usage: scripts/build-app.sh <unpacked mtools package>
 set -euo pipefail
 MTOOLS=$(cd "$1" && pwd)
@@ -13,8 +13,9 @@ VERSION=${BAOEFI_VERSION:-0.1.0}
 APP=dist/BaoEFI.app
 rm -rf "$APP" dist/BaoEFI.zip; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-swift build --package-path App -c release --product BaoEFI
-cp "$(swift build --package-path App -c release --show-bin-path)/BaoEFI" "$APP/Contents/MacOS/"
+# Without --arch, a Mac with Apple silicon would build for itself.
+swift build --package-path App -c release --arch x86_64 --product BaoEFI
+cp "$(swift build --package-path App -c release --arch x86_64 --show-bin-path)/BaoEFI" "$APP/Contents/MacOS/"
 cp -R "$MTOOLS/bin" "$APP/Contents/Resources/"
 cp "$MTOOLS/COPYING" "$APP/Contents/Resources/mtools-license.txt"
 cat > "$APP/Contents/Resources/mtools-readme.txt" <<'T'
@@ -41,6 +42,7 @@ cat > "$APP/Contents/Info.plist" <<P
 </dict></plist>
 P
 plutil -lint "$APP/Contents/Info.plist"
+scripts/check-arch.sh x86_64 "$APP"
 
 # Signed only for this Mac's checks: there is no Apple Developer account behind this app.
 find "$APP/Contents/Resources/bin" -type f -perm -u+x -print0 | while IFS= read -r -d '' tool; do

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Trạng thái | **Đã duyệt** ngày 2026-12-24 |
-| Cập nhật | 2026-12-25 |
+| Cập nhật | 2026-12-26 |
 | Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), [TASKS.md](TASKS.md) |
 
 ## 1. Mục tiêu
@@ -41,6 +41,7 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D23 | Trên SSD, `Target` luôn là 3 để OpenCore không ghi file log. Không có lựa chọn khác. Muốn tìm lỗi boot thì dùng USB |
 | D24 | Bản sắp ghi còn serial mẫu, serial trống, hoặc `PlatformInfo → Automatic` tắt: **chặn ghi**. Riêng `SystemUUID` trống hoặc là `OEM` thì cho qua. App không bao giờ hiện hay ghi lại số serial |
 | D25 | Khôi phục lên SSD ưu tiên máy chạy lại được: `Target` về 3 nếu sửa được an toàn, không thì trả đúng nguyên bản và báo trước |
+| D26 | App và mtools để tải luôn chỉ dành cho Intel (x86_64), kể cả khi được build trên máy Apple silicon. Bản cho Apple silicon chỉ dùng để chụp ảnh và chạy test trên GitHub, không cho tải |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -226,6 +227,8 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | macOS chặn ghi vào EFI hoặc chặn app không chữ ký xin quyền admin | Thử ở giai đoạn 0. Phương án lùi: app chuẩn bị mọi thứ, bạn chạy lệnh ghi trong Terminal |
 | Test CI trên macOS đôi khi bị đơ, chưa rõ nguyên nhân | Không chạy lại CI khi chưa được bạn đồng ý. Từ 2026-12-24, các test này không còn tự chạy trên GitHub |
 | Lỗi chỉ xảy ra trên macOS lộ ra muộn, vì test cần Mac không còn tự chạy | Khi sửa phần đọc hoặc ghi EFI thì nhắc bạn cân nhắc chạy lại `tests/e2e.sh` và `tests/app.sh`. Luôn thử trên USB trước SSD |
+| GitHub sẽ ngừng runner macOS Intel. Hiện `macos-26-intel` chưa có ngày, `macos-15-intel` ngừng ngày 29/11/2027 | Thử build trên runner Apple silicon bằng workflow `app-arm` (`TASKS.md`, giai đoạn 7) |
+| Không còn runner Intel thì bản x86_64 không được thử ghi trên máy Intel nào của GitHub | Chưa chốt. Hướng đang nghĩ tới: chạy `tests/app.sh` trên máy của bạn |
 | Mất điện lúc ghi | Không loại bỏ được. Có backup và USB cứu hộ |
 | Tắt app khi hộp thoại mật khẩu còn mở, rồi mới nhập mật khẩu | Ngay trước khi ghi, `efi-safe` kiểm tra app còn mở. Không còn thì không ghi. Đã bắt đầu ghi thì luôn ghi đến hết |
 | OpenCore ra bản mới | App tải gói chính thức mới và tính mã băm để nhận diện |
@@ -244,13 +247,15 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | | Khi nào | Làm gì |
 |---|---|---|
 | `tests/all.sh`, trên Linux | Trước mỗi lần push, và trước khi tạo tag | Mọi test không cần Mac |
-| Workflow `screens` | Tự chạy khi push có sửa code của app (`App/Sources`, `App/Package.swift`) | Build app, chụp mọi màn hình ở cả Light và Dark Mode. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
+| Workflow `screens` | Tự chạy khi push có sửa code của app (`App/Sources`, `App/Package.swift`) | Build app, chụp mọi màn hình ở cả Light và Dark Mode, báo lỗi nếu có ảnh nhỏ hơn cỡ phải chụp. Từng ảnh phải được xem lại, vì máy không biết giao diện có đẹp và đủ chữ hay không |
 | Workflow `app` | Khi bạn bấm **Run workflow** trên trang Actions. Tự chạy khi sửa chính file workflow này trên nhánh khác `main` | Build mtools và app, mở thử app, đưa lên Artifacts trong 30 ngày. Có ô bật thêm bài thử ghi và khôi phục trên ổ ảo |
+| Workflow `app-arm`, đang thử nghiệm | Khi bạn bấm **Run workflow**. Trên nhánh khác `main` thì tự chạy khi sửa file workflow này hoặc phần chụp hình | Chạy trên máy Apple silicon: build app và mtools cho Intel, mở thử qua Rosetta, đưa lên Artifacts. Chụp mọi màn hình bằng bản cho Apple silicon. Có ô thử ghi trên ổ ảo, khi đó chỉ đóng gói nếu bài thử ghi đạt |
 | Workflow `release` | Chỉ khi có tag dạng `v0.1.0` | Build bằng workflow `app`, rồi tạo bản nháp trong Releases. Bạn thử xong rồi tự bấm Publish |
 
 - GitHub không chặn giúp khi test tại chỗ chưa đạt. `tests/all.sh` chưa đạt thì không push.
 - Workflow fail thì dừng, báo bạn, không tự chạy lại.
 - Bản từ workflow `app` mang số `0.0.x`, tăng sau mỗi lượt. File chỉ có để tải khi mọi bước đã đạt. Trước khi bấm Write hay Restore trên USB, dùng bản có đuôi `write-tested`.
+- Bản từ workflow `app-arm` có tên `BaoEFI-arm-trial-…` và mang số `0.0.0`. **Không dùng để Write hay Restore** lên USB hoặc SSD: bài thử ghi ở đó chạy cùng code nhưng là bản cho Apple silicon, không phải bản bạn tải.
 - Mỗi lần tạo tag phải hỏi bạn trước.
 - Test cần Mac (`tests/e2e.sh`, `tests/app.sh`) không tự chạy. Muốn chạy lại trên GitHub thì phải hỏi bạn. **Không chạy nhóm `dialog` và `quit` trên máy thật của bạn:** chúng tạo một tài khoản admin tạm và không xoá.
 - `tests/all.sh` cần quyền root và tự mount, nên nếu sau này chạy trong container thì phải dùng chế độ `--privileged`. Chưa thử.
@@ -293,3 +298,4 @@ Giai đoạn 0 đứng đầu vì nếu macOS không cho app ghi vào EFI thì c
 | Q19 | Khôi phục Backup của SSD có `Target` là 65 | Về 3 nếu làm được, nếu không thì chấp nhận 65 |
 | Q20 | Ổ ngoài không phải USB | Giống SSD trong máy |
 | Q21 | `SystemUUID` trống hoặc là `OEM` | Cho qua |
+| Q22 | Thay runner Intel bằng gì | Thử runner Apple silicon trước, giữ nguyên các workflow cũ. Build hai bản riêng, không làm bản universal. Chỉ bản x86_64 được cho tải |

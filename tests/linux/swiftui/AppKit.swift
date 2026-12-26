@@ -18,12 +18,15 @@
 public class NSBitmapImageRep: NSObject {
   public enum FileType { case png, jpeg }
   public struct PropertyKey: Hashable { }
+  public var pixelsWide: Int { 0 }
+  public var pixelsHigh: Int { 0 }
   public func representation(using: FileType, properties: [PropertyKey: Any]) -> Data? { nil }
 }
 public class NSAppearance: NSObject {
   public struct Name: Hashable, Sendable { public static let aqua = Name(); public static let darkAqua = Name() }
   public init?(named: Name) {}
 }
+@MainActor public class NSScreen: NSObject {}
 @MainActor open class NSWindow: NSResponder {
   public struct StyleMask: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static var fullSizeContentView: StyleMask { .init(rawValue: 1) }; public static var titled: StyleMask { .init(rawValue: 2) }; public static var closable: StyleMask { .init(rawValue: 4) }; public static var miniaturizable: StyleMask { .init(rawValue: 8) }; public static var resizable: StyleMask { .init(rawValue: 16) } }
   public enum BackingStoreType { case buffered }
@@ -32,6 +35,8 @@ public class NSAppearance: NSObject {
   public var contentViewController: NSViewController?
   open var isKeyWindow: Bool { false }
   open var isMainWindow: Bool { false }
+  open func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+  public var backingScaleFactor: CGFloat { 1 }
   public convenience init(contentViewController: NSViewController) { self.init(contentRect: .zero, styleMask: [], backing: .buffered, defer: false) }
   public var styleMask: StyleMask = []
   public var title = ""
