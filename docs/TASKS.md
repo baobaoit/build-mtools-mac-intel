@@ -24,7 +24,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | Sửa sau khi rà soát | 15 | 15 |
 | 5. Đóng gói, thử thật | 6 | 2 |
 | 6. Thiết lập riêng của từng ổ | 7 | 7 |
-| 7. Build trên máy Apple silicon (thử nghiệm) | 6 | 2 |
+| 7. Build trên máy Apple silicon (thử nghiệm) | 6 | 3 |
 
 ## Điều phát hiện khi chia task
 
@@ -243,7 +243,7 @@ Bạn duyệt thiết kế ngày 2026-12-26, vì GitHub sẽ ngừng runner Inte
 |---|---|---|---|---|
 | 🟩 | T7.1 | Script build cho kiến trúc được chọn, và kiểm tra lại từng file chạy | Test viết trước: máy giả là Apple silicon, app cho Apple silicon hoặc universal thì không được đóng gói | Tại đây |
 | 🟨 | T7.2 | Workflow `app-arm`: đóng gói app và mtools cho Intel | Mọi file chạy là x86_64, chỉ dùng thư viện của macOS, mở và thoát được qua Rosetta. So với bản `0.0.6` build trên Intel từ cùng code | **CI** |
-| 🟨 | T7.3 | Chụp màn hình bằng bản cho Apple silicon (F57), thêm Edit và Review ở cửa sổ nhỏ nhất | Đủ 56 ảnh, đúng cỡ, bố cục giống ảnh từ máy Intel | **CI** |
+| 🟩 | T7.3 | Chụp màn hình bằng bản cho Apple silicon (F57), thêm Edit và Review ở cửa sổ nhỏ nhất | Đủ 56 ảnh, đúng cỡ, bố cục giống ảnh từ máy Intel | **CI** |
 | ⬜ | T7.4 | Thử ghi trên ổ ảo bằng bản cho Apple silicon | `tests/app.sh` đạt. Chỉ chạy được sau khi workflow đã ở trên `main` và bạn tích chọn | **CI** |
 | 🟩 | T7.5 | Workflow `app` cũ vẫn chạy với script đã sửa | Đạt trên máy Intel, không thử ghi | **CI** |
 | ⬜ | T7.6 | Mở app từ workflow `app-arm` trên máy của bạn, không ghi gì | App mở được và liệt kê đúng ổ | Bạn |
@@ -315,3 +315,4 @@ Bạn duyệt thiết kế ngày 2026-12-26, vì GitHub sẽ ngừng runner Inte
 | 2026-12-26 | Theo yêu cầu của bạn, thử build trên máy Apple silicon (giai đoạn 7, F55, F56). Thêm workflow `app-arm` và `scripts/check-arch.sh`, sửa `build.sh`, `build-app.sh`, `open-app.sh`. Test viết trước và đã thấy fail: script cũ đóng gói app cho Apple silicon mà không báo lỗi. Cố ý làm hỏng 12 kiểu, 10 kiểu bị bắt ngay, 2 kiểu cho thấy dữ liệu giả của test sai, đã sửa và bắt được cả 12. `ocvalidate` từ OpenCore 1.0.0 có phần cho Apple silicon (đã xem 1.0.0, 1.0.7, 1.0.8), các bản từ 0.9.8 trở về trước (đã xem 11 bản) chỉ có cho Intel nên cần Rosetta. `tests/all.sh` đạt. **Chưa chạy trên Mac** |
 | 2026-12-26 | Lượt đầu của workflow `app-arm` (51896966736) trên máy Apple silicon: cả hai job chạy xong sau 2 phút, không treo. **Đóng gói đạt**: mọi file chạy chỉ dành cho Intel, app mở và thoát được qua Rosetta. Chưa so được với bản build trên Intel và chưa xem app dùng thư viện nào, vì môi trường này không tải được Artifacts. Cỡ file zip gần bằng bản Intel của cùng commit (1.164.411 và 1.164.529 byte). **Chụp hình chưa đạt** dù workflow báo đạt: đủ 52 ảnh, chữ và màu đúng, nhưng cửa sổ bị co lại (F57). Workflow `app` cũ trên Intel, không thử ghi (51896964476): đạt sau 3 phút rưỡi với script đã sửa |
 | 2026-12-26 | Bạn cho sửa phần chụp hình (F57), không đụng tới app. Test viết trước cho script. Chương trình chụp được chạy thử tại đây với màn hình giả 1024 × 768: bỏ phần sửa đi thì ra đúng cỡ của lượt hỏng và lần này bị báo lỗi, có phần sửa thì đủ 56 ảnh đúng cỡ. Ảnh bị cắt ở mép màn hình cũng bị báo lỗi. Sửa thêm một test lúc đạt lúc hỏng: lệnh `shasum` giả thoát mà không đọc dữ liệu, `shasum` thật thì không như vậy. **Chưa chạy trên Mac** |
+| 2026-12-26 | Workflow `app-arm` (51898934848) và `screens` (51898934838) cho bản sửa F57: **đạt**, không treo. Đủ 56 ảnh trên cả hai loại máy, cùng kích thước. So từng ảnh giữa Apple silicon và Intel, và so 52 ảnh cũ với lượt trước: chỉ lệch rất nhẹ, nhiều nhất 0,23% điểm ảnh. Cửa sổ nhỏ nhất thật ra là 1018 × 584: Edit và Review cuộn được, hàng nút luôn hiện, không có chữ chồng hay bị cắt. Đến nay 4 job Apple silicon, chưa job nào treo, còn quá ít để kết luận |
