@@ -24,7 +24,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | Sửa sau khi rà soát | 15 | 15 |
 | 5. Đóng gói, thử thật | 6 | 2 |
 | 6. Thiết lập riêng của từng ổ | 7 | 7 |
-| 7. Build trên máy Apple silicon (thử nghiệm) | 6 | 1 |
+| 7. Build trên máy Apple silicon (thử nghiệm) | 6 | 2 |
 
 ## Điều phát hiện khi chia task
 
@@ -88,6 +88,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F54 | Review PR 3: test của menu chạy mãi khi app sai, thay vì báo lỗi. Test của sidebar và bước chờ dùng chung cũng vậy | Mọi vòng chờ trong test giao diện dừng sau 20 giây và báo lỗi | R23 |
 | F55 | 8 trên 129 job `macos-26-intel` của repo này bị treo: giới hạn của bước và của script đều không chạy, mất log. [Dự án khác báo cùng triệu chứng](https://github.com/actions/runner-images/issues/15596) ngày 2026-12-25: 7 trên 435 job Intel, 0 trên 1350 job Apple silicon. GitHub chưa trả lời, **chưa biết nguyên nhân** | Thử chạy trên máy Apple silicon. Khi cả máy treo thì chỉ giới hạn của job dừng được, và trễ khoảng 5 phút | T7.2, T7.3 |
 | F56 | Trên máy Apple silicon, `build-app.sh` đóng gói ra app không chạy được trên máy Intel mà không báo gì | Luôn build cho Intel, và từ chối đóng gói nếu có file nào không phải chỉ dành cho Intel | T7.1 |
+| F57 | Màn hình của máy Apple silicon trên GitHub nhỏ hơn máy Intel, nên macOS co cửa sổ lại: rộng khoảng 1024 thay vì 1160, cao khoảng 677 thay vì 760. Nhiều dòng bị khuất, nhưng workflow vẫn đạt vì chỉ đếm số ảnh | Chưa sửa, chờ bạn quyết định | T7.3 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -241,10 +242,10 @@ Bạn duyệt thiết kế ngày 2026-12-26, vì GitHub sẽ ngừng runner Inte
 | | ID | Việc | Cách kiểm tra | Chạy ở |
 |---|---|---|---|---|
 | 🟩 | T7.1 | Script build cho kiến trúc được chọn, và kiểm tra lại từng file chạy | Test viết trước: máy giả là Apple silicon, app cho Apple silicon hoặc universal thì không được đóng gói | Tại đây |
-| ⬜ | T7.2 | Workflow `app-arm`: đóng gói app và mtools cho Intel | Mọi file chạy là x86_64, chỉ dùng thư viện của macOS, mở và thoát được qua Rosetta. So với bản `0.0.6` build trên Intel từ cùng code | **CI** |
-| ⬜ | T7.3 | Chụp màn hình bằng bản cho Apple silicon | Đủ 52 ảnh, bố cục giống ảnh từ máy Intel | **CI** |
+| 🟨 | T7.2 | Workflow `app-arm`: đóng gói app và mtools cho Intel | Mọi file chạy là x86_64, chỉ dùng thư viện của macOS, mở và thoát được qua Rosetta. So với bản `0.0.6` build trên Intel từ cùng code | **CI** |
+| 🟥 | T7.3 | Chụp màn hình bằng bản cho Apple silicon | Đủ 52 ảnh, bố cục giống ảnh từ máy Intel | **CI** |
 | ⬜ | T7.4 | Thử ghi trên ổ ảo bằng bản cho Apple silicon | `tests/app.sh` đạt. Chỉ chạy được sau khi workflow đã ở trên `main` và bạn tích chọn | **CI** |
-| ⬜ | T7.5 | Workflow `app` cũ vẫn chạy với script đã sửa | Đạt trên máy Intel, không thử ghi | **CI** |
+| 🟩 | T7.5 | Workflow `app` cũ vẫn chạy với script đã sửa | Đạt trên máy Intel, không thử ghi | **CI** |
 | ⬜ | T7.6 | Mở app từ workflow `app-arm` trên máy của bạn, không ghi gì | App mở được và liệt kê đúng ổ | Bạn |
 
 **Chỉ chuyển hẳn sang Apple silicon khi** T7.2, T7.3, T7.4 và T7.6 đều đạt. Vài lượt đạt chưa chứng minh được là hết treo: với tỉ lệ 6% cần khoảng 50 job liên tiếp không treo.
@@ -312,3 +313,4 @@ Bạn duyệt thiết kế ngày 2026-12-26, vì GitHub sẽ ngừng runner Inte
 | 2026-12-25 | PR 3 đã merge vào `main` (23b3336). Lượt `screens` trên `main` (51740906032) đạt, đủ 52 ảnh. Theo ý bạn, sửa tiếp 4 chỗ "để sau được" (F50, F51, F53, F54). Trong lúc sửa thấy thêm F52: serial mẫu thừa một dấu cách lọt qua bước chặn. Test viết trước và đã thấy fail trước khi sửa. Cố ý làm hỏng 11 kiểu, cả 11 đều bị bắt. So với `ocvalidate` 1.0.8 trên 2.200 file sinh ngẫu nhiên: code cũ đọc sai 4 file, code mới không sai file nào. **Chưa thử trên Mac** |
 | 2026-12-25 | PR 4 (F50 đến F54). Workflow `app` với ô thử ghi (51742282615): **đạt** sau 19 phút, 484 test không có lỗi trên macOS 26 Intel, có bản `BaoEFI-0.0.6-aef1f8d-write-tested` để tải tới 24/1/2027. Workflow `screens` (51741866617) lần đầu **kẹt** ở bước build và chụp ảnh, vượt cả giới hạn của script lẫn của bước, bị dừng sau 25 phút và không để lại log, giống các lần kẹt trước. **Vẫn chưa biết nguyên nhân.** Bạn cho phép chạy lại một lần: đạt sau hơn 4 phút với cùng code, 52 ảnh giống lượt trước. Theo ý bạn, merge PR 4 khi lượt này đạt |
 | 2026-12-26 | Theo yêu cầu của bạn, thử build trên máy Apple silicon (giai đoạn 7, F55, F56). Thêm workflow `app-arm` và `scripts/check-arch.sh`, sửa `build.sh`, `build-app.sh`, `open-app.sh`. Test viết trước và đã thấy fail: script cũ đóng gói app cho Apple silicon mà không báo lỗi. Cố ý làm hỏng 12 kiểu, 10 kiểu bị bắt ngay, 2 kiểu cho thấy dữ liệu giả của test sai, đã sửa và bắt được cả 12. `ocvalidate` từ OpenCore 1.0.0 có phần cho Apple silicon (đã xem 1.0.0, 1.0.7, 1.0.8), các bản từ 0.9.8 trở về trước (đã xem 11 bản) chỉ có cho Intel nên cần Rosetta. `tests/all.sh` đạt. **Chưa chạy trên Mac** |
+| 2026-12-26 | Lượt đầu của workflow `app-arm` (51896966736) trên máy Apple silicon: cả hai job chạy xong sau 2 phút, không treo. **Đóng gói đạt**: mọi file chạy chỉ dành cho Intel, app mở và thoát được qua Rosetta. Chưa so được với bản build trên Intel và chưa xem app dùng thư viện nào, vì môi trường này không tải được Artifacts. Cỡ file zip gần bằng bản Intel của cùng commit (1.164.411 và 1.164.529 byte). **Chụp hình chưa đạt** dù workflow báo đạt: đủ 52 ảnh, chữ và màu đúng, nhưng cửa sổ bị co lại (F57). Workflow `app` cũ trên Intel, không thử ghi (51896964476): đạt sau 3 phút rưỡi với script đã sửa |
