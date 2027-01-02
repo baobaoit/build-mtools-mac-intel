@@ -125,6 +125,7 @@ private struct StepSymbol: View {
         case .current: ProgressView().controlSize(.mini).accessibilityLabel("Now")
         case .done: Image(systemName: "checkmark.circle").foregroundStyle(.green).accessibilityLabel("Done")
         case .failed: Image(systemName: "xmark.circle").foregroundStyle(.red).accessibilityLabel("Failed")
+        case .warning: Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityLabel("Warning")
         }
     }
 }

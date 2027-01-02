@@ -78,7 +78,7 @@ extension AppModel {
             case .success(let edit):
                 editing.reading = .read(edit)
                 editing.openCoreChoice = edit.openCore.choice
-                found = [.read(edit, folder), .checked(edit.report, openCore: editing.openCore.version)]
+                found = [.read(edit, folder), .checked(edit)]
                 await useCases.preferences.remember(folder)
             case .failure(let error):
                 editing.reading = .failed(Texts.message(for: error) ?? "")

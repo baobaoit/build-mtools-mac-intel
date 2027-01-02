@@ -7,7 +7,7 @@ extension ReleaseCatalog {
     ) -> (problems: [Problem], warnings: [Warning]) {
         var problems: [Problem] = [], warnings: [Warning] = []
         // Without the drivers of this version, only OpenRuntime.efi can be judged.
-        let areDriversKnown = releases.contains { $0.build.version == openCore.version && $0.drivers != nil }
+        let areDriversKnown = areDriversKnown(of: openCore.version)
         for driver in config.drivers where driver.isEnabled {
             let path = EFIPath("Drivers") / driver.path, name = EFIPath(driver.path.name), isOpenRuntime = name == Self.openRuntime
             guard let digest = efi[path], isOpenRuntime || (areDriversKnown && isBundled(name)) else { continue }
@@ -35,7 +35,16 @@ extension ReleaseCatalog {
         return versions.first { $0 == openCore } ?? versions.max()
     }
 
+    /// Whether it has the name of a driver that comes with OpenCore, but is not in any release.
+    /// - Parameter openCore: on the same side. Nothing is said if the drivers of this version are not known.
+    public func isUnofficial(driver: EFIPath, _ digest: FileDigest, openCore: OpenCoreVersion) -> Bool {
+        let name = EFIPath(driver.name)
+        return (name == Self.openRuntime || (areDriversKnown(of: openCore) && isBundled(name))) && builds(with: name, digest).isEmpty
+    }
+
     private static let openRuntime = EFIPath("OpenRuntime.efi")
+
+    private func areDriversKnown(of version: OpenCoreVersion) -> Bool { releases.contains { $0.build.version == version && $0.drivers != nil } }
 
     private func isBundled(_ name: EFIPath) -> Bool { releases.contains { $0.drivers?[name] != nil } }
 

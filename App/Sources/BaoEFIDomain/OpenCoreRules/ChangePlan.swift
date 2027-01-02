@@ -30,7 +30,7 @@ public struct ChangePlan: Hashable, Sendable {
         case ready, noChanges, blocked
     }
 
-    static let openCoreFile = EFIPath("OpenCore.efi")
+    public static let openCoreFile = EFIPath("OpenCore.efi")
 
     public let changes: [Change]
     /// Files of the folder that will not be copied because config.plist does not mention them.

@@ -19,6 +19,10 @@ public struct ChangeList: Hashable, Sendable {
         public let details: String
 
         public var id: EFIPath { path }
+        /// Where a file of the boot menu belongs, such as "Image/Acidanthera/GoldenGate".
+        public var subfolder: String? {
+            path.isInside(ChangeList.resources) ? path.components.dropFirst().dropLast().joined(separator: "/") : nil
+        }
         public var name: String { path.name }
         /// The folder on the EFI partition.
         public var place: String { (["EFI", "OC"] + path.components.dropLast()).joined(separator: "/") }
@@ -68,6 +72,7 @@ public struct ChangeList: Hashable, Sendable {
         public var id: DriveSetting { setting }
     }
 
+    public let openCore: OpenCoreRow
     /// Nil only if config.plist is neither in the folder nor on the EFI.
     public let config: Row?
     /// The settings of the drive in config.plist.
@@ -76,22 +81,28 @@ public struct ChangeList: Hashable, Sendable {
     let setsTarget: Bool
     /// For Review: which settings are not simply those of the folder. Nil if there are none.
     public let settingsNote: String?
-    /// ACPI, Drivers and Kexts, without the empty ones.
+    /// ACPI, Drivers, Resources and Kexts, without the empty ones.
     public let groups: [Group]
     /// Only what will be written.
     public let toWrite: [Row]
     private let hasProblems: Bool
-    /// What was found in the folder, such as "config.plist, 3 drivers, 4 kexts".
+    /// Pictures and fonts of the boot menu that the folder has differently. Nil if there are none.
+    public let resourcesNote: String?
+    /// What was found in the folder, such as "OpenCore 1.0.9, config.plist, 3 drivers, 4 kexts".
     public let folderSummary: String
 
     public init(_ edit: PreparedEdit) {
         let rows = edit.plan.changes.map { Self.row($0, in: edit) }
+        openCore = OpenCoreRow(edit)
         config = rows.first { $0.path == Self.configFile }
         settings = DriveSetting.allCases.map { Setting($0, in: edit) }
         setsTarget = if case .setTo = edit.settings.result(of: .target) { true } else { false }
         settingsNote = edit.settings.note
-        groups = ["ACPI", "Drivers", "Kexts"].compactMap { title in
-            let inside = rows.filter { $0.path.isInside(EFIPath(title)) }
+        // No change stands for a file that is neither here nor there.
+        let missing = edit.report.problems(of: .bootMenuFiles).compactMap(\.path).filter { path in !rows.contains { $0.path == path } }
+            .map { Row(path: $0, onEFI: "–", inFolder: "–", result: Self.label(of: .blocked(.missing)).0, tone: .problem, details: "") }
+        groups = ["ACPI", "Drivers", "Resources", "Kexts"].compactMap { title in
+            let inside = (rows + missing).filter { $0.path.isInside(EFIPath(title)) }
             return inside.isEmpty ? nil : Group(title: title, rows: inside)
         }
         hasProblems = !edit.report.passed || rows.contains { $0.tone == .problem }
@@ -102,7 +113,13 @@ public struct ChangeList: Hashable, Sendable {
             let count = edit.plan.changes.count { $0.path.isInside(EFIPath(title)) && $0.isInFolder }
             return count == 0 ? nil : Self.count(count, noun)
         }
-        folderSummary = ([Self.configFile.name] + found).joined(separator: ", ")
+        let kept = edit.plan.resourcesKept.map(\.name).joined(separator: ", ")
+        resourcesNote = switch edit.plan.resourcesKept.count {
+        case 0: nil
+        case 1: "1 file in Resources differs from your folder. The one on the EFI is kept: \(kept)"
+        case let count: "\(count) files in Resources differ from your folder. The ones on the EFI are kept: \(kept)"
+        }
+        folderSummary = ((edit.openCore.nameInFolder.map { [$0] } ?? []) + [Self.configFile.name] + found).joined(separator: ", ")
     }
 
     /// Groups without changes start closed. While there are problems, only their groups start open,
@@ -117,18 +134,36 @@ public struct ChangeList: Hashable, Sendable {
     }
 
     private static let configFile = EFIPath("config.plist")
+    private static let resources = EFIPath("Resources")
+    static let present = "Present", unofficial = "Unofficial"
 
     private static func row(_ change: ChangePlan.Change, in edit: PreparedEdit) -> Row {
-        let old = change.isOnEFI ? edit.versionsOnEFI[change.path] ?? "Present" : "–"
-        let new = change.isInFolder ? edit.versionsInFolder[change.path] ?? "Present" : "–"
-        let problems = change.isBlocked ? 0 : edit.report.problems.count { $0.belongs(to: change.path) }
-        let (result, tone): (String, Tone) = problems > 0 ? (count(problems, "problem"), .problem) : label(of: change.action)
+        if change.path == ChangePlan.openCoreFile {
+            let row = OpenCoreRow(edit)
+            return Row(path: change.path, onEFI: row.onEFI, inFolder: row.inFolder, result: row.result, tone: row.tone, details: edit.openCore.changeDetails)
+        }
+        func text(_ versions: [EFIPath: String], _ unofficialFiles: Set<EFIPath>) -> String {
+            versions[change.path] ?? (unofficialFiles.contains(change.path) ? unofficial : present)
+        }
+        let old = change.isOnEFI ? text(edit.versionsOnEFI, edit.unofficialOnEFI) : "–"
+        let new = change.isInFolder ? text(edit.versionsInFolder, edit.unofficialInFolder) : "–"
+        let problems = change.isBlocked ? [] : edit.report.problems.filter { $0.belongs(to: change.path) }
+        let (result, tone): (String, Tone) = problems.isEmpty ? label(of: change.action) : (label(of: problems), .problem)
         let details = switch change.action {
         case .remove: "Not in config.plist"
-        case .add: new == "Present" ? "New" : new
+        case .add: new == present ? "New" : new
         default: old == new ? "Changed" : "\(old) → \(new)"
         }
         return Row(path: change.path, onEFI: old, inFolder: new, result: result, tone: tone, details: details)
+    }
+
+    /// A wrong driver must not look like an upgrade, so this says what is wrong with it.
+    private static func label(of problems: [Problem]) -> String {
+        guard problems.count == 1 else { return count(problems.count, "problem") }
+        return switch problems[0] {
+        case .openRuntimeMismatch(_, let found, _), .bundledDriverMismatch(_, let found, _): found == nil ? unofficial : "Wrong version"
+        default: count(1, "problem")
+        }
     }
 
     fileprivate static func label(of action: ChangePlan.Action) -> (String, Tone) {

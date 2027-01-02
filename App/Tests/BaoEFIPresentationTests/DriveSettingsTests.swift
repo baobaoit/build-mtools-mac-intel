@@ -229,7 +229,7 @@ struct SettingRowTests {
     func checkDetails() async throws {
         func detail() throws -> String? {
             let edit = try #require(app.editing?.edit)
-            return ProgressStep.checks(edit, openCore: OpenCoreVersion("1.0.8")!).first { $0.title == "Copied files match your folder" }?.detail
+            return ProgressStep.checks(edit).first { $0.title == "Copied files match your folder" }?.detail
         }
         await app.go(to: .edited)
         #expect(try detail() == "Except the drive-specific settings")

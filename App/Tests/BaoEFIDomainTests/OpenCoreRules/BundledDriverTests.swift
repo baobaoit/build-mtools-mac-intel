@@ -91,6 +91,16 @@ struct BundledDriverTests {
         #expect(catalog.version(ofDriver: EFIPath(driver), FileDigest(digest), openCore: openCore.flatMap(OpenCoreVersion.init))?.description == expected)
     }
 
+    @Test("A file with the name of a bundled driver that no release has is not an official one", arguments: [
+        ("OpenRuntime.efi", "ff", "1.0.9", true), ("OpenRuntime.efi", "r7", "1.0.9", false), ("OpenCanopy.efi", "ff", "1.0.9", true), ("OpenCanopy.efi", "c7", "1.0.9", false),
+        ("HfsPlus.efi", "ff", "1.0.9", false),
+        // Of 0.9.9, only OpenRuntime.efi is known.
+        ("OpenCanopy.efi", "ff", "0.9.9", false), ("OpenRuntime.efi", "ff", "0.9.9", true),
+    ])
+    func unofficial(name: String, digest: String, openCore: String, expected: Bool) {
+        #expect(catalog.isUnofficial(driver: EFIPath("Drivers/\(name)"), FileDigest(digest), openCore: OpenCoreVersion(openCore)!) == expected)
+    }
+
     @Test("The texts say what is wrong and what to do")
     func texts() {
         let canopy = EFIPath("Drivers/OpenCanopy.efi"), audio = EFIPath("Drivers/AudioDxe.efi")

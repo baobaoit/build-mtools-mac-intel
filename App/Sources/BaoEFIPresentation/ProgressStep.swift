@@ -5,6 +5,8 @@ import BaoEFIDomain
 public struct ProgressStep: Hashable, Sendable, Identifiable {
     public enum State: Hashable, Sendable {
         case waiting, current, done, failed
+        /// Done, but there is something to know.
+        case warning
     }
 
     public let title: String
@@ -59,15 +61,17 @@ extension ProgressStep {
 // MARK: Checks
 
 extension ProgressStep {
-    public static func checks(_ edit: PreparedEdit, openCore: OpenCoreVersion) -> [ProgressStep] {
-        let report = edit.report, isAdapted = edit.settings.expected != edit.settings.inFolder
-        // Boot menu files count only for an upgrade.
-        return Check.allCases.filter { $0 != .bootMenuFiles }.map { check in
-            let problems = report.problems(of: check).count
+    public static func checks(_ edit: PreparedEdit) -> [ProgressStep] {
+        let report = edit.report, openCore = edit.openCore.afterWrite.version, isAdapted = edit.settings.expected != edit.settings.inFolder
+        // Boot menu files count only if OpenCore changes.
+        return Check.allCases.filter { $0 != .bootMenuFiles || edit.openCore.choice != .keep }.map { check in
+            let problems = report.problems(of: check), warnings = edit.warnings.count { $0.check == check }
             let title = Texts.title(of: check, openCore: openCore)
             if report.notRun.contains(check) { return ProgressStep(title, detail: "Could not run", .failed) }
             let detail = check == .matchesFolder && isAdapted ? "Except the drive-specific settings" : nil
-            return problems == 0 ? ProgressStep(title, detail: detail, .done) : ProgressStep(title, detail: summary(of: report.problems(of: check)), .failed)
+            if problems.isEmpty && warnings == 0 { return ProgressStep(title, detail: detail, .done) }
+            let counts = (problems.isEmpty ? [] : [summary(of: problems)]) + (warnings == 0 ? [] : [ChangeList.count(warnings, "warning")])
+            return ProgressStep(title, detail: counts.joined(separator: ", "), problems.isEmpty ? .warning : .failed)
         }
     }
 
@@ -75,6 +79,16 @@ extension ProgressStep {
     private static func summary(of problems: [Problem]) -> String {
         if problems.count == 1, case .missingKeys(let keys, _) = problems[0] { return ChangeList.count(keys.count, "missing key") }
         return ChangeList.count(problems.count, "problem")
+    }
+}
+
+private extension Warning {
+    /// The line that it is counted in.
+    var check: Check {
+        switch self {
+        case .bundledDriverMismatch, .bundledDriverOfOtherBuild: .bundledDrivers
+        case .mayNeedBootMenuFiles, .bootMenuNotChecked: .bootMenuFiles
+        }
     }
 }
 

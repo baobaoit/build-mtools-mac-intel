@@ -111,8 +111,10 @@ public enum Texts {
     // MARK: Names
 
     public static func name(of build: OpenCoreBuild) -> String {
-        "\(build.version) \(build.type == .release ? "RELEASE" : "DEBUG")"
+        "\(build.version) \(name(of: build.type))"
     }
+
+    static func name(of type: OpenCoreBuild.BuildType) -> String { type == .release ? "RELEASE" : "DEBUG" }
 
     public static func name(of identification: OpenCoreIdentification) -> String {
         switch identification {

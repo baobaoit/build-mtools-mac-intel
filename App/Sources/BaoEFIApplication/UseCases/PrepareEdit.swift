@@ -10,6 +10,9 @@ public struct PreparedEdit: Hashable, Sendable {
     public let openCore: OpenCoreInEdit
     /// What the person should know, although it does not block anything.
     public let warnings: [Warning]
+    /// Named like a driver of OpenCore, but not from any release.
+    public let unofficialOnEFI: Set<EFIPath>
+    public let unofficialInFolder: Set<EFIPath>
     /// Versions of the kexts and of the drivers that come with OpenCore, by path.
     public let versionsOnEFI: [EFIPath: String]
     public let versionsInFolder: [EFIPath: String]
@@ -114,11 +117,15 @@ public struct PrepareEdit: Sendable {
         }
 
         guard let digest = await images.digest(of: image) else { throw ApplyFailure.other("The working copy cannot be read.") }
+        // Without its own OpenCore.efi, the folder is for the one on the EFI.
+        let folderVersion = prepared.version(from: catalog) ?? openCore.version
         let edit = PreparedEdit(
             plan: plan, report: CheckReport(results), settings: settings, unusedBrokenFiles: unusedBrokenFiles,
             openCore: OpenCoreInEdit(offer: offer, choice: choice, useFolder: useFolder, onEFI: openCore, afterWrite: newOpenCore, validatorFailure: validatorFailure), warnings: warnings,
+            unofficialOnEFI: catalog.unofficialDrivers(in: efi, openCore: openCore.version),
+            unofficialInFolder: catalog.unofficialDrivers(in: prepared.files, openCore: folderVersion),
             versionsOnEFI: try await images.kextVersions(in: .original(backup)).merging(catalog.driverVersions(in: efi, openCore: openCore.version)) { $1 },
-            versionsInFolder: prepared.kextVersions.merging(catalog.driverVersions(in: prepared.files, openCore: prepared.version(from: catalog) ?? openCore.version)) { $1 }
+            versionsInFolder: prepared.kextVersions.merging(catalog.driverVersions(in: prepared.files, openCore: folderVersion)) { $1 }
         )
         return (edit, digest)
     }
@@ -187,6 +194,10 @@ extension PreparedFolder {
 }
 
 extension ReleaseCatalog {
+    fileprivate func unofficialDrivers(in files: FileTree, openCore: OpenCoreVersion) -> Set<EFIPath> {
+        Set(files.paths.filter { path in path.isInside(EFIPath("Drivers")) && files[path].map { isUnofficial(driver: path, $0, openCore: openCore) } == true })
+    }
+
     /// - Parameter openCore: what a file counts as that belongs to several versions.
     fileprivate func driverVersions(in files: FileTree, openCore: OpenCoreVersion) -> [EFIPath: String] {
         let drivers = files.paths.filter { $0.isInside(EFIPath("Drivers")) }.compactMap { path in

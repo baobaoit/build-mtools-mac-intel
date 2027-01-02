@@ -22,10 +22,11 @@ extension AppModel {
         let writing = Writing(backup: review.editing.session.backup, kind: .edit)
         _ = begin(.writing(writing))
         let device = device(of: writing.backup)
-        events.add(.started(writing, device))
+        events.add(.started(writing, device, details: [review.edit.openCore.logged].compactMap(\.self)))
         do {
             let (session, outcome) = try await showingStages { try await useCases.writeEFI(review.editing.session, onStage: $0) }
             events.add(.ended(writing, outcome, device))
+            if outcome == .written { openCore[writing.backup.partition] = .identified(review.edit.openCore.afterWrite) }
             var editing = review.editing
             editing.session = session
             screen = if outcome == .notWritten(.cancelled) {

@@ -116,6 +116,15 @@ struct KeepOpenCoreTests {
         #expect(try await setup.run().1.versionsInFolder == [runtime: "1.0.8"])
     }
 
+    @Test("Files that only look like drivers of OpenCore, on each side")
+    func unofficial() async throws {
+        await mac.set { $0.efi["Drivers/OpenCanopy.efi"] = "ff"; $0.folderFiles["Drivers/OpenRuntime.efi"] = "ff"; $0.folderFiles["Drivers/HfsPlus.efi"] = "ff" }
+        let (_, edit) = try await setup.run()
+        #expect(edit.unofficialOnEFI == [canopy])
+        #expect(edit.unofficialInFolder == [runtime])
+        #expect(edit.versionsOnEFI == [runtime: "1.0.8"])
+    }
+
     @Test("Another driver of the wrong version is only a warning")
     func warning() async throws {
         await mac.set { $0.folderFiles["Drivers/OpenCanopy.efi"] = "c7" }

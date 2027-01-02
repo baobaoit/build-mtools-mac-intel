@@ -48,17 +48,25 @@ extension LogEvent {
 
     static func read(_ edit: PreparedEdit, _ folder: FolderPath) -> LogEvent {
         let changes = edit.plan.toWrite
+        let openCore = if let change = edit.openCore.logged { [change] } else if let build = edit.openCore.offer.build {
+            ["OpenCore.efi: kept, the folder has \(Texts.name(of: build))"]
+        } else { [String]() }
         return LogEvent(
             .edit, changes.isEmpty ? "Folder read: no changes" : "Folder read: \(changes.count) \(changes.count == 1 ? "change" : "changes")",
-            details: [folder.path] + changes.map { "\(Texts.name(of: $0.action)) \($0.path)" } + DriveSetting.allCases.compactMap { setting in
+            details: [folder.path] + openCore + changes.map { "\(Texts.name(of: $0.action)) \($0.path)" } + DriveSetting.allCases.compactMap { setting in
                 Texts.name(of: edit.settings.result(of: setting)).map { "\(Texts.name(of: setting)): \($0)" }
             }
         )
     }
 
-    static func checked(_ report: CheckReport, openCore: OpenCoreVersion) -> LogEvent {
-        if report.passed { return LogEvent(.checks, "All checks passed") }
-        let notRun = report.notRun.map { "Could not run: \(Texts.title(of: $0, openCore: openCore))" }, count = report.problems.count
+    static func checked(_ edit: PreparedEdit) -> LogEvent {
+        let report = edit.report, openCore = edit.openCore, warnings = edit.warnings.map(\.text)
+        if report.passed {
+            if warnings.isEmpty { return LogEvent(.checks, "All checks passed") }
+            return LogEvent(.warning, .checks, "All checks passed, \(ChangeList.count(warnings.count, "warning"))", details: warnings)
+        }
+        let count = report.problems.count, notRun = report.notRun.map { "Could not run: \(Texts.title(of: $0, openCore: openCore.afterWrite.version))" }
+            + (openCore.validatorFailure.map { [Texts.text(for: $0)] } ?? []) + warnings
         if count == 0 { return LogEvent(.warning, .checks, "Some checks could not run", details: notRun) }
         return LogEvent(.error, .checks, "\(count) \(count == 1 ? "problem" : "problems") found", details: report.problems.map(title) + notRun)
     }
@@ -84,8 +92,8 @@ extension LogEvent {
         return isAboutSerials ? "ocvalidate: a message about PlatformInfo, which is not logged" : problem.title
     }
 
-    static func started(_ writing: AppModel.Writing, _ device: String) -> LogEvent {
-        LogEvent(writing.kind.area, "\(device): \(writing.kind.name) started", backup: writing.backup.id)
+    static func started(_ writing: AppModel.Writing, _ device: String, details: [String] = []) -> LogEvent {
+        LogEvent(writing.kind.area, "\(device): \(writing.kind.name) started", details: details, backup: writing.backup.id)
     }
 
     static func ended(_ writing: AppModel.Writing, _ outcome: WriteOutcome, _ device: String) -> LogEvent {

@@ -24,7 +24,7 @@ struct EditView: View {
                 case .reading: ProgressView("Reading and checking your folder").frame(maxWidth: .infinity).padding(60)
                 case .lookingForReleases: ProgressView("Looking for new OpenCore releases").frame(maxWidth: .infinity).padding(60)
                 case .failed(let message): Callout(symbol: "xmark.circle", color: .red, text: message)
-                case .read(let edit): Comparison(model: model, edit: edit, openCore: editing.openCore.version)
+                case .read(let edit): Comparison(model: model, edit: edit)
                 }
             }
         } buttons: {
@@ -92,7 +92,6 @@ private struct FolderBar: View {
 private struct Comparison: View {
     let model: AppModel
     let edit: PreparedEdit
-    let openCore: OpenCoreVersion
 
     var body: some View {
         let list = ChangeList(edit)
@@ -111,7 +110,7 @@ private struct Comparison: View {
             .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Checks").font(.headline)
-                StepBox(steps: ProgressStep.checks(edit, openCore: openCore))
+                StepBox(steps: ProgressStep.checks(edit))
             }
             .frame(width: 250)
         }
