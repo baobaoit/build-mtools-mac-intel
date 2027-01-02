@@ -29,6 +29,8 @@ struct ReviewView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Destination").font(.headline)
                         FactBox(facts: facts)
+                        if let note = review.startNote { NoteBox(symbol: "externaldrive", color: .orange, note: note) }
+                        if let note = review.backupNote { NoteBox(symbol: "clock.arrow.circlepath", color: .secondary, note: note) }
                         Callout(
                             symbol: "powerplug", color: .orange,
                             text: "Keep the Mac plugged in and your rescue USB nearby. Losing power during the write can damage the EFI."
@@ -52,7 +54,7 @@ struct ReviewView: View {
         [
             Fact(name: "Drive", value: partition?.driveName ?? "Not connected"),
             Fact(name: "Partition", value: partition?.device ?? "–"),
-            Fact(name: "OpenCore", value: "\(review.editing.openCore.version), not changed"),
+            Fact(name: "OpenCore", value: review.openCoreText, color: review.edit.openCore.choice == .keep ? .primary : .blue),
             Fact(name: "Checks", value: "All passed", color: .green),
             Fact(name: "Backup", value: review.editing.session.backup.createdAt.text),
         ]
@@ -82,7 +84,7 @@ private struct ReviewRow: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).foregroundStyle(row.tone.color).frame(width: 16).accessibilityLabel(row.result)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
+                Text(row.name).fontWeight(isOpenCore ? .semibold : .regular)
                 Text(row.place).font(.caption).foregroundStyle(.secondary)
                 if let note {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -94,13 +96,16 @@ private struct ReviewRow: View {
                 }
             }
             Spacer()
-            Text(row.details).foregroundStyle(.secondary)
+            Text(row.details).fontWeight(isOpenCore ? .semibold : .regular).foregroundStyle(isOpenCore ? row.tone.color : .secondary)
         }
         .accessibilityElement(children: .combine)
     }
 
+    private var isOpenCore: Bool { row.path == ChangePlan.openCoreFile }
+
     private var symbol: String {
-        switch row.tone {
+        if isOpenCore { return "cpu" }
+        return switch row.tone {
         case .add: "plus"
         case .remove: "minus"
         case .neutral, .change, .problem: "arrow.triangle.2.circlepath"

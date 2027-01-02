@@ -74,6 +74,34 @@ struct Screens {
         },
         // As small as the window can be. The content scrolls.
         Screen(name: "05e-edit-smallest", width: 1010, height: 480) { await $0.go(to: .edited) },
+        Screen(name: "05f-upgrade-offered", height: 900) { app in
+            await app.addUpgrade()
+            await app.mac.set { $0.findings = [.unusedKey("HideVerbose", in: "Drivers")] }
+            await app.go(to: .edited)
+        },
+        Screen(name: "05g-upgrade-blocked", height: 1240) { await $0.goToBlockedUpgrade() },
+        Screen(name: "05h-upgrade-ready", height: 860) { await $0.goToUpgrade() },
+        Screen(name: "05i-opencore-older") { app in
+            await app.addUpgrade()
+            await app.mac.set { $0.efi.merge(["OpenCore.efi": "a9", "Drivers/OpenRuntime.efi": "b9", "Drivers/OpenCanopy.efi": "c9"]) { $1 }; $0.folderFiles["OpenCore.efi"] = "a7" }
+            await app.go(to: .edited)
+        },
+        Screen(name: "05j-opencore-not-recognized") { app in
+            await app.mac.set { $0.folderFiles["OpenCore.efi"] = "ff" }
+            await app.go(to: .edited)
+        },
+        Screen(name: "05k-opencore-damaged") { app in
+            await app.mac.set { $0.unusableOpenCore = .damaged }
+            await app.go(to: .edited)
+        },
+        Screen(name: "05l-upgrade-offline") { app in
+            await app.go(to: .start)
+            await app.addUpgrade()
+            await app.mac.set { $0.installed = [OpenCoreVersion("1.0.7")!]; $0.downloadFailure = .offline }
+            await app.goToUpgrade()
+        },
+        // The longest content there is.
+        Screen(name: "05m-upgrade-blocked-smallest", width: 1010, height: 480) { await $0.goToBlockedUpgrade() },
         Screen(name: "06-blocked") { app in
             await app.mac.set {
                 $0.folderFiles["Drivers/OpenRuntime.efi"] = "05"
@@ -112,6 +140,14 @@ struct Screens {
             app.model.review()
         },
         Screen(name: "07c-review-smallest", width: 1010, height: 480) { await $0.go(to: .review) },
+        Screen(name: "07d-review-upgrade", height: 900) { app in
+            await app.goToUpgrade()
+            app.model.review()
+        },
+        Screen(name: "07e-review-upgrade-smallest", width: 1010, height: 480) { app in
+            await app.goToUpgrade()
+            app.model.review()
+        },
         Screen(name: "08-writing") { app in
             await app.go(to: .review)
             await app.pause(at: "write") { await app.model.write() }
@@ -249,6 +285,56 @@ private extension TestApp {
         await mac.set { $0.pausePoint = call }
         Task { await action() }
         await mac.waitUntilPaused()
+    }
+
+    /// The EFI gets OpenCore 1.0.7 and a graphical boot menu, the folder everything for 1.0.9.
+    func addUpgrade() async {
+        func release(_ version: String, _ number: Int) -> ReleaseCatalog.Release {
+            let drivers = [EFIPath("OpenRuntime.efi"): FileDigest("b\(number)"), EFIPath("OpenCanopy.efi"): FileDigest("c\(number)")]
+            return .init(
+                version: OpenCoreVersion(version)!, type: .release, openCore: FileDigest("a\(number)"), openRuntime: FileDigest("b\(number)"), drivers: drivers
+            )
+        }
+        let releases = ReleaseCatalog([release("1.0.7", 7), release("1.0.9", 9)])
+        await mac.set {
+            $0.releases = releases
+            $0.efi.merge(["OpenCore.efi": "a7", "Drivers/OpenRuntime.efi": "b7", "Drivers/OpenCanopy.efi": "c7", "Resources/Font/Font_1x.png": "1", "Resources/Font/Font_1x.bin": "1"]) { $1 }
+            for name in [
+                "Background", "Cursor", "Selected", "Selector", "SetDefault", "Left", "Right", "ShutDown", "Restart", "BtnFocus", "Password", "Dot", "Enter", "Lock", "HardDrive",
+                "ExtHardDrive",
+            ] {
+                $0.efi["Resources/Image/Acidanthera/GoldenGate/\(name).icns"] = "1"
+            }
+            $0.folderFiles.merge([
+                "OpenCore.efi": "a9", "Drivers/OpenRuntime.efi": "b9", "Drivers/OpenCanopy.efi": "c9", "Resources/Image/Acidanthera/GoldenGate/CapsLock.icns": "2",
+                "Resources/Image/Acidanthera/GoldenGate/Background.icns": "2", "Resources/Image/Acidanthera/GoldenGate/Selector.icns": "2",
+            ]) { $1 }
+            $0.config = ConfigDeclarations(
+                kexts: $0.config.kexts, acpi: $0.config.acpi, drivers: $0.config.drivers + [.init(path: EFIPath("OpenCanopy.efi"), isEnabled: true)],
+                picker: .init(mode: "External", variant: "Default", uiScale: 1)
+            )
+        }
+    }
+
+    func goToUpgrade() async {
+        await addUpgrade()
+        await go(to: .edited)
+        await model.chooseOpenCore(from: .folder)
+    }
+
+    /// An old driver stays on the EFI, one in the folder is no official one, a picture is missing, and so are some keys.
+    func goToBlockedUpgrade() async {
+        await addUpgrade()
+        await mac.set {
+            $0.folderFiles["Drivers/OpenRuntime.efi"] = "05"
+            $0.folderFiles["Drivers/OpenCanopy.efi"] = nil
+            $0.folderFiles["Resources/Image/Acidanthera/GoldenGate/CapsLock.icns"] = nil
+            let drivers = $0.config.drivers.map { ConfigDeclarations.File(path: $0.path, isEnabled: true, lacksHideVerbose: true) }
+            $0.config = ConfigDeclarations(kexts: $0.config.kexts, acpi: $0.config.acpi, drivers: drivers, picker: $0.config.picker)
+            $0.findings = [.missingKey("HideVerbose", in: "Drivers"), .missingKey("SimpleTextInputEx", in: "AppleInput"), .missingKey("DeviceColors", in: "Generic")]
+        }
+        await go(to: .edited)
+        await model.chooseOpenCore(from: .folder)
     }
 
     /// An EFI and a folder like the ones in the approved pictures.
