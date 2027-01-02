@@ -23,8 +23,11 @@ public struct MtoolsImageStore: ImageStore {
         return try await FileListing(of: openCore).tree()
     }
 
-    private static func openCoreFolder(in root: URL) -> URL? {
-        openCoreFolder.split(separator: "/").reduce(root) { folder, name in
+    private static func openCoreFolder(in root: URL) -> URL? { place(of: EFIPath(openCoreFolder), in: root) }
+
+    /// Where it really is, because the letter case may differ.
+    private static func place(of path: EFIPath, in root: URL) -> URL? {
+        path.components.reduce(root) { folder, name in
             guard let folder, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
             return names.first { $0.lowercased() == name.lowercased() }.map { folder.appending(path: $0) }
         }
@@ -152,6 +155,14 @@ public struct MtoolsImageStore: ImageStore {
             } else {
                 try FileManager.default.copyItem(at: source.url(of: path), to: file)
             }
+        }
+        // One by one, because anything else in Resources may be a link or unreadable.
+        for path in paths where path == UpgradeFiles.openCoreFile || path.isInside(UpgradeFiles.resources) {
+            guard let original = Self.place(of: path, in: source.root),
+                  try FileManager.default.attributesOfItem(atPath: original.path)[.type] as? FileAttributeType == .typeRegular else { continue }
+            let file = target.appending(path: "\(path)")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: original, to: file)
         }
         return stage
     }

@@ -87,6 +87,59 @@ struct ImageStoreTests {
         #expect(try await apply([change(path, .remove)]) == ["EFI/OC/Kexts/N.kext/Contents/Info.plist=keep"])
     }
 
+    @Test("T10.10 An upgrade copies OpenCore.efi byte by byte, and neither BOOTx64.efi nor Tools", arguments: ["OpenCore.efi", "opencore.EFI"])
+    func openCore(name: String) async throws {
+        try mac.sh("mmd -i \"$DEVICE\" ::/EFI/BOOT; echo boot > b; mcopy -i \"$DEVICE\" b ::/EFI/BOOT/BOOTx64.efi")
+        try mac.putOnEFI(["OpenCore.efi": "old", "Tools/Shell.efi": "old", "config.plist": "c"])
+        try mac.putInSource(["Tools/Shell.efi": "new", "config.plist": "c"])
+        try mac.sh("head -c 300001 /dev/urandom | base64 -w 0 > 'My OC/\(name)'")
+        let backup = try await mac.backup()
+        try await mac.images.makeWorkingCopy(of: backup)
+        try await mac.images.apply([change("OpenCore.efi", .update)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup)
+        #expect(try await mac.images.fileSystemError(in: .workingCopy(backup)) == nil)
+        #expect(try mac.list(.workingCopy(backup)).filter { !$0.lowercased().contains("opencore.efi=") } == ["EFI/BOOT/BOOTx64.efi=boot", "EFI/OC/Tools/Shell.efi=old", "EFI/OC/config.plist=c"])
+        let digest = FileDigest(try mac.sh("sha256sum 'My OC/\(name)'").prefix(64).description)
+        #expect(try await mac.images.contents(of: .workingCopy(backup))[EFIPath("OpenCore.efi")] == digest)
+    }
+
+    @Test("T10.10 Files for Resources, also into folders that the EFI does not have, and nothing else from there")
+    func resources() async throws {
+        try mac.putOnEFI(["Resources/Font/own.png": "own", "Resources/Font/empty.png": ""])
+        let new = "Resources/Image/Acidanthera/GoldenGate/CapsLock.icns"
+        try mac.putInSource([new: "new", "Resources/Image/Acidanthera/GoldenGate/Other.icns": "x", "Resources/font/own.png": "x", "Resources/font/empty.png": "full"])
+        try mac.sh("ln -s x 'My OC/Resources/Audio'")
+        #expect(try await apply([change("Resources/Font/empty.png", .update), change(new, .add)]) == [
+            "EFI/OC/Resources/Font/empty.png=full", "EFI/OC/Resources/Font/own.png=own", "EFI/OC/\(new)=new",
+        ])
+    }
+
+    @Test("T10.10 Without an upgrade, a link in Resources or instead of OpenCore.efi does not matter")
+    func linksWithoutUpgrade() async throws {
+        try mac.putInSource(["config.plist": "new", "Resources/Image/a": "x"])
+        try mac.sh("ln -s a 'My OC/Resources/Image/b'; ln -s x 'My OC/OpenCore.efi'")
+        #expect(try await apply([change("config.plist", .add)]) == ["EFI/OC/config.plist=new"])
+    }
+
+    /// The comparison with the plan then reports the file.
+    @Test("T10.10 A file that has become a link since the folder was read is not copied")
+    func becameLink() async throws {
+        try mac.putOnEFI(["OpenCore.efi": "old", "config.plist": "c"])
+        try mac.putInSource(["other": "new"])
+        try mac.sh("ln -s other 'My OC/OpenCore.efi'")
+        #expect(try await apply([change("OpenCore.efi", .update)]) == ["EFI/OC/config.plist=c"])
+    }
+
+    @Test("T10.10 The space for an upgrade is counted, too")
+    func fullByUpgrade() async throws {
+        try mac.sh("mkdir -p 'My OC'; head -c 9000000 /dev/zero > 'My OC/OpenCore.efi'")
+        let backup = try await mac.backup()
+        try await mac.images.makeWorkingCopy(of: backup)
+        await #expect { try await mac.images.apply([change("OpenCore.efi", .add)], from: mac.source, config: try await mac.sourceConfig(), toWorkingCopyOf: backup) } throws: { error in
+            guard case .full(let needed, let available)? = error as? ApplyFailure else { return false }
+            return needed > 9_000_000 && needed < 9_100_000 && available > 8_000_000 && available < 8_388_608
+        }
+    }
+
     @Test("When the EFI is too small, it says how much is needed and free")
     func full() async throws {
         try mac.sh("mkdir -p 'My OC/Kexts/Big.kext'; head -c 9000000 /dev/zero > 'My OC/Kexts/Big.kext/big'")
