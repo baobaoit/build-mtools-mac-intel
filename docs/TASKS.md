@@ -108,6 +108,7 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F71 | `FakeMac` trả mọi file của thư mục, kể cả `OpenCore.efi`, nên test của Application có thể đạt trong khi app thật hỏng | Tách trong `FakeMac` giống `FolderReader` | T10.9 |
 | F72 | Danh sách Checks chưa có trạng thái cảnh báo, và lỗi mới không có đường dẫn sẽ bị gắn vào dòng `config.plist` | Thêm trạng thái. Lỗi mới luôn có đường dẫn | T10.3, T10.4, T10.15 |
 | F73 | Thiếu hẳn `ACPI`, `Kernel`, `Misc` hoặc `UEFI` thì app dừng lúc đọc thư mục, chưa tới `ocvalidate` | Giữ nguyên vì an toàn, ghi vào kế hoạch là giới hạn | T9.4 |
+| F74 | Tên key thừa lấy nguyên từ file của bạn. Ở `PlatformInfo`, file hỏng có thể có serial nằm ở chỗ tên key, và tên đó vào log | Trong log, key thừa ở `PlatformInfo` mà app không biết chỉ ghi "one in PlatformInfo" | T9.5 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 

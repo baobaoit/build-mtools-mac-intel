@@ -85,10 +85,7 @@ public struct LogWindow: View {
                 .foregroundStyle(.secondary)
             Spacer()
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: model.events.path)]) }
-            Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(rows.textToCopy, forType: .string)
-            }
+            Button("Copy") { NSPasteboard.general.replaceContents(with: rows.textToCopy) }
             .disabled(rows.isEmpty)
             .help("Copies the events in this list")
         }

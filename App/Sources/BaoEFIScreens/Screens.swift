@@ -92,6 +92,18 @@ struct Screens {
             }
             await app.go(to: .edited)
         },
+        Screen(name: "06d-missing-keys", height: 940) { app in
+            await app.mac.set {
+                let drivers = ["OpenRuntime.efi", "HfsPlus.efi"].map { ConfigDeclarations.File(path: EFIPath($0), isEnabled: true, lacksHideVerbose: true) }
+                $0.config = ConfigDeclarations(kexts: $0.config.kexts, acpi: $0.config.acpi, drivers: drivers)
+                $0.findings = [.missingKey("HideVerbose", in: "Drivers"), .missingKey("ClearTaskSwitchBit", in: "Quirks"), .missingKey("Unload", in: "UEFI")]
+            }
+            await app.go(to: .edited)
+        },
+        Screen(name: "06e-unused-key") { app in
+            await app.mac.set { $0.findings = [.unusedKey("DeviceColors", in: "Generic")] }
+            await app.go(to: .edited)
+        },
         Screen(name: "07-review") { await $0.go(to: .review) },
         Screen(name: "07b-review-automatic-was-off", width: 1010) { app in
             await app.mac.set { $0.configs["1"]?.values = .with(automatic: false) }

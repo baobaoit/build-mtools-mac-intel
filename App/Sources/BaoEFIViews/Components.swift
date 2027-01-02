@@ -176,6 +176,42 @@ extension NoteBox where Action == EmptyView {
     }
 }
 
+/// A key that config.plist lacks, with the text to paste there.
+private struct KeyBox: View {
+    let key: KeyToAdd
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(key.name).fontWeight(.semibold)
+                    Text(key.place).font(.callout).foregroundStyle(.secondary)
+                }
+                if let note = key.note { Text(note).font(.callout).foregroundStyle(.secondary) }
+                if let xml = key.xml { Text(xml).font(.callout.monospaced()).padding(.top, 2) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if let xml = key.xml {
+                Button("Copy") { NSPasteboard.general.replaceContents(with: xml) }
+                    .accessibilityLabel("Copy \(key.name)")
+                    .help("Copies the two lines for config.plist")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(.background, in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.red.opacity(0.2)) }
+    }
+}
+
+extension NSPasteboard {
+    func replaceContents(with text: String) {
+        clearContents()
+        setString(text, forType: .string)
+    }
+}
+
 struct ProblemBox: View {
     let problems: [Problem]
 
@@ -184,12 +220,15 @@ struct ProblemBox: View {
             ForEach(problems, id: \.self) { problem in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "xmark.circle").foregroundStyle(.red).accessibilityLabel("Problem")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(problem.title).fontWeight(.semibold)
-                        Text(problem.fix).font(.callout).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(problem.title).fontWeight(.semibold)
+                            Text(problem.fix).font(.callout).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        ForEach(problem.keysToAdd) { KeyBox(key: $0) }
                     }
                 }
-                .accessibilityElement(children: .combine)
             }
         }
         .textSelection(.enabled)
