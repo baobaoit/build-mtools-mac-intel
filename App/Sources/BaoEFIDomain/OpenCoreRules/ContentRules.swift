@@ -58,7 +58,8 @@ extension ChangePlan {
         // Kexts to remove are not in the folder, so this adds only what must be copied.
         for path in folder.paths where isPlanned(path) { expected[path] = folder[path] }
 
-        return result.paths.union(expected.keys).filter { result[$0] != expected[$0] }.sorted().map { .copyMismatch($0) }
+        let lost = toWrite.filter { $0.action != .remove && folder[$0.path] == nil && folder.contents(of: $0.path) == nil }.map(\.path)
+        return result.paths.union(expected.keys).filter { result[$0] != expected[$0] }.union(lost).sorted().map { .copyMismatch($0) }
     }
 
     public var problems: [Problem] {

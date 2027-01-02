@@ -43,6 +43,18 @@ public enum OpenCoreOffer: Hashable, Sendable {
     }
 }
 
+/// Whether OpenCore.efi stays as it is on the EFI or comes from the folder.
+public enum OpenCoreChoice: Hashable, Sendable {
+    case keep
+    /// Counts only for the file that the person has seen.
+    case useFolder(FileDigest)
+
+    /// The choice as it is now, when the folder may have changed since it was made.
+    public func valid(for offer: OpenCoreOffer, _ folder: FolderOpenCore) -> OpenCoreChoice {
+        if case .useFolder(let digest) = self, offer.canBeChosen, folder == .file(digest) { self } else { .keep }
+    }
+}
+
 extension ReleaseCatalog {
     /// - Parameter resources: what stands in the way of reading `Resources`, which an upgrade may need.
     public func offer(onEFI: FileDigest?, inFolder: FolderOpenCore, resources: UnusableFile? = nil) -> OpenCoreOffer {

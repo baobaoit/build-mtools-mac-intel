@@ -54,3 +54,33 @@ struct OpenCoreOfferTests {
         #expect(row.result.canBeChosen == isOffered)
     }
 }
+
+@Suite("T10.2 The choice to use OpenCore.efi of the folder")
+struct OpenCoreChoiceTests {
+    private let chosen = OpenCoreChoice.useFolder(FileDigest("a9"))
+
+    private func now(_ choice: OpenCoreChoice, _ folder: FolderOpenCore, resources: UnusableFile? = nil) -> OpenCoreChoice {
+        choice.valid(for: catalog.offer(onEFI: FileDigest("a8"), inFolder: folder, resources: resources), folder)
+    }
+
+    @Test("It stays as long as the file is the same and can be used")
+    func stays() {
+        #expect(now(chosen, .file(FileDigest("a9"))) == chosen)
+        #expect(now(.useFolder(FileDigest("d8")), .file(FileDigest("d8"))) == .useFolder(FileDigest("d8")))
+        #expect(now(.keep, .file(FileDigest("a9"))) == .keep)
+    }
+
+    @Test("Another file in the folder ends it, even if that one could be used too", arguments: ["d9", "a7", "ff"])
+    func otherFile(digest: String) {
+        #expect(now(chosen, .file(FileDigest(digest))) == .keep)
+    }
+
+    @Test("It ends when the file cannot be used any more")
+    func notOffered() {
+        #expect(now(chosen, .none) == .keep)
+        #expect(now(chosen, .unusable(.damaged)) == .keep)
+        #expect(now(chosen, .file(FileDigest("a9")), resources: image) == .keep)
+        #expect(now(.useFolder(FileDigest("a7")), .file(FileDigest("a7"))) == .keep, "an older version")
+        #expect(now(.useFolder(FileDigest("a8")), .file(FileDigest("a8"))) == .keep, "nothing to change")
+    }
+}

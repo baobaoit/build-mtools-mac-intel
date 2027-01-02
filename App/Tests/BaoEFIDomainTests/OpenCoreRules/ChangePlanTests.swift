@@ -149,6 +149,21 @@ struct ChangePlanTests {
         let plan = try plan(folder: ["OpenCore.efi": "2", "Tools/Shell.efi": "2", "Resources/x": "2"], efi: ["OpenCore.efi": "1"], .init(tools: [file("Shell.efi")]))
         #expect(plan.changes.isEmpty)
     }
+
+    @Test("T10.2 OpenCore.efi is the first change, and only if it was chosen")
+    func openCore() throws {
+        let folder = try tree(["OpenCore.efi": "2", "config.plist": "2"]), efi = try tree(["OpenCore.efi": "1", "config.plist": "1"])
+        let upgrade = ChangePlan(folder: folder, efi: efi, config: .init(), openCore: .useFolder(FileDigest("2")))
+        #expect(upgrade.changes == [.init(path: EFIPath("OpenCore.efi"), action: .update), .init(path: EFIPath("config.plist"), action: .replace)])
+        #expect(ChangePlan(folder: folder, efi: efi, config: .init(), openCore: .keep).changes.map(\.path) == [EFIPath("config.plist")])
+    }
+
+    @Test("T10.2 An upgrade is enough to write something")
+    func onlyOpenCore() throws {
+        let plan = try ChangePlan(folder: tree(["OpenCore.efi": "2", "config.plist": "1"]), efi: tree(["OpenCore.efi": "1", "config.plist": "1"]), config: .init(), openCore: .useFolder(FileDigest("2")))
+        #expect(plan.state == .ready)
+        #expect(plan.toWrite.map(\.path) == [EFIPath("OpenCore.efi")])
+    }
 }
 
 @Suite("T2.5 The edited image must be exactly what was planned")
@@ -175,5 +190,24 @@ struct MismatchTests {
         var result = right
         result[path] = digest
         #expect(try mismatches(result) == [.copyMismatch(EFIPath(path))])
+    }
+
+    @Test("T10.2 After an upgrade, OpenCore.efi must be the one of the folder", arguments: [("8", true), ("9", false), ("7", false), (nil, false)])
+    func upgraded(digest: String?, isRight: Bool) throws {
+        let folder = try tree(["OpenCore.efi": "8", "config.plist": "2"]), old = try tree(["OpenCore.efi": "9", "config.plist": "1"])
+        let plan = ChangePlan(folder: folder, efi: old, config: .init(), openCore: .useFolder(FileDigest("8")))
+        var result = ["config.plist": "2"]
+        result["OpenCore.efi"] = digest
+        #expect(try plan.mismatches(on: tree(result), folder: folder, efi: old) == (isRight ? [] : [.copyMismatch(EFIPath("OpenCore.efi"))]))
+    }
+
+    /// Happens only if the program is wrong: then it must not look like a finished upgrade.
+    @Test("T10.2 An upgrade to a file that the folder does not have is never accepted", arguments: ["8", "9", nil])
+    func lostFile(digest: String?) throws {
+        let folder = try tree(["config.plist": "2"]), old = try tree(["OpenCore.efi": "9", "config.plist": "1"])
+        let plan = ChangePlan(folder: folder, efi: old, config: .init(), openCore: .useFolder(FileDigest("8")))
+        var result = ["config.plist": "2"]
+        result["OpenCore.efi"] = digest
+        #expect(try plan.mismatches(on: tree(result), folder: folder, efi: old) == [.copyMismatch(EFIPath("OpenCore.efi"))])
     }
 }

@@ -36,10 +36,14 @@ public struct ChangePlan: Hashable, Sendable {
     /// Files of the folder that will not be copied because config.plist does not mention them.
     public let ignored: [EFIPath]
 
-    public init(folder: FileTree, efi: FileTree, config: ConfigDeclarations) {
+    /// - Parameter openCore: must still be valid for the folder.
+    public init(folder: FileTree, efi: FileTree, config: ConfigDeclarations, openCore: OpenCoreChoice = .keep) {
         let configFile = EFIPath("config.plist"), acpi = EFIPath("ACPI"), drivers = EFIPath("Drivers"), kexts = EFIPath("Kexts")
 
         var changes: [Change] = []
+        if case .useFolder(let digest) = openCore, let action = Self.action(new: digest, old: efi[Self.openCoreFile], difference: .update) {
+            changes.append(Change(path: Self.openCoreFile, action: action))
+        }
         if let action = Self.action(new: folder[configFile], old: efi[configFile], difference: .replace) {
             changes.append(Change(path: configFile, action: action))
         }
