@@ -575,7 +575,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 #### T10.9 Đọc thêm từ thư mục
 
-- **File:** `FolderReader.swift`, `PortTypes.swift`, `FakeMac.swift`.
+- **File:** `UpgradeFiles.swift` (mới), `FolderReader.swift`, `PortTypes.swift`, `FakeMac.swift`.
 - **Tạo trong `PreparedFolder`, không đụng tới `files`:** `openCore` (kiểu `FolderOpenCore`), `upgradeFiles` (`OpenCore.efi` cùng `Font`, `Image`, `Label`, kèm mã băm), và `resourcesProblem`.
 - **Cách làm:** đọc `OpenCore.efi` và `Resources` trong một lượt riêng. Lượt đó lỗi thì chỉ tắt lựa chọn nâng cấp. **Không** thêm chúng vào `FolderReader.parts`, vì một symlink ở đó sẽ làm hỏng cả lượt đọc. `FileListing` chỉ lọc được tầng ngoài cùng, nên đọc từng thư mục `Font`, `Image`, `Label`.
 - **`FakeMac`:** tách `OpenCore.efi` và `Resources` khỏi `files` đúng như trên (F71).
@@ -803,3 +803,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | 2027-01-02 | Đối chiếu kế hoạch, tasks và code bằng `sourcekit-lsp`, thử trên bản sao. Sửa 15 chỗ không khớp hoặc còn thiếu, thêm F69 đến F73. Số task không đổi, chưa viết code |
 | 2027-01-02 | Xong giai đoạn 9 (T9.1 đến T9.6), theo TDD. Với `ocvalidate` thật: `Sample.plist` 1.0.7 kiểm bằng 1.0.8 cho 50 key thiếu, chèn đoạn XML của app vào thì hết lỗi. Xem ảnh thấy dòng cuối của đoạn XML bị cắt ở ô `HideVerbose`, đã sửa và xem lại (lượt `screens` 53301654362). Các ảnh cũ không đổi. Thêm F74 |
 | 2027-01-02 | Xong nhóm 10A (T10.1 đến T10.6), theo TDD. Luật đã có và có test, nhưng app **chưa** cho chọn nâng cấp: `PrepareEdit` vẫn luôn để Keep. So 62 ảnh với lượt trước (lượt `screens` 53304406073): chỉ dòng `OpenRuntime matches OpenCore` ở bước Edit đổi thành `Drivers match OpenCore`. Khi làm T10.2 thấy thêm một chỗ hở và đã sửa: chọn nâng cấp mà thư mục không còn `OpenCore.efi`, bản sắp ghi cũng không có, thì `mismatches` không báo gì. Giờ báo `copyMismatch` |
+| 2027-01-02 | Xong nhóm 10B (T10.7 đến T10.10), theo TDD. App nhận ra 1.0.9 mà không cần mạng, và có mã của 904 driver, in bằng `scripts/known-releases.sh` và khớp với các gói đã tải riêng trước đó. App đọc được `OpenCore.efi` và `Resources` của thư mục và chép được vào bản sắp ghi, nhưng **chưa** cho chọn nâng cấp. Không có `OpenCore.efi` dùng được thì `Resources` không được đọc. Lượt `screens` 53306465167 đạt. Chưa so ảnh của lượt này vì mạng của phiên không tải được, nhưng nhóm này không sửa file nào của giao diện |
