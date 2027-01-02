@@ -6,6 +6,7 @@ public struct UseCases: Sendable {
     public let copyEFI: CopyEFI
     public let prepareOpenCore: PrepareOpenCore
     public let prepareEdit: PrepareEdit
+    public let lookForReleases: LookForReleases
     public let endEdit: EndEdit
     public let writeEFI: WriteEFI
     public let resumeWrite: ResumeWrite
@@ -26,6 +27,7 @@ public struct UseCases: Sendable {
         copyEFI = CopyEFI(partitions: partitions, device: device, backups: backups, images: images, time: time)
         prepareOpenCore = PrepareOpenCore(images: images, releases: releases, validator: validator)
         prepareEdit = PrepareEdit(folders: folders, images: images, configs: configs, releases: releases, validator: validator)
+        lookForReleases = LookForReleases(releases: releases)
         endEdit = EndEdit(backups: backups, images: images)
         writeEFI = WriteEFI(partitions: partitions, device: device, backups: backups, images: images)
         resumeWrite = ResumeWrite(device: device, backups: backups, time: time)

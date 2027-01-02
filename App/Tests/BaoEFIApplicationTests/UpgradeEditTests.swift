@@ -266,3 +266,50 @@ struct UpgradeEditTests {
         #expect(isBlocked(session))
     }
 }
+
+@Suite("T10.13 Looking for new releases while editing")
+struct LookForReleasesTests {
+    let setup: UpgradeSetup
+    var mac: FakeMac { setup.mac }
+    var look: LookForReleases { LookForReleases(releases: mac) }
+    private let v110 = OpenCoreVersion("1.1.0")!
+
+    /// The folder has a release that the app does not know yet.
+    init() async {
+        setup = await UpgradeSetup()
+        await mac.set { $0.folderFiles["OpenCore.efi"] = "b0" }
+    }
+
+    @Test("A release that is found can be chosen after the folder is read again")
+    func found() async throws {
+        await mac.set { [v110] in $0.newReleases = [release(v110, "b0", canopy: "c0"), release(v110, "b1", canopy: "c1", .debug)] }
+        #expect(try await setup.run().1.openCore.offer == .notRecognized)
+        #expect(await look() == .found([v110]))
+        let edit = try await setup.run().1
+        #expect(edit.openCore.offer == .upgrade(OpenCoreBuild(version: v110, type: .release)))
+        #expect(edit.openCore.choice == .keep)
+    }
+
+    @Test("Nothing new")
+    func nothingNew() async throws {
+        #expect(await look() == .nothingNew)
+        #expect(await mac.calls == ["look for new releases"])
+    }
+
+    @Test("Without a network it is not the same as nothing new", arguments: [DownloadFailure.offline, .other("error 500")])
+    func failed(failure: DownloadFailure) async throws {
+        await mac.set { $0.downloadFailure = failure }
+        #expect(await look() == .failed(failure))
+    }
+
+    @Test("The open edit stays as it is, and can still be written")
+    func session() async throws {
+        await mac.set { [v110] in $0.newReleases = [release(v110, "b0", canopy: "c0")] }
+        let (session, _) = try await setup.run()
+        let request = try session.writeRequest(connected: setup.connected)
+        await mac.clearCalls()
+        _ = await look()
+        #expect(await mac.calls == ["look for new releases"], "neither the folder nor the working copy is touched")
+        #expect(try session.writeRequest(connected: setup.connected) == request)
+    }
+}
