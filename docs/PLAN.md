@@ -198,6 +198,17 @@ Nhiều driver giống hệt nhau ở hai bản liền nhau, ví dụ `OpenRunti
 
 Bảng ở bước Edit hiện phiên bản của driver đi kèm. File thuộc nhiều bản thì hiện bản của OpenCore ở cùng phía nếu có, không thì hiện bản mới nhất. Thư mục không có `OpenCore.efi` nhận ra được thì lấy theo bản trên ổ, để một file giống nhau không hiện hai phiên bản khác nhau.
 
+Bảng phải cho thấy ngay đây là thay đổi bình thường hay là lỗi:
+
+| Driver đi kèm OpenCore | Cột phiên bản | Result |
+|---|---|---|
+| Đúng bản sẽ nằm trên ổ | Phiên bản | `Update`, `Unchanged`… như file khác |
+| Sai phiên bản và bị chặn, kể cả driver giữ lại từ ổ | Phiên bản | `Wrong version`, màu đỏ |
+| Không trùng gói chính thức nào và bị chặn | `Unofficial` | `Unofficial`, màu đỏ |
+| Chỉ bị cảnh báo | Phiên bản hoặc `Unofficial` | Như file khác, cảnh báo hiện riêng |
+
+Không có mã băm driver của bản OpenCore ở cùng phía thì app không kết luận và ghi `Present`, trừ `OpenRuntime.efi`. File khác, như `HfsPlus.efi`, vẫn ghi `Present`. Dòng `OpenCore.efi` cũng ghi `Unofficial` khi app không nhận ra file.
+
 | Driver đi kèm đang bật | Khi nâng cấp | Khi không nâng cấp |
 |---|---|---|
 | `OpenRuntime.efi` sai phiên bản | **Blocked** | **Blocked**, như trước |

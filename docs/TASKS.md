@@ -635,7 +635,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 #### T10.14 Nhớ lựa chọn
 
-- **File:** `AppModel+Edit.swift`, `AppModel+Screens.swift` (`Editing.openCoreChoice`).
+- **File:** `AppModel+Edit.swift`, `AppModel+Screens.swift` (`Editing.openCoreChoice`), `PrepareEdit.swift` (lựa chọn mà thư mục cho phép).
 - **Red:**
 
 | Bạn làm gì | Lựa chọn nâng cấp |
@@ -651,6 +651,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | Chọn lại **Keep from EFI** | Keep |
 | Gọi chọn khi không được phép, hoặc khi đang đọc | Không có gì xảy ra |
 | **Check for New Releases** tìm thấy bản đó | Đọc lại thư mục, giờ cho chọn, vẫn là Keep |
+| **Check for New Releases** không tìm thấy, hoặc mất mạng | Báo lý do. Kết quả đang có giữ nguyên, vẫn ghi được |
 
 #### T10.15 Những gì hiện trên màn hình
 
@@ -659,7 +660,8 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
   - Dòng `OpenCore.efi` đứng đầu, lấy từ kết quả T10.1, không lấy từ `ChangePlan`. Nhãn cho đủ mọi kết quả: `notInFolder` là `Keep from EFI`, `same` là `Unchanged`.
   - Sau khi chọn: `upgrade` ghi `Upgrade`, `otherBuild` ghi `Use folder`.
   - Lời khuyên của từng lỗi lấy theo `canUpgrade`. `ProblemBox` đang gọi thẳng `problem.fix`, T10.16 đổi theo.
-  - Nhóm `Resources` nằm giữa `Drivers` và `Kexts`, chỉ có khi nâng cấp.
+  - Nhóm `Resources` nằm giữa `Drivers` và `Kexts`, chỉ có khi nâng cấp. File bắt buộc còn thiếu là một dòng `Missing` trong nhóm này.
+  - Driver đi kèm OpenCore bị chặn ghi `Wrong version` hoặc `Unofficial` thay cho `1 problem`. File lạ ghi `Unofficial` thay cho `Present`, theo bảng ở mục 4 của kế hoạch. Chỉ bị cảnh báo thì vẫn `Update`. Domain trả lời file có phải bản chính thức không, Presentation chỉ chọn chữ.
   - Tóm tắt thư mục: `OpenCore 1.0.9, config.plist, 3 drivers, 3 kexts`.
   - Checks: `Drivers match OpenCore` ghi `1 problem, 1 warning` và là `failed`. Chỉ có cảnh báo thì ghi `1 warning` và là `warning`, vẫn bấm được **Review Changes**. `Boot menu files` chỉ hiện khi nâng cấp. `ocvalidate` ghi bản sẽ nằm trên ổ.
   - Ô xanh chỉ hiện khi để Keep mà có bản mới hơn. Ghi chú file `Resources` được giữ nêu đủ tên.
@@ -805,3 +807,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | 2027-01-02 | Xong nhóm 10A (T10.1 đến T10.6), theo TDD. Luật đã có và có test, nhưng app **chưa** cho chọn nâng cấp: `PrepareEdit` vẫn luôn để Keep. So 62 ảnh với lượt trước (lượt `screens` 53304406073): chỉ dòng `OpenRuntime matches OpenCore` ở bước Edit đổi thành `Drivers match OpenCore`. Khi làm T10.2 thấy thêm một chỗ hở và đã sửa: chọn nâng cấp mà thư mục không còn `OpenCore.efi`, bản sắp ghi cũng không có, thì `mismatches` không báo gì. Giờ báo `copyMismatch` |
 | 2027-01-02 | Xong nhóm 10B (T10.7 đến T10.10), theo TDD. App nhận ra 1.0.9 mà không cần mạng, và có mã của 904 driver, in bằng `scripts/known-releases.sh` và khớp với các gói đã tải riêng trước đó. App đọc được `OpenCore.efi` và `Resources` của thư mục và chép được vào bản sắp ghi, nhưng **chưa** cho chọn nâng cấp. Không có `OpenCore.efi` dùng được thì `Resources` không được đọc. Lượt `screens` 53306465167 đạt. Chưa so ảnh của lượt này vì mạng của phiên không tải được, nhưng nhóm này không sửa file nào của giao diện |
 | 2027-01-02 | Xong nhóm 10C (T10.11 đến T10.13), theo TDD. `PrepareEdit` đã tính và kiểm tra được một lần nâng cấp, nhưng màn hình **chưa** có chỗ để chọn, nên app vẫn luôn giữ `OpenCore.efi` trên ổ. Hết chỗ trên ổ thì không tải `ocvalidate` mới. So 62 ảnh (lượt `screens` 53310315037 với 53304406073): chỉ ảnh `06-blocked` khác, cột **On EFI** của `OpenRuntime.efi` ghi `1.0.8` thay cho `Present` |
+| 2027-01-02 | Bạn duyệt cách ghi `Wrong version` và `Unofficial` cho driver đi kèm OpenCore, để không nhầm lỗi với nâng cấp. Dùng `Unofficial` vì `Not official` rộng hơn cột. Đã thử trên bản sao: mọi test cũ đạt mà không phải sửa. Làm trong T10.15, đã cập nhật phác thảo |
