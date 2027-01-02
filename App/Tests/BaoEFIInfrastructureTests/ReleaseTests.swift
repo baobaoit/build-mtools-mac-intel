@@ -163,7 +163,7 @@ struct OCValidateTests {
         try release(mac, "1.0.8")
     }
 
-    private func validate(_ config: String, version: OpenCoreVersion = v108) async throws -> [String] {
+    private func validate(_ config: String, version: OpenCoreVersion = v108) async throws -> [ConfigFinding] {
         try mac.putOnEFI(["config.plist": config])
         try await validator.install(for: version)
         return try await validator.validateConfig(in: .original(try await mac.backup()), version: version)
@@ -207,9 +207,9 @@ struct OCValidateTests {
         #expect(try await validate("good") == [])
     }
 
-    @Test("Only the messages about settings are returned")
+    @Test("Only what is wrong with settings is returned")
     func bad() async throws {
-        #expect(try await validate("wrong") == ["OCS: No schema for Foo at 2 index, context <Add>!", "Kernel->Add[1]->BundlePath is wrong!"])
+        #expect(try await validate("wrong") == [.unusedKey("Foo", in: "Add"), .other("Kernel->Add[1]->BundlePath is wrong!")])
     }
 
     /// What ocvalidate 1.0.8 says about such files. The values are made up.
@@ -233,7 +233,7 @@ struct OCValidateTests {
           "OCS: Failed to calculate size of data field containing <hidden> as type integer, context <SystemSerialNumber>!"]),
     ])
     func hidden(says: String, messages: [String]) async throws {
-        #expect(try await validate("say\n" + says) == messages)
+        #expect(try await validate("say\n" + says) == messages.map(OCValidate.finding))
     }
 
     @Test("An answer it cannot understand is an error, never a pass", arguments: ["1.0.8", "0.8.0"])
@@ -247,7 +247,7 @@ struct OCValidateTests {
     ])
     func old(config: String, messages: [String]) async throws {
         try release(mac, "0.8.0")
-        #expect(try await validate(config, version: #require(OpenCoreVersion("0.8.0"))) == messages)
+        #expect(try await validate(config, version: #require(OpenCoreVersion("0.8.0"))) == messages.map(OCValidate.finding))
     }
 
     @Test("An ocvalidate that was exchanged for one of another version is an error")

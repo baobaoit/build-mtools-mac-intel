@@ -147,6 +147,11 @@ struct PrepareDriveSettingsTests {
         let message = "PlatformInfo->Generic->MLB is borked!"
         await mac.set { $0.messages = [message, "Bad key"] }
         #expect(try await run().1.report.problems(of: .ocvalidate) == [.ocvalidateOnKept(message, .serials), .ocvalidate("Bad key")])
+        await mac.set { $0.findings = [.missingKey("Foo", in: "Output")] }
+        #expect(try await run().1.report.problems(of: .ocvalidate) == [
+            .missingKeys([.init(name: "Foo", places: [ConfigSection("UEFI", "Output")])], needed: OpenCoreVersion("1.0.8")!),
+            .ocvalidateOnKept(message, .serials), .ocvalidate("Bad key"),
+        ])
     }
 
     @Test("A drive that is connected in another way since the copy is not written to (AT-33)")

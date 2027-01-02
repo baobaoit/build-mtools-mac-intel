@@ -239,7 +239,9 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
     var newReleases: [ReleaseCatalog.Release] = []
     var downloadFailure: DownloadFailure?
     var installed: Set<OpenCoreVersion> = []
+    /// What ocvalidate finds, in its own words or already understood.
     var messages: [String] = []
+    var findings: [ConfigFinding] = []
     var validatorFails = false
     func catalog() async throws -> ReleaseCatalog { releases }
     func update() async throws(DownloadFailure) -> ReleaseCatalog {
@@ -255,10 +257,10 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
         if let downloadFailure { throw downloadFailure }
         installed.insert(version)
     }
-    func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [String] {
+    func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [ConfigFinding] {
         record("ocvalidate \(version) on \(image.isWorkingCopy ? "working copy" : "backup")")
         if validatorFails { throw Failure() }
-        return messages
+        return findings + messages.map { .other($0) }
     }
 
     // Preferences

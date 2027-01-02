@@ -90,8 +90,8 @@ public protocol ReleaseCatalogSource: Sendable {
 public protocol Validator: Sendable {
     func isInstalled(for version: OpenCoreVersion) async -> Bool
     func install(for version: OpenCoreVersion) async throws(DownloadFailure)
-    /// Checks the config.plist inside an image. Returns the messages of ocvalidate, none if it is fine.
-    func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [String]
+    /// Checks the config.plist inside an image. Returns what ocvalidate found, nothing if it is fine.
+    func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [ConfigFinding]
 }
 
 /// What the app remembers for the person's convenience.

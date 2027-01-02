@@ -112,7 +112,8 @@ public struct PrepareEdit: Sendable {
         results[.fileSystem] = try await images.fileSystemError(in: image).map { [.fileSystemDamaged(details: $0)] } ?? []
         results[.undamagedFiles] = config.emptyFiles(on: result) + damaged.filter { !config.isUnused($0) }.map { .damagedFile($0) }
         // If ocvalidate cannot run, this check is missing from the report, which blocks writing.
-        results[.ocvalidate] = try? await validator.validateConfig(in: image, version: openCore).map(settings.problem(fromValidator:))
+        results[.ocvalidate] = try? await validator.validateConfig(in: image, version: openCore)
+            .problems(openCore: openCore, config: config, other: settings.problem(fromValidator:))
         return results
     }
 

@@ -53,13 +53,14 @@ public struct OCValidate: Validator {
 
     // MARK: Validating
 
-    public func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [String] {
+    public func validateConfig(in image: Image, version: OpenCoreVersion) async throws -> [ConfigFinding] {
         let folder = try TemporaryFolder()
         let config = folder.url.appending(path: "config.plist")
         try await Mtools(tools: tools, image: folders.image(image)).extract("EFI/OC/config.plist", to: config)
-        return try await validate(config, version: version)
+        return try await validate(config, version: version).map(Self.finding)
     }
 
+    /// The messages of ocvalidate.
     public func validate(_ config: URL, version: OpenCoreVersion) async throws -> [String] {
         let result = try await Command(folders.validator(version).path, [config.path]).run()
         let output = Self.hidingSerials(in: result.output), lines = output.split(separator: "\n").map(String.init)

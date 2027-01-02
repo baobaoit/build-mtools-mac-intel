@@ -70,6 +70,17 @@ struct PrepareEditTests {
         },
         Case(check: .vault, problem: .vaultEnabled) { $0.config = ConfigDeclarations(kexts: [lilu], usesVault: true) },
         Case(check: .ocvalidate, problem: .ocvalidate("Bad key")) { $0.messages = ["Bad key"] },
+        // Names the driver that the config.plist of the folder declares.
+        Case(check: .ocvalidate, problem: .missingKeys([
+            .init(name: "HideVerbose", places: [ConfigSection("UEFI", "Drivers")], defaultValue: "<false/>", drivers: [EFIPath("OpenRuntime.efi")]),
+        ], needed: OpenCoreVersion("1.0.8")!)) {
+            $0.config = ConfigDeclarations(kexts: [lilu], drivers: [.init(path: EFIPath("OpenRuntime.efi"), isEnabled: true, lacksHideVerbose: true)])
+            $0.findings = [.missingKey("HideVerbose", in: "Drivers")]
+        },
+        Case(check: .ocvalidate, problem: .missingSections([ConfigSection("NVRAM")], needed: OpenCoreVersion("1.0.8")!)) { $0.findings = [.missingKey("NVRAM", in: "root")] },
+        Case(check: .ocvalidate, problem: .unusedKeys([.init(name: "DeviceColors", places: [ConfigSection("PlatformInfo", "Generic")])], openCore: OpenCoreVersion("1.0.8")!)) {
+            $0.findings = [.unusedKey("DeviceColors", in: "Generic")]
+        },
     ]
 
     @Test("Each kind of problem blocks writing", arguments: cases)
