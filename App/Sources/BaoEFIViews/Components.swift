@@ -240,6 +240,7 @@ struct ProblemBox: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(problem.title).fontWeight(.semibold)
                             Text(problem.fix(canUpgrade: canUpgrade)).font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)   // otherwise the end of a long text can be cut off
                         }
                         .accessibilityElement(children: .combine)
                         ForEach(problem.keysToAdd) { KeyBox(key: $0) }

@@ -80,17 +80,17 @@ struct Screens {
             await app.go(to: .edited)
         },
         Screen(name: "05g-upgrade-blocked", height: 1240) { await $0.goToBlockedUpgrade() },
-        Screen(name: "05h-upgrade-ready", height: 860) { await $0.goToUpgrade() },
-        Screen(name: "05i-opencore-older") { app in
+        Screen(name: "05h-upgrade-ready", height: 1000) { await $0.goToUpgrade() },
+        Screen(name: "05i-opencore-older", height: 900) { app in
             await app.addUpgrade()
             await app.mac.set { $0.efi.merge(["OpenCore.efi": "a9", "Drivers/OpenRuntime.efi": "b9", "Drivers/OpenCanopy.efi": "c9"]) { $1 }; $0.folderFiles["OpenCore.efi"] = "a7" }
             await app.go(to: .edited)
         },
-        Screen(name: "05j-opencore-not-recognized") { app in
+        Screen(name: "05j-opencore-not-recognized", height: 900) { app in
             await app.mac.set { $0.folderFiles["OpenCore.efi"] = "ff" }
             await app.go(to: .edited)
         },
-        Screen(name: "05k-opencore-damaged") { app in
+        Screen(name: "05k-opencore-damaged", height: 900) { app in
             await app.mac.set { $0.unusableOpenCore = .damaged }
             await app.go(to: .edited)
         },
@@ -246,9 +246,13 @@ struct Screens {
             window.center()
             window.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate()
-            try await Task.sleep(for: .milliseconds(900))
             let name = "\(screen.name)-\(suffix)"
-            guard let picture = window.picture(), let file = picture.representation(using: .png, properties: [:]) else { throw CannotDraw(name: name) }
+            var (picture, file) = try await shoot(window, name)
+            // On a slow Mac the first window can still be empty. tests/screens.sh fails if it stays like that.
+            for _ in 0..<5 where file.count < 20_000 {
+                print("\(name) is still empty")
+                (picture, file) = try await shoot(window, name)
+            }
             try file.write(to: folder.appending(path: "\(name).png"))
             // The size of the picture, not of the window: a part outside of the screen could be missing.
             let width = CGFloat(picture.pixelsWide) / window.backingScaleFactor, height = CGFloat(picture.pixelsHigh) / window.backingScaleFactor
@@ -258,6 +262,14 @@ struct Screens {
         }
         await app.mac.resume()
         return tooSmall
+    }
+
+    /// The picture, after the window had some time to draw itself.
+    @MainActor
+    private static func shoot(_ window: NSWindow, _ name: String) async throws -> (NSBitmapImageRep, Data) {
+        try await Task.sleep(for: .milliseconds(900))
+        guard let picture = window.picture(), let file = picture.representation(using: .png, properties: [:]) else { throw CannotDraw(name: name) }
+        return (picture, file)
     }
 
     struct CannotDraw: Error {
