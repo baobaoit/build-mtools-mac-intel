@@ -14,6 +14,7 @@ public struct EFIPath: Hashable, Comparable, Sendable, CustomStringConvertible {
     public var description: String { components.joined(separator: "/") }
     public var first: EFIPath? { components.first.map { EFIPath(components: [$0]) } }
     public var name: String { components.last ?? "" }
+    var folder: EFIPath { EFIPath(components: components.dropLast()) }
 
     /// Files that macOS leaves behind, such as `.DS_Store` and `._Lilu.kext`.
     public var isHidden: Bool { components.contains { $0.hasPrefix(".") } }

@@ -112,7 +112,7 @@ struct ChangeListTests {
         await app.go(to: .edited)
         guard case .editing(let editing) = app.model.screen, let edit = editing.edit else { Issue.record("\(app.model.screen)"); return }
         let checks = ProgressStep.checks(edit, openCore: OpenCoreVersion("1.0.8")!)
-        #expect(checks.count == Check.allCases.count)
+        #expect(checks.count == Check.allCases.count - 1, "boot menu files count only for an upgrade")
         #expect(checks.last?.title == "ocvalidate 1.0.8")
         #expect(checks.last?.state == .failed)
         #expect(checks.last?.detail == "Could not run")

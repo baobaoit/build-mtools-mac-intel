@@ -18,6 +18,7 @@ struct CheckReportTests {
         .openCoreNotRecognized,
         .openRuntimeMismatch(EFIPath("Drivers/OpenRuntime.efi"), found: OpenCoreVersion("1.0.5"), needed: OpenCoreVersion("1.0.8")!),
         .bundledDriverMismatch(EFIPath("Drivers/OpenCanopy.efi"), found: OpenCoreVersion("1.0.7"), needed: OpenCoreVersion("1.0.9")!),
+        .missingBootMenuFile(EFIPath("Resources/Image/Acidanthera/GoldenGate/CapsLock.icns"), needed: OpenCoreVersion("1.0.9")!),
         .vaultEnabled,
         .ocvalidate("Kernel->Add[0] is wrong"),
         .missingKeys([.init(name: "Foo", places: [ConfigSection("UEFI", "Output")])], needed: OpenCoreVersion("1.0.9")!),

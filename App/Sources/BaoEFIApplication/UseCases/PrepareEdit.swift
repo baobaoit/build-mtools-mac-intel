@@ -105,6 +105,7 @@ public struct PrepareEdit: Sendable {
         var results: [Check: [Problem]] = [
             .declaredFiles: undeclaredOrMissing + config.missingFiles(on: result).filter { !undeclaredOrMissing.contains($0) },
             .bundledDrivers: try await releases.catalog().bundledDriverFindings(on: result, config: config, openCore: openCore, isUpgrade: false).problems,
+            .bootMenuFiles: [],
             .vault: config.usesVault ? [.vaultEnabled] : [],
             .serials: settings.serialProblems(on: values),
             .logSetting: settings.logProblems(on: values),

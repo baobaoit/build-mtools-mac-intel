@@ -61,7 +61,8 @@ extension ProgressStep {
 extension ProgressStep {
     public static func checks(_ edit: PreparedEdit, openCore: OpenCoreVersion) -> [ProgressStep] {
         let report = edit.report, isAdapted = edit.settings.expected != edit.settings.inFolder
-        return Check.allCases.map { check in
+        // Boot menu files count only for an upgrade.
+        return Check.allCases.filter { $0 != .bootMenuFiles }.map { check in
             let problems = report.problems(of: check).count
             let title = Texts.title(of: check, openCore: openCore)
             if report.notRun.contains(check) { return ProgressStep(title, detail: "Could not run", .failed) }

@@ -30,6 +30,21 @@ public struct ConfigDeclarations: Hashable, Sendable {
         public var outermostKext: EFIPath { bundle.outermostKext ?? bundle }
     }
 
+    /// How OpenCore shows its boot menu. Nil stands for a setting that is missing.
+    public struct Picker: Hashable, Sendable {
+        public let mode: String?
+        public let variant: String?
+        public let attributes: Int?
+        public let uiScale: Int?
+
+        public init(mode: String? = nil, variant: String? = nil, attributes: Int? = nil, uiScale: Int? = nil) {
+            self.mode = mode
+            self.variant = variant
+            self.attributes = attributes
+            self.uiScale = uiScale
+        }
+    }
+
     /// OpenCore skips disabled entries completely, so their files may be missing.
     public enum Use: Hashable, Sendable {
         case notDeclared, disabled, enabled
@@ -40,13 +55,15 @@ public struct ConfigDeclarations: Hashable, Sendable {
     public let drivers: [File]
     public let tools: [File]
     public let usesVault: Bool
+    public let picker: Picker
 
-    public init(kexts: [Kext] = [], acpi: [File] = [], drivers: [File] = [], tools: [File] = [], usesVault: Bool = false) {
+    public init(kexts: [Kext] = [], acpi: [File] = [], drivers: [File] = [], tools: [File] = [], usesVault: Bool = false, picker: Picker = Picker()) {
         self.kexts = kexts
         self.acpi = acpi
         self.drivers = drivers
         self.tools = tools
         self.usesVault = usesVault
+        self.picker = picker
     }
 
     /// How config.plist uses an outermost kext. Its PlugIns count as well, because they are copied with it.

@@ -134,6 +134,7 @@ public enum Texts {
         case .undamagedFiles: "No empty or damaged files"
         case .declaredFiles: "Files match config.plist"
         case .bundledDrivers: "Drivers match OpenCore"
+        case .bootMenuFiles: "Boot menu files"
         case .vault: "Vault is off"
         case .serials: "No sample serial numbers"
         case .logSetting: "Log setting fits the drive"
