@@ -328,7 +328,7 @@ tests/all.sh                                                      # trước m�
 | ✅ | T9.3 | Infrastructure | Dịch câu của `ocvalidate`, đọc driver thiếu `HideVerbose` | Tại đây | T9.1 |
 | ✅ | T9.4 | Application | Đổi port `Validator`, `PrepareEdit` dùng kết quả đã dịch | Tại đây | T9.2, T9.3 |
 | ✅ | T9.5 | Presentation | Nội dung ô lỗi, số đếm, log | Tại đây | T9.4 |
-| ⬜ | T9.6 | Views | Đoạn XML và nút **Copy**, 2 màn hình mẫu | Tại đây, **CI** (`screens`) | T9.5 |
+| ✅ | T9.6 | Views | Đoạn XML và nút **Copy**, 2 màn hình mẫu | Tại đây, **CI** (`screens`) | T9.5 |
 
 #### T9.1 Vị trí của từng mục
 
@@ -801,3 +801,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | 2027-01-02 | Theo yêu cầu của bạn, tách `AppModel.swift` (690 dòng) thành 9 file theo từng bước của app, file chính còn 97 dòng. Code chuyển nguyên văn, không đổi hành vi và không sửa test nào. Đổi lại, một số biến và hàm trước đây chỉ dùng trong một file giờ cả tầng Presentation thấy được. Các tầng khác vẫn không sửa được trạng thái của app |
 | 2027-01-02 | Bạn duyệt phác thảo nâng cấp OpenCore. Chia thành giai đoạn 9 (6 task) và 10 (23 task), chưa viết code. Khi chia đã đối chiếu với gói chính thức và mã nguồn 1.0.0 đến 1.0.9, thấy thêm F60 đến F68 và sửa kế hoạch theo đó |
 | 2027-01-02 | Đối chiếu kế hoạch, tasks và code bằng `sourcekit-lsp`, thử trên bản sao. Sửa 15 chỗ không khớp hoặc còn thiếu, thêm F69 đến F73. Số task không đổi, chưa viết code |
+| 2027-01-02 | Xong giai đoạn 9 (T9.1 đến T9.6), theo TDD. Với `ocvalidate` thật: `Sample.plist` 1.0.7 kiểm bằng 1.0.8 cho 50 key thiếu, chèn đoạn XML của app vào thì hết lỗi. Xem ảnh thấy dòng cuối của đoạn XML bị cắt ở ô `HideVerbose`, đã sửa và xem lại (lượt `screens` 53301654362). Các ảnh cũ không đổi. Thêm F74 |
