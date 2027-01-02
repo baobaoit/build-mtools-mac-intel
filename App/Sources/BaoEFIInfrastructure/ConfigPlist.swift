@@ -54,7 +54,7 @@ extension ConfigFile {
     }
 }
 
-private extension String {
+extension String {
     /// OpenCore ignores the spaces and line breaks around a text, and Foundation does not.
     var withoutOuterSpaces: String { trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\u{B}\u{C}\r")) }
 }

@@ -93,12 +93,23 @@ public struct PreparedFolder: Hashable, Sendable {
     public let configFile: ConfigFile
     /// See `ImageStore.kextVersions(in:)`.
     public let kextVersions: [EFIPath: String]
+    public let openCore: FolderOpenCore
+    /// What only an upgrade may copy: OpenCore.efi and what the graphical boot menu uses in `Resources`. Never in `files`.
+    public let upgradeFiles: [EFIPath: FileDigest]
+    /// The first file in `Resources` that is in the way of an upgrade.
+    public let resourcesProblem: UnusableFile?
 
-    public init(files: FileTree, config: ConfigDeclarations, configFile: ConfigFile, kextVersions: [EFIPath: String] = [:]) {
+    public init(
+        files: FileTree, config: ConfigDeclarations, configFile: ConfigFile, kextVersions: [EFIPath: String] = [:],
+        openCore: FolderOpenCore = .none, upgradeFiles: [EFIPath: FileDigest] = [:], resourcesProblem: UnusableFile? = nil
+    ) {
         self.files = files
         self.config = config
         self.configFile = configFile
         self.kextVersions = kextVersions
+        self.openCore = openCore
+        self.upgradeFiles = upgradeFiles
+        self.resourcesProblem = resourcesProblem
     }
 }
 

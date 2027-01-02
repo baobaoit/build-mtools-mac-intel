@@ -224,13 +224,22 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
     var folderFiles: [String: String] = [:]
     var config = ConfigDeclarations()
     var versionsInFolder: [EFIPath: String] = [:]
+    /// Why the OpenCore.efi in the folder cannot be used, if so.
+    var unusableOpenCore: UnusableFile.Reason?
+    var resourcesProblem: UnusableFile?
     var unreadableFolder: UnreadableFolder?
     func read(_ folder: FolderPath) async throws(UnreadableFolder) -> PreparedFolder {
         record("read folder")
         await pause(at: "read folder")
         if let unreadableFolder { throw unreadableFolder }
+        // Like the real one, which keeps the files of an upgrade apart.
+        let isForUpgrade = { (path: String) in EFIPath(path) == EFIPath("OpenCore.efi") || EFIPath(path).isInside(EFIPath("Resources")) }
+        let digest = folderFiles["OpenCore.efi"].map { FileDigest($0) }
         do { return PreparedFolder(
-            files: try tree(folderFiles), config: config, configFile: Self.configFile(FileDigest(folderFiles["config.plist"] ?? "")), kextVersions: versionsInFolder
+            files: try tree(folderFiles.filter { !isForUpgrade($0.key) }), config: config, configFile: Self.configFile(FileDigest(folderFiles["config.plist"] ?? "")),
+            kextVersions: versionsInFolder, openCore: unusableOpenCore.map { .unusable($0) } ?? digest.map { .file($0) } ?? .none,
+            upgradeFiles: Dictionary(uniqueKeysWithValues: folderFiles.filter { isForUpgrade($0.key) }.map { (EFIPath($0.key), FileDigest($0.value)) }),
+            resourcesProblem: resourcesProblem
         ) } catch { throw UnreadableFolder(.noConfigPlist) }
     }
 

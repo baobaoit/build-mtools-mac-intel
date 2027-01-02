@@ -21,7 +21,11 @@ public struct FolderReader: PreparedFolderReader {
             let declarations = try Self.declarations(in: data), configFile = try await ConfigFile(data)
             // The file may be saved again meanwhile, so its digest must not come from another read.
             let files = try await listing.tree().replacing(Self.configFile, with: configFile.digest)
-            return PreparedFolder(files: files, config: declarations, configFile: configFile, kextVersions: listing.kextVersions())
+            let upgrade = await UpgradeFiles(in: listing.root).digests()
+            return PreparedFolder(
+                files: files, config: declarations, configFile: configFile, kextVersions: listing.kextVersions(),
+                openCore: upgrade.openCore, upgradeFiles: upgrade.files, resourcesProblem: upgrade.resourcesProblem
+            )
         } catch let error as UnreadableFolder {
             throw error
         } catch let error as FileTree.NameClash {
@@ -64,7 +68,16 @@ public struct FolderReader: PreparedFolderReader {
         return ConfigDeclarations(
             kexts: kexts, acpi: try files("ACPI", "Add"), drivers: try files("UEFI", "Drivers"), tools: try files("Misc", "Tools"),
             // Without this setting, OpenCore requires a vault.
-            usesVault: security["Vault"] as? String != "Optional"
+            usesVault: security["Vault"] as? String != "Optional", picker: picker(in: root)
+        )
+    }
+
+    /// A setting that is missing or has the wrong kind is left to ocvalidate.
+    private static func picker(in root: [String: Any]) -> ConfigDeclarations.Picker {
+        let boot = (root["Misc"] as? [String: Any])?["Boot"] as? [String: Any], output = (root["UEFI"] as? [String: Any])?["Output"] as? [String: Any]
+        return .init(
+            mode: (boot?["PickerMode"] as? String)?.withoutOuterSpaces, variant: (boot?["PickerVariant"] as? String)?.withoutOuterSpaces,
+            attributes: boot?["PickerAttributes"] as? Int, uiScale: output?["UIScale"] as? Int
         )
     }
 }
