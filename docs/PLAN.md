@@ -51,7 +51,7 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D31 | Khi nâng cấp, driver đi kèm OpenCore đang bật mà lệch phiên bản thì **chặn ghi**. Chỉ lệch RELEASE/DEBUG thì cảnh báo |
 | D32 | Khi nâng cấp và có dùng OpenCanopy, app thêm file `Resources` còn **thiếu** trên ổ. File đã có thì giữ nguyên, kể cả khi khác thư mục |
 | D33 | `config.plist` thiếu key thì app báo rõ để bạn tự sửa. App không tự thêm key |
-| D34 | Trước khi ghi bản nâng cấp, app nhắc thử USB trước và nói rõ nó không kiểm tra được máy có boot hay kext có hợp không. Không bắt buộc, vì app không biết USB đã boot được hay chưa |
+| D34 | Trước khi ghi bản nâng cấp, app nhắc thử USB trước và nói rõ nó không kiểm tra được máy có boot hay kext có hợp không. Không bắt buộc, vì app không biết USB đã boot được hay chưa. Ổ đích chính là USB thì bỏ câu thử USB trước, phần còn lại vẫn nói |
 | D35 | Phác thảo 5 màn hình của phần nâng cấp đã duyệt ngày 2027-01-02, gồm ba chi tiết: nút **Upgrade to …** trong ô xanh ở bước Edit, làm đúng việc như chọn **Use folder**; dòng kiểm tra **Boot menu files**, tách khỏi kiểm tra driver; ghi chú nêu tên các file `Resources` khác với thư mục và được giữ lại |
 
 ## 3. Kiến trúc (Domain-Driven Design)
@@ -86,7 +86,12 @@ Mũi tên phụ thuộc luôn hướng vào Domain. Domain và Application khai 
 | Change Plan | Danh sách thay đổi: Replace, Update, Add, Remove, Keep, Unchanged, Blocked |
 | Check Report | Kết quả mọi kiểm tra. Có một lỗi là không được ghi |
 | Edit Session | Một lần làm việc, từ Copy đến Write, trên một phân vùng |
+| OpenCore Offer | So `OpenCore.efi` trong thư mục với trên ổ: có được chọn không, và vì sao |
 | OpenCore Choice | Bạn chọn giữ `OpenCore.efi` trên ổ hay lấy bản trong thư mục |
+| Bundled Driver | Driver nằm trong gói OpenCore chính thức, nên phải đi cùng phiên bản |
+| Boot Menu Needs | Các file trong `Resources` mà OpenCanopy không thể thiếu |
+| Config Finding | Một điều `ocvalidate` tìm thấy, đã dịch thành: thiếu key, thừa key, hoặc lỗi khác |
+| Warning | Điều nên biết nhưng không chặn ghi. Nằm riêng, không thuộc Check Report |
 | Drive Settings | Các thiết lập trong `config.plist` thuộc về ổ, và mỗi thiết lập lấy từ đâu |
 
 ### Luật bất biến (mỗi luật phải có test)
@@ -172,22 +177,26 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 | Không có | Không có gì để chọn, dòng đó ghi **Keep from EFI** |
 | Giống trên ổ | Không có gì để chọn, dòng đó ghi **Unchanged** |
 | Bản chính thức, mới hơn | Cho chọn, mặc định Keep |
-| Cùng phiên bản, khác RELEASE/DEBUG | Cho chọn, mặc định Keep |
+| Cùng phiên bản, khác RELEASE/DEBUG | Cho chọn, mặc định Keep. Hiện cả loại, ví dụ `1.0.8 RELEASE → 1.0.8 DEBUG`, và không gọi là nâng cấp |
 | Cũ hơn | Không cho chọn, nhắc dùng Backup |
 | Không nhận ra, kể cả bản tự build hoặc đã ký | Không cho chọn, có nút **Check for New Releases** ngay ở bước Edit |
 | Rỗng, hỏng, là symlink, hoặc không đọc được | Không cho chọn, nêu lý do. Phần còn lại của thư mục vẫn dùng được |
-| Ổ đang dùng bản trước 1.0.0 | Không cho chọn. Nhiều key đã bị đổi hoặc bỏ |
+| Dùng được, nhưng `Font`, `Image` hoặc `Label` trong `Resources` có symlink, không đọc được, hoặc có hai tên chỉ khác hoa thường | Không cho chọn, nêu tên file. Các phần khác của `Resources` không được đọc |
+| Ổ đang dùng bản trước 1.0.0, thư mục có bản khác | Không cho chọn, và chỉ nêu lý do này. Nhiều key đã bị đổi hoặc bỏ |
 
 - Để Keep mà thư mục có bản mới hơn thì có ô xanh giải thích, kèm nút **Upgrade to …**.
 - Bấm Reload thì vẫn giữ lựa chọn nâng cấp nếu `OpenCore.efi` trong thư mục không đổi. File đó đổi, hoặc bạn chọn thư mục khác, thì trở về Keep. Các thiết lập riêng của ổ vẫn trở về mặc định như trước.
-- Để Keep mà thư mục có bản mới hơn, và `ocvalidate` hoặc `OpenRuntime.efi` báo lỗi: lời khuyên đầu tiên là chọn **Use folder**, không phải bỏ key mới hay tìm driver cũ.
+- Để Keep mà thư mục có bản mới hơn: với key **thừa**, `OpenRuntime.efi` sai phiên bản và lỗi khác của `ocvalidate`, lời khuyên đầu tiên là chọn **Use folder**, không phải bỏ key mới hay tìm driver cũ.
+- Lời khuyên đó **không** hiện với key **thiếu** và với giá trị được giữ từ EFI, vì nâng cấp không sửa được hai loại này.
 - Chọn nâng cấp thì app tải `ocvalidate` của bản mới nếu chưa có. Không tải được thì chặn ghi và cho thử lại.
 - `OpenCore.efi` được ghi cùng lúc với driver, kext và `config.plist`. Ghi xong thì phiên bản hiện cạnh tên ổ được cập nhật.
 - App vẫn không đụng tới `Tools` và `EFI/BOOT/BOOTx64.efi`.
 
-Driver đi kèm OpenCore được nhận theo tên file trong gói chính thức. `HfsPlus.efi` và driver khác không có trong gói thì không xét. App so driver trên bản sắp ghi, nên driver được giữ lại từ ổ cũng bị xét.
+Driver đi kèm OpenCore được nhận theo tên file có trong gói chính thức của bất kỳ bản nào. `HfsPlus.efi` và driver khác không có trong gói thì không xét. App so driver trên bản sắp ghi, nên driver được giữ lại từ ổ cũng bị xét.
 
 Nhiều driver giống hệt nhau ở hai bản liền nhau, ví dụ `OpenRuntime.efi` của 1.0.8 và 1.0.9. Vì vậy một file có thể thuộc nhiều phiên bản, và đạt khi bản cần dùng nằm trong số đó. App chỉ có mã băm driver từ 1.0.0. Ổ dùng bản cũ hơn thì chỉ xét `OpenRuntime.efi`, như trước.
+
+Bảng ở bước Edit hiện phiên bản của driver đi kèm. File thuộc nhiều bản thì hiện bản của OpenCore ở cùng phía nếu có, không thì hiện bản mới nhất.
 
 | Driver đi kèm đang bật | Khi nâng cấp | Khi không nâng cấp |
 |---|---|---|
@@ -197,7 +206,7 @@ Nhiều driver giống hệt nhau ở hai bản liền nhau, ví dụ `OpenRunti
 
 Phải chặn vì OpenCore không tự phát hiện hết. Ví dụ 1.0.8 thêm `IsCdrom` vào giữa dữ liệu của mục boot mà không đổi số giao thức, nên `OpenCanopy.efi` 1.0.7 vẫn được nạp và đọc lệch một ô.
 
-`Resources` chỉ được xét khi nâng cấp, `OpenCanopy.efi` đang bật và `PickerMode` là `External`. Chỉ xét `Font`, `Image`, `Label`, theo bộ hình mà `PickerVariant` chỉ tới.
+`Resources` chỉ được xét khi nâng cấp, `OpenCanopy.efi` đang bật và `PickerMode` là `External`. Chỉ xét `Font`, `Label`, và bộ hình trong `Image` mà `PickerVariant` chỉ tới. File còn thiếu được thêm dù bắt buộc hay không. `Auto` thì xét cả hai bộ.
 
 | File trong `Resources` | Kết quả |
 |---|---|
@@ -216,8 +225,16 @@ OpenCanopy không mở được menu nếu thiếu một trong các file sau. Da
 | `Font` | `Font_1x.png` và `Font_1x.bin`, hoặc `Font_2x.png` và `Font_2x.bin` |
 | `Label`, chỉ khi `PickerAttributes` có số 4 | `EFIBoot`, `Apple`, `AppleRecv`, `AppleTM`, `Windows`, `Other`, `Tool`, `ResetNVRAM`, `Shell`, `SIPEnabled`, `SIPDisabled`, `FirmwareSettings`. Từ 1.0.3 thêm `NetworkBoot`. Đuôi `.lbl` cho màn hình 1x, `.l2x` cho 2x |
 
-- **Màn hình 1x hay 2x:** chỉ lúc boot mới biết. Đủ một bộ thì chỉ cảnh báo phần thiếu của bộ kia. Không bộ nào đủ thì chặn.
-- **`PickerVariant`:** `Default` là `Acidanthera/GoldenGate`. `Auto` là `Acidanthera/GoldenGate` hoặc `Acidanthera/Chardonnay` tuỳ màu nền, nên cũng theo cách trên. Giá trị khác là đường dẫn trong `Image`.
+- **Cỡ 1x hay 2x** theo `UEFI → Output → UIScale`. Font và nhãn luôn cùng một cỡ, nên được xét chung: đủ font 1x mà chỉ có nhãn 2x thì vẫn là thiếu.
+
+| `UIScale` | Cỡ | Thiếu file thì |
+|---|---|---|
+| `1` hoặc `2` | Cố định đúng cỡ đó | Chặn nếu cỡ đó thiếu. Không nhắc tới cỡ kia |
+| `0` | Chọn theo độ phân giải lúc boot | Đủ một cỡ thì cảnh báo phần thiếu của cỡ kia. Không cỡ nào đủ thì chặn |
+| `-1`, không có, hoặc số khác | Giữ cỡ đang lưu trong NVRAM, app không biết | Như `0` |
+
+- **`PickerVariant`:** `Default` là `Acidanthera/GoldenGate`. `Auto` là `Acidanthera/GoldenGate` hoặc `Acidanthera/Chardonnay` tuỳ màu nền, nên xử lý như `UIScale` là `0`. Giá trị khác là đường dẫn trong `Image`.
+- Khi không bộ nào đủ, app nêu file thiếu của bộ thiếu ít nhất.
 
 **Key thiếu hoặc thừa trong `config.plist`**
 
@@ -233,6 +250,7 @@ OpenCanopy không mở được menu nếu thiếu một trong các file sau. Da
 
 - `ocvalidate` chỉ nêu tên mục trong cùng. Tên như `Quirks` có ở `ACPI`, `Booter`, `Kernel` và `UEFI`, nên với key chưa biết thì app liệt kê mọi vị trí có thể, không chọn bừa một chỗ.
 - Nhiều key thiếu được gộp thành một vấn đề, mỗi key một đoạn XML riêng.
+- **Giới hạn:** thiếu hẳn `ACPI`, `Kernel`, `Misc`, `UEFI`, hoặc một danh sách mà app phải đọc (`ACPI → Add`, `Kernel → Add`, `UEFI → Drivers`, `Misc → Tools`), thì app dừng ngay lúc đọc thư mục với câu "config.plist is damaged or incomplete". Vẫn an toàn, chỉ là chưa nêu tên mục thiếu.
 - Giá trị mặc định lấy từ mã nguồn OpenCore, không lấy từ `Sample.plist`. Hai nơi có thể khác nhau, ví dụ `HideVerbose` trong `Sample.plist` có driver là `true`.
 
 | Từ bản | Key | Mặc định |

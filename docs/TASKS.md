@@ -96,13 +96,18 @@ Cột "Test viết trước" là bước Red: test này phải fail trước khi
 | F59 | USB làm theo hướng dẫn của Dortania cho Linux có phân vùng OpenCore loại `0700` (Microsoft basic data), không phải EFI. App chỉ liệt kê phân vùng loại EFI, nên USB không hiện ra mà app không báo gì | Bạn đổi loại phân vùng sang `EF00` bằng `gdisk`, không format, thì app thấy USB. App chưa sửa: gặp USB như vậy vẫn không báo | Chưa có |
 | F60 | Mỗi driver có thể giống hệt nhau ở nhiều bản. `OpenRuntime.efi` của 1.0.8 và 1.0.9 là cùng một file | Một mã băm thuộc một danh sách phiên bản, không phải một phiên bản | T10.3, T10.7 |
 | F61 | Một symlink trong `Resources` sẽ làm hỏng cả lượt đọc thư mục, kể cả với người không nâng cấp | Đọc `OpenCore.efi` và `Resources` trong lượt riêng | T10.9, T10.10 |
-| F62 | OpenCanopy chọn bộ 1x hay 2x, và bộ hình của `Auto`, lúc boot. App không biết trước | Đủ một bộ thì cảnh báo, không bộ nào đủ thì chặn | T10.4 |
+| F62 | `UIScale` là 1 hoặc 2 thì cỡ của menu boot cố định. Là 0 hoặc -1 thì chỉ lúc boot mới biết. Bộ hình của `Auto` cũng vậy | Cỡ cố định mà thiếu thì chặn. Cỡ chưa biết mà đủ một bộ thì cảnh báo | T10.4 |
 | F63 | OpenCanopy còn cần `ExtHardDrive.icns`, và cần `Label` khi `PickerAttributes` có số 4. Kế hoạch cũ chỉ nêu `CapsLock.icns` | Lấy danh sách từ mã nguồn của từng bản 1.0.0 đến 1.0.9 | T10.4 |
 | F64 | File hình rỗng trên ổ: theo luật "file đã có thì giữ nguyên" thì không sửa được | File rỗng coi như không có | T10.5 |
 | F65 | `releases.json` mà app đã lưu không có mã driver | Coi như chưa học, tự học lại | T10.8 |
 | F66 | Test hiện có dùng 1.0.9 làm "bản mới chưa biết", sẽ sai khi 1.0.9 vào danh sách | Đổi bản giả thành 1.1.0 | T10.7 |
 | F67 | App đang nói "This app does not replace OpenCore.efi" và "OpenCore.efi, Tools and Resources in the folder are ignored" | Sửa cả hai câu | T10.6, T10.16 |
 | F68 | Ở giai đoạn 8 và phần "Sửa sau khi rà soát", không có lượt Red thật vì test chưa biên dịch được | Tạo kiểu dữ liệu trả kết quả sai cố ý trước, để test fail ở `#expect` | Giai đoạn 9, 10 |
+| F69 | Thêm một mục vào `Check` mà `PrepareEdit` chưa trả kết quả thì mọi lần ghi bị khoá. Đã thử: 51 test fail | Trả danh sách rỗng ngay trong commit thêm mục đó | T10.4 |
+| F70 | `mismatches` so bản sắp ghi với danh sách file của thư mục. Danh sách không có `OpenCore.efi` thì nâng cấp đúng vẫn bị báo `copyMismatch`. Nhưng test hiện có lại cấm nó nằm trong danh sách đó | Để ở trường riêng, chỉ ghép vào khi nâng cấp | T10.2, T10.9, T10.12 |
+| F71 | `FakeMac` trả mọi file của thư mục, kể cả `OpenCore.efi`, nên test của Application có thể đạt trong khi app thật hỏng | Tách trong `FakeMac` giống `FolderReader` | T10.9 |
+| F72 | Danh sách Checks chưa có trạng thái cảnh báo, và lỗi mới không có đường dẫn sẽ bị gắn vào dòng `config.plist` | Thêm trạng thái. Lỗi mới luôn có đường dẫn | T10.3, T10.4, T10.15 |
+| F73 | Thiếu hẳn `ACPI`, `Kernel`, `Misc` hoặc `UEFI` thì app dừng lúc đọc thư mục, chưa tới `ocvalidate` | Giữ nguyên vì an toàn, ghi vào kế hoạch là giới hạn | T9.4 |
 
 ## Giai đoạn 0: Gỡ rủi ro
 
@@ -301,6 +306,8 @@ tests/all.sh                                                      # trước m�
 
 **Push theo nhóm, không push từng task.** Mỗi lần push có sửa `App/Sources` làm workflow `screens` chạy một lượt trên máy Mac của GitHub. Chỗ nào push được thì ghi là **Cổng**.
 
+**Thêm một mục vào `enum` thì sửa mọi `switch` dùng nó trong cùng commit.** Linux không biên dịch phần `Views` khi chạy `swift test`, nên lúc đó phải chạy thêm `tests/views.sh`.
+
 **Mỗi tầng chỉ làm việc của mình:**
 
 | Tầng | Được | Không được |
@@ -318,7 +325,7 @@ tests/all.sh                                                      # trước m�
 | ⬜ | T9.1 | Domain | Vị trí của từng mục trong `config.plist` | Tại đây | |
 | ⬜ | T9.2 | Domain | Bảng key đã biết và gộp lỗi cùng key | Tại đây | T9.1 |
 | ⬜ | T9.3 | Infrastructure | Dịch câu của `ocvalidate`, đọc driver thiếu `HideVerbose` | Tại đây | T9.1 |
-| ⬜ | T9.4 | Application | `PrepareEdit` dùng kết quả đã dịch | Tại đây | T9.2, T9.3 |
+| ⬜ | T9.4 | Application | Đổi port `Validator`, `PrepareEdit` dùng kết quả đã dịch | Tại đây | T9.2, T9.3 |
 | ⬜ | T9.5 | Presentation | Nội dung ô lỗi, số đếm, log | Tại đây | T9.4 |
 | ⬜ | T9.6 | Views | Đoạn XML và nút **Copy**, 2 màn hình mẫu | Tại đây, **CI** (`screens`) | T9.5 |
 
@@ -358,24 +365,28 @@ tests/all.sh                                                      # trước m�
 
 #### T9.3 Dịch câu của `ocvalidate`
 
-- **File:** `Infrastructure/OCValidate.swift`, `FolderReader.swift`, port `Validator` trong `Ports.swift`, `FakeMac.swift`.
-- **Cách làm:** hàm `validate(_:version:)` vẫn trả chữ như cũ. Chỉ `validateConfig(in:version:)` của port trả `[ConfigFinding]`. Trong `FakeMac`, giữ `messages` cho test cũ (thành `other`), thêm `findings`.
+- **File:** `Infrastructure/OCValidate.swift`, `FolderReader.swift`.
+- **Cách làm:** viết hàm dịch riêng, từ một câu thành một `ConfigFinding`. Task này **chưa** đổi port, nên app chưa dùng tới hàm này và vẫn chạy như cũ.
+- **Test cũ phải sửa:** "Reads the files and what config.plist declares" so cả `OpenRuntime.efi`, nên kết quả mong đợi thêm `lacksHideVerbose: true`.
 - **Red, với đúng câu chữ thật của `ocvalidate`:**
   - `OCS: Missing key HideVerbose, context <Drivers>!` thành `missingKey`.
   - `OCS: No schema for DeviceColors at 1 index, context <Generic>!` thành `unusedKey`. Số `1` bị bỏ.
   - `OCS: Missing key NVRAM, context <root>!` thành `missingKey` ở `root`.
   - Câu bị cắt `OCS: Missing key Foo, context <Gen`, câu `OCS: No type match for …`, và câu có chữ `hidden` đều là `other`, giữ nguyên chữ.
   - `config.plist` có một driver thiếu `HideVerbose`: chỉ driver đó có `lacksHideVerbose`. Driver ghi kiểu chữ trước 0.7.3 thì không bị tính.
+  - File trong `ACPI` và `Misc → Tools` không bao giờ bị tính, dù được đọc bằng cùng một hàm.
 - **Test với công cụ thật** (`LiveOCValidateTests`): `Sample.plist` của 1.0.7 kiểm bằng 1.0.8 cho 50 `missingKey HideVerbose`. Chiều ngược lại cho 50 `unusedKey`. Chèn đúng đoạn XML của T9.2 vào thì 1.0.8 không báo gì.
 
 #### T9.4 `PrepareEdit` dùng kết quả đã dịch
 
-- **File:** `PrepareEdit.swift`, `DriveSettings.problem(fromValidator:)`.
+- **File, trong cùng một commit:** `Ports.swift` (`validateConfig` trả `[ConfigFinding]`), `OCValidate.swift`, `FakeMac.swift`, `PrepareEdit.swift`, `DriveSettings.problem(fromValidator:)`. Tách ra thì có commit không biên dịch được.
+- **`FakeMac`:** giữ `messages` cho test cũ (thành `other`), thêm `findings`. Hàm `validate(_:version:)` của `OCValidate` vẫn trả chữ.
 - **Red:**
   - Có `missingKey` thì vẫn chặn ghi và vẫn nằm ở mục kiểm tra `ocvalidate`.
   - Câu nói về giá trị được giữ từ EFI vẫn ra `ocvalidateOnKept`, như trước.
   - Driver nêu tên được đọc từ `config.plist` **trong thư mục**, vì đó là file bạn sẽ sửa.
   - Thư mục không có lỗi thì kết quả giống hệt trước.
+  - Giới hạn đã biết: `config.plist` thiếu hẳn `UEFI` thì vẫn dừng lúc đọc thư mục, như hiện nay. Thiếu `NVRAM` thì tới được đây và nêu đúng tên.
 
 #### T9.5 Nội dung ô lỗi
 
@@ -419,7 +430,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | ⬜ | T10.14 | Presentation | Nhớ lựa chọn qua Reload | Tại đây | T10.12, T10.13 |
 | ⬜ | T10.15 | Presentation | Bảng, Checks, ghi chú, Review, log, tên ổ | Tại đây | T10.14 |
 | ⬜ | T10.16 | Views | Màn hình Edit | Tại đây | T10.15 |
-| ⬜ | T10.17 | Views | Màn hình Review, 8 màn hình mẫu | Tại đây, **CI** (`screens`) | T10.16 |
+| ⬜ | T10.17 | Views | Màn hình Review, 10 màn hình mẫu | Tại đây, **CI** (`screens`) | T10.16 |
 | ⬜ | T10.18 | Mọi tầng | Trọn luồng với gói OpenCore thật | Tại đây | T10.12 |
 | ⬜ | T10.19 | Mọi tầng | Cố ý làm hỏng từng luật | Tại đây | T10.17, T10.18 |
 | ⬜ | T10.20 | Tài liệu | `README`, hướng dẫn, sơ đồ | Tại đây | T10.17 |
@@ -432,22 +443,26 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 #### T10.1 `OpenCoreOffer`
 
 - **File:** `Domain/OpenCoreRules/OpenCoreOffer.swift` (mới).
-- **Tạo:** `FolderOpenCore` (`none`, `file(FileDigest)`, `unusable(Reason)`), `OpenCoreOffer`, và `ReleaseCatalog.offer(onEFI:inFolder:)`.
+- **Tạo:** `FolderOpenCore` (`none`, `file(FileDigest)`, `unusable(Reason)`), `OpenCoreOffer`, và `ReleaseCatalog.offer(onEFI:inFolder:resources:)`. `resources` là lý do không đọc được `Resources`, không có thì là `nil`.
+- **Thứ tự xét:** không có, giống nhau, ổ quá cũ, không dùng được, không nhận ra, cũ hơn, `Resources` không đọc được, rồi mới tới hai trường hợp được chọn. Mỗi lần chỉ nêu một lý do.
 - **Red:** mỗi dòng là một test.
 
 | Trên EFI | Trong thư mục | Kết quả |
 |---|---|---|
-| 1.0.8 RELEASE | Không có | `nothing` |
-| 1.0.8 RELEASE | Cùng mã băm | `nothing` |
+| 1.0.8 RELEASE | Không có | `notInFolder` |
+| 1.0.8 RELEASE | Cùng mã băm | `same` |
 | 1.0.8 RELEASE | 1.0.9 RELEASE | `upgrade(1.0.9)` |
 | 1.0.8 RELEASE | 1.0.9 DEBUG | `upgrade(1.0.9)`, giữ loại DEBUG |
 | 1.0.8 RELEASE | 1.0.8 DEBUG | `otherBuild` |
-| 1.0.8 RELEASE | 1.0.7 RELEASE | `older` |
+| 1.0.8 RELEASE | 1.0.7 RELEASE | `older(1.0.7)` |
 | 1.0.8 RELEASE | Mã lạ | `notRecognized` |
 | 1.0.8 RELEASE | Rỗng, hỏng, symlink, không đọc được | `unusable`, giữ đúng lý do |
+| 1.0.8 RELEASE | 1.0.9 RELEASE, `Resources` có symlink | `unusable`, nêu tên symlink |
+| 1.0.8 RELEASE | Cùng mã băm, `Resources` có symlink | `same`, không báo thừa |
 | 1.0.0 RELEASE | 1.0.9 RELEASE | `upgrade`, vì 1.0.0 là bản thấp nhất được phép |
 | 0.9.9 RELEASE | 1.0.9 RELEASE | `tooOldOnEFI` |
-| 0.9.9 RELEASE | Cùng mã băm | `nothing`, không báo thừa |
+| 0.9.9 RELEASE | Mã lạ, hoặc không dùng được | `tooOldOnEFI`, chỉ một lý do |
+| 0.9.9 RELEASE | Cùng mã băm | `same`, không báo thừa |
 
 #### T10.2 `OpenCoreChoice` và `ChangePlan`
 
@@ -459,11 +474,15 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
   - Chọn `a9` nhưng không còn được phép (`older`, `unusable`…): trở về Keep.
   - `ChangePlan` mặc định **không bao giờ** có `OpenCore.efi`, dù hai bên khác nhau (luật bất biến 7).
   - Chọn nâng cấp: `OpenCore.efi` là thay đổi đầu tiên. Chỉ khác mỗi file đó thì vẫn là `ready`.
+  - Nâng cấp, và bản sắp ghi có đúng `OpenCore.efi` của thư mục: `mismatches` **không báo gì** (F70).
+  - Nâng cấp mà bản sắp ghi còn `OpenCore.efi` cũ: `mismatches` báo `copyMismatch`.
   - Để Keep mà bản sắp ghi có `OpenCore.efi` khác trên ổ: `mismatches` báo `copyMismatch`.
 
 #### T10.3 Luật driver đi kèm
 
-- **File:** `ReleaseCatalog.swift` (`Release.drivers`, không có thì là `nil`), `ContentRules.swift` (thay `openRuntimeProblems`), `CheckReport.swift` (đổi `.openRuntime` thành `.bundledDrivers`), `Warning.swift` (mới).
+- **File:** `ReleaseCatalog.swift` (`Release.drivers`, không có thì là `nil`), `ContentRules.swift` (thay `openRuntimeProblems`), `CheckReport.swift` (đổi `.openRuntime` thành `.bundledDrivers`), `Problem.swift`, `Warning.swift` (mới, cùng thư mục).
+- **Cùng commit, vì đang dùng tên cũ:** `PrepareEdit.swift`, `Texts.swift` (tên mục thành `Drivers match OpenCore`), `CheckReportTests`, `PrepareEditTests`. `PrepareEdit` lúc này luôn truyền "không nâng cấp".
+- **Loại lỗi mới:** `bundledDriverMismatch`, có đường dẫn của driver để dòng đó được đánh dấu. Tiêu đề: `Drivers/OpenCanopy.efi is from 1.0.7, but this EFI will use OpenCore 1.0.9`.
 - **Lưu ý:** cảnh báo là kiểu riêng, **không** nằm trong `CheckReport`, nên không thể vô tình chặn hay mở khoá việc ghi.
 - **Red:** bản cần dùng là 1.0.9, trừ khi ghi khác.
 
@@ -475,28 +494,36 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | `ResetNvramEntry.efi` tự build, mã lạ | Chặn | Cảnh báo |
 | `OpenCanopy.efi` DEBUG của 1.0.9, OpenCore RELEASE | Cảnh báo | Cảnh báo |
 | `HfsPlus.efi` mã bất kỳ | Bỏ qua | Bỏ qua |
+| OpenCore 1.0.2, `OpenNetworkBoot.efi` của 1.0.5. Gói 1.0.2 chưa có driver này | | Cảnh báo |
 | `opencanopy.EFI` của 1.0.7 | Chặn, không phân biệt hoa thường | Cảnh báo |
 | `OpenCanopy.efi` của 1.0.7 nhưng `Enabled = false` | Bỏ qua | Bỏ qua |
 | `OpenCanopy.efi` được khai báo nhưng không có file | Không báo ở đây, `missingFile` đã báo | Như bên trái |
 | OpenCore 0.9.9, không có mã driver | | Chỉ xét `OpenRuntime.efi` |
 
+- Hàm cho biết phiên bản của một driver, dùng cho bảng ở bước Edit: file thuộc 1.0.8 và 1.0.9 thì theo OpenCore ở cùng phía. Không bản nào trùng thì lấy bản mới nhất. Mã lạ thì `nil`.
 - Test T1.9 cũ phải đạt, chỉ được đổi tên hàm, không đổi kết quả mong đợi.
 
 #### T10.4 `BootMenuNeeds`
 
-- **File:** `Domain/OpenCoreRules/BootMenuNeeds.swift` (mới), `ConfigDeclarations.swift` (`picker`: cách hiện, bộ hình, `PickerAttributes`).
-- **Tạo:** kiểm tra `.bootMenuFiles` trong `Check`. Khi không nâng cấp thì luôn là danh sách rỗng.
+- **File:** `Domain/OpenCoreRules/BootMenuNeeds.swift` (mới), `ConfigDeclarations.swift` (`picker`: cách hiện, bộ hình, `PickerAttributes`, `UIScale`), `CheckReport.swift`, `Problem.swift`.
+- **Cùng commit, nếu không thì mọi lần ghi bị khoá (F69):** `PrepareEdit.swift` trả `.bootMenuFiles: []`, `Texts.swift` có tên mục, `ProgressStep.checks` **chưa hiện** dòng này. T10.15 mới cho hiện khi nâng cấp.
+- **Loại lỗi mới:** `missingBootMenuFile`, có đường dẫn. Tiêu đề: `OpenCanopy 1.0.9 needs CapsLock.icns`. Không dùng lại `missingFile`, vì câu của nó nói file nằm trong `config.plist`.
 - **Red:**
   - Chỉ xét khi `OpenCanopy.efi` đang bật **và** `PickerMode` là `External`. Thiếu một trong hai thì không cần gì.
   - Đủ 15 hình với 1.0.8. Với 1.0.9 mà thiếu `CapsLock.icns` thì chặn, nêu đúng tên.
   - Bỏ từng file bắt buộc một, mỗi lần đều bị chặn và nêu đúng tên file đó.
   - `SdCard.icns`, `Background.icns` thiếu thì không sao.
-  - Chỉ có `Font_1x`: cảnh báo. Chỉ có `Font_1x.png` và `Font_2x.bin`: chặn.
+  - `UIScale` là 0, -1, hoặc không có, và chỉ có `Font_1x`: cảnh báo.
+  - `UIScale` là 1 và chỉ có `Font_1x`: đạt, không cảnh báo.
+  - `UIScale` là 2 và chỉ có `Font_1x`: **chặn**.
+  - Chỉ có `Font_1x.png` và `Font_2x.bin`: chặn.
+  - Cần nhãn, chỉ có `Font_1x` và nhãn `.l2x`: chặn, vì không cỡ nào đủ cả hai.
   - `PickerAttributes` là 17 thì không cần `Label`. Là 21 (có số 4) thì cần. `NetworkBoot` chỉ cần từ 1.0.3.
-  - `Auto`: đủ `GoldenGate`, thiếu `Chardonnay` thì cảnh báo. Thiếu cả hai thì chặn.
+  - `Auto`: đủ `GoldenGate`, thiếu `Chardonnay` thì cảnh báo. Thiếu cả hai thì chặn, nêu file của bộ thiếu ít nhất.
   - `PickerVariant` là `Vendor\Set` đọc đúng thành `Vendor/Set`.
   - File bắt buộc rỗng thì coi như thiếu.
   - Phiên bản mới hơn 1.0.9: chỉ cảnh báo là chưa kiểm tra được, không chặn.
+  - Toàn bộ test cũ vẫn đạt, và danh sách Checks trên màn hình không đổi.
 
 #### T10.5 Thêm file `Resources` còn thiếu
 
@@ -505,7 +532,8 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
   - Ổ không có, thư mục có: `add`. Ổ có file rỗng, thư mục có bản tốt: `update`.
   - Hai bên khác nhau: giữ bản trên ổ, và tên file nằm trong danh sách `resourcesKept`. Hai bên giống nhau: không nhắc gì.
   - Chỉ ổ có: không đụng tới. **Không bao giờ** có `remove` trong `Resources`.
-  - Chỉ xét `Font`, `Label`, và `Image/<bộ hình đang dùng>`. `Audio` và bộ hình khác thì bỏ qua.
+  - Chỉ xét `Font`, `Label`, và `Image/<bộ hình đang dùng>`. `Auto` thì xét cả hai bộ. `Audio` và bộ hình khác thì bỏ qua.
+  - File không bắt buộc, ví dụ `SdCard.icns`, cũng được thêm nếu ổ chưa có.
   - File rỗng trong thư mục thì không chép.
   - Để Keep, hoặc không dùng OpenCanopy: không có thay đổi nào trong `Resources`.
 
@@ -513,9 +541,11 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 - **File:** `Problem.swift`: `fix(canUpgrade:)`, và `fix` cũ là trường hợp `false`.
 - **Red:**
-  - Key thừa, `openRuntimeMismatch` và mọi lỗi của `ocvalidate`: khi có thể nâng cấp thì câu đầu là `Choose Use folder for OpenCore.efi to upgrade`.
+  - `canUpgrade` chỉ đúng khi kết quả T10.1 là `upgrade` **và** đang để Keep. `otherBuild` thì không.
+  - Key thừa, `openRuntimeMismatch` và lỗi khác của `ocvalidate`: khi có thể nâng cấp thì câu đầu là `Choose Use folder for OpenCore.efi to upgrade`.
+  - Key **thiếu**, mục thiếu và `ocvalidateOnKept`: câu **không đổi**, vì nâng cấp không sửa được.
   - Lỗi khác, ví dụ kext rỗng: câu không đổi.
-  - Sửa câu sai sự thật: `This app does not replace OpenCore.efi.` không còn ở đâu cả.
+  - Sửa câu sai sự thật: `This app does not replace OpenCore.efi.` không còn ở đâu cả. Giữ lại `Restore a backup in which OpenCore works.`
   - Chữ của các `Problem` mới khớp phác thảo, khung 1 và 2.
 
 **Cổng 10A:** `tests/all.sh` đạt, push.
@@ -544,14 +574,18 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 #### T10.9 Đọc thêm từ thư mục
 
-- **File:** `FolderReader.swift`, `PortTypes.swift` (`PreparedFolder.openCore`).
-- **Cách làm:** đọc `OpenCore.efi` và `Resources` trong một lượt riêng. Lượt đó lỗi thì chỉ tắt lựa chọn nâng cấp. **Không** thêm chúng vào `FolderReader.parts`, vì một symlink ở đó sẽ làm hỏng cả lượt đọc.
+- **File:** `FolderReader.swift`, `PortTypes.swift`, `FakeMac.swift`.
+- **Tạo trong `PreparedFolder`, không đụng tới `files`:** `openCore` (kiểu `FolderOpenCore`), `upgradeFiles` (`OpenCore.efi` cùng `Font`, `Image`, `Label`, kèm mã băm), và `resourcesProblem`.
+- **Cách làm:** đọc `OpenCore.efi` và `Resources` trong một lượt riêng. Lượt đó lỗi thì chỉ tắt lựa chọn nâng cấp. **Không** thêm chúng vào `FolderReader.parts`, vì một symlink ở đó sẽ làm hỏng cả lượt đọc. `FileListing` chỉ lọc được tầng ngoài cùng, nên đọc từng thư mục `Font`, `Image`, `Label`.
+- **`FakeMac`:** tách `OpenCore.efi` và `Resources` khỏi `files` đúng như trên (F71).
 - **Red:**
+  - `files` **không bao giờ** có `OpenCore.efi` hay `Resources`. Test cũ "Hidden files and everything outside config.plist, ACPI, Drivers and Kexts are left out" phải đạt mà không sửa.
   - Thư mục không có `OpenCore.efi`: `none`, và mọi kết quả khác giống hệt trước.
   - File bình thường: `file` với đúng mã băm. Rỗng, cắt cụt (dùng `FileFormat.efi`), symlink, không có quyền đọc: `unusable` với đúng lý do, còn `Kexts` và `config.plist` vẫn đọc được.
-  - Symlink trong `Resources`: `unusable`, phần còn lại vẫn đọc được.
+  - Symlink trong `Resources/Image`, hoặc hai tên chỉ khác hoa thường: có `resourcesProblem` nêu tên file, phần còn lại vẫn đọc được.
+  - Symlink trong `Resources/Audio`: không sao, vì app không đọc chỗ đó.
   - `.DS_Store`, `._CapsLock.icns` bị bỏ qua.
-  - Đọc đúng `PickerMode`, `PickerVariant`, `PickerAttributes`. Thiếu `Misc → Boot` thì không báo lỗi ở đây.
+  - Đọc đúng `PickerMode`, `PickerVariant`, `PickerAttributes`, `UIScale`. Thiếu `Misc → Boot` hoặc `UEFI → Output` thì không báo lỗi ở đây.
   - Thư mục không bị sửa: dùng lại test "Nothing in the folder is changed".
 
 #### T10.10 Chép vào bản sắp ghi
@@ -569,15 +603,18 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 #### T10.11 `PrepareEdit` khi để Keep
 
-- **File:** `PrepareEdit.swift`. Thêm `openCore` (được chọn gì, đang chọn gì, bản sẽ nằm trên ổ) và `warnings` vào `PreparedEdit`.
+- **File:** `PrepareEdit.swift`. Thêm `openCore` (được chọn gì, đang chọn gì, bản sẽ nằm trên ổ), `canUpgrade` và `warnings` vào `PreparedEdit`. Phiên bản của driver đi kèm vào chung `versionsOnEFI`, `versionsInFolder`.
 - **Red:**
   - Luật bất biến 8: với thư mục không có `OpenCore.efi`, và với file giống trên ổ, thì kế hoạch, báo cáo và thứ tự gọi các port giống hệt trước.
-  - Thư mục có 1.0.9 mà không chọn gì: `OpenCore.efi` không nằm trong kế hoạch, `ocvalidate` chạy là của 1.0.8.
+  - Thư mục có 1.0.9 mà không chọn gì: `OpenCore.efi` không nằm trong kế hoạch, `ocvalidate` chạy là của 1.0.8. `upgradeFiles` không được ghép vào danh sách file.
+  - `OpenRuntime.efi` giống nhau ở 1.0.8 và 1.0.9: cột phiên bản ghi bản của OpenCore ở cùng phía. `HfsPlus.efi` thì không có phiên bản.
   - Driver khác lệch phiên bản: có cảnh báo, vẫn ghi được.
 
 #### T10.12 `PrepareEdit` khi nâng cấp
 
+- **Cách làm:** chỉ khi nâng cấp mới ghép `upgradeFiles` vào danh sách file của thư mục, rồi dùng chung danh sách đó cho `ChangePlan` và `mismatches`. `.bootMenuFiles` giờ có kết quả thật.
 - **Red:**
+  - Nâng cấp đúng thì báo cáo đạt, không có `copyMismatch` (F70).
   - Chọn `useFolder(a9)`: kế hoạch có `OpenCore.efi`. `ocvalidate` 1.0.9 được tải nếu chưa có, **trước khi** kiểm tra, và chạy trên bản sắp ghi.
   - Đã có `ocvalidate` 1.0.9 thì không tải lại.
   - Mất mạng: mục `ocvalidate` là "Could not run", không ghi được, `PreparedEdit` mang theo lý do tải lỗi. Các kiểm tra khác vẫn chạy.
@@ -616,31 +653,32 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 #### T10.15 Những gì hiện trên màn hình
 
-- **File:** `ChangeList.swift`, `ProgressStep.swift`, `Note.swift`, `Texts.swift`, `Texts+Log.swift`, `AppModel+Write.swift`.
+- **File:** `ChangeList.swift`, `ProgressStep.swift`, `Note.swift`, `Texts.swift`, `Texts+Log.swift`, `AppModel+Write.swift`. Thêm trạng thái `warning` vào `ProgressStep.State`, nên cùng commit sửa `StepSymbol` trong `Views/Components.swift` và chạy `tests/views.sh`.
 - **Red, bước Edit:**
-  - Dòng `OpenCore.efi` đứng đầu. Nhãn cho đủ 11 trường hợp của T10.1, và `Upgrade` sau khi chọn.
-  - Cột phiên bản của driver đi kèm: file thuộc nhiều bản thì ghi bản của OpenCore ở cùng phía, nếu không có thì ghi bản mới nhất nó thuộc về.
+  - Dòng `OpenCore.efi` đứng đầu, lấy từ kết quả T10.1, không lấy từ `ChangePlan`. Nhãn cho đủ mọi kết quả: `notInFolder` là `Keep from EFI`, `same` là `Unchanged`.
+  - Sau khi chọn: `upgrade` ghi `Upgrade`, `otherBuild` ghi `Use folder`.
+  - Lời khuyên của từng lỗi lấy theo `canUpgrade`. `ProblemBox` đang gọi thẳng `problem.fix`, T10.16 đổi theo.
   - Nhóm `Resources` nằm giữa `Drivers` và `Kexts`, chỉ có khi nâng cấp.
   - Tóm tắt thư mục: `OpenCore 1.0.9, config.plist, 3 drivers, 3 kexts`.
-  - Checks: `Drivers match OpenCore` ghi `1 problem, 1 warning`. `Boot menu files` chỉ hiện khi nâng cấp. `ocvalidate` ghi bản sẽ nằm trên ổ.
+  - Checks: `Drivers match OpenCore` ghi `1 problem, 1 warning` và là `failed`. Chỉ có cảnh báo thì ghi `1 warning` và là `warning`, vẫn bấm được **Review Changes**. `Boot menu files` chỉ hiện khi nâng cấp. `ocvalidate` ghi bản sẽ nằm trên ổ.
   - Ô xanh chỉ hiện khi để Keep mà có bản mới hơn. Ghi chú file `Resources` được giữ nêu đủ tên.
 - **Red, Review, log, tên ổ:**
-  - Review ghi `OpenCore 1.0.7 → 1.0.9`. Không nâng cấp thì vẫn `1.0.8, not changed`.
-  - Lời nhắc thử USB trước chỉ có khi nâng cấp, và chỉ khi ổ đích **không phải** USB.
+  - Review ghi `OpenCore 1.0.7 → 1.0.9`. Khác loại thì ghi `1.0.8 RELEASE → 1.0.8 DEBUG`. Không đổi thì vẫn `1.0.8, not changed`.
+  - Câu `BaoEFI cannot tell whether this Mac starts with OpenCore 1.0.9…` có ở **mọi** lần đổi `OpenCore.efi`, kể cả trên USB. Câu `Try it on a USB drive first` chỉ bỏ khi ổ đích là USB.
   - Ghi xong (`written`) thì tên ổ ở cột trái là 1.0.9. Mọi kết quả khác thì vẫn 1.0.7.
   - Log ghi bản cũ, bản mới, và các cảnh báo.
 
 #### T10.16 Màn hình Edit
 
-- **File:** `EditView.swift`. Dùng lại kiểu menu của `SettingRow`, không vẽ loại mới.
+- **File:** `EditView.swift`, `Components.swift`. Dùng lại kiểu menu của `SettingRow`, không vẽ loại mới.
 - **Làm:** khung 1, 2, 3 và 5 của phác thảo. Sửa câu ở `ChooseFolder`, vì `OpenCore.efi` và `Resources` không còn luôn bị bỏ qua.
 - **Kiểm tra:** `tests/views.sh`.
 
 #### T10.17 Màn hình Review và màn hình mẫu
 
 - **File:** `ReviewView.swift`, `Screens.swift`.
-- **Màn hình mẫu:** `05f-upgrade-offered`, `05g-upgrade-blocked`, `05h-upgrade-ready`, `05i-opencore-older`, `05j-opencore-not-recognized`, `05k-opencore-damaged`, `05l-upgrade-offline`, `07d-review-upgrade`. Thêm `05g` và `07d` ở cỡ cửa sổ nhỏ nhất, vì nội dung dài nhất.
-- **Kiểm tra:** mở từng ảnh, Light và Dark, so với phác thảo. Ảnh cũ từ `01` đến `14` không được đổi bố cục.
+- **Màn hình mẫu:** `05f-upgrade-offered`, `05g-upgrade-blocked`, `05h-upgrade-ready`, `05i-opencore-older`, `05j-opencore-not-recognized`, `05k-opencore-damaged`, `05l-upgrade-offline`, `07d-review-upgrade`. Thêm `05m-upgrade-blocked-smallest` và `07e-review-upgrade-smallest` ở cỡ cửa sổ nhỏ nhất, vì nội dung dài nhất.
+- **Kiểm tra:** mở từng ảnh, Light và Dark, so với phác thảo. Ảnh cũ của bước Edit (`05`, `06`) có thêm dòng `OpenCore.efi` và tên kiểm tra mới, ngoài ra không đổi. Mọi ảnh cũ khác không được đổi.
 
 **Cổng 10D:** `tests/all.sh` đạt, push, `screens` đạt và đã xem hết ảnh.
 
@@ -654,6 +692,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
   - Đọc lại từ ổ: `OpenCore.efi` và `OpenRuntime.efi` đúng mã của bản mới. `EFI/BOOT/BOOTx64.efi` không đổi.
   - Khôi phục Backup: `EFI/OC` giống từng byte bản cũ, trừ `Target` trên SSD.
   - Để Keep với thư mục của bản mới: bị chặn, ổ không đổi byte nào.
+  - **Thêm một lượt có OpenCanopy,** 1.0.8 lên 1.0.9, `PickerMode` là `External`, hình và font thật lấy từ `OcBinaryData`. Cả hai bên thiếu `CapsLock.icns`: bị chặn và nêu đúng tên. Bỏ file đó vào thư mục, Reload: ghi được. Đọc lại từ ổ có `CapsLock.icns`, mọi hình cũ giống từng byte.
 
 #### T10.19 Cố ý làm hỏng từng luật
 
@@ -661,6 +700,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
   - Cho hạ cấp. Cho nâng cấp từ 0.9.9. Mặc định là Use folder. Reload làm mất lựa chọn. File đổi mà lựa chọn vẫn còn.
   - Dùng `ocvalidate` của bản cũ. Bỏ qua driver giữ từ ổ. Đổi chặn thành cảnh báo ở `OpenCanopy.efi`.
   - Ghi đè file `Resources` đã có. Quên `CapsLock`. Quên `ExtHardDrive`. Quên một driver khi gộp `HideVerbose`.
+  - Bỏ qua `UIScale`. Khuyên **Use folder** khi key bị thiếu. Ghép `upgradeFiles` khi để Keep. Coi cảnh báo là lỗi.
   - Chép `OpenCore.efi` khi để Keep. Cập nhật tên ổ khi ghi lỗi.
 
 #### T10.20 Tài liệu
@@ -759,3 +799,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | 2027-01-02 | Rà lại test của phần log (T8.1 đến T8.3). Phần này **không theo TDD**: code viết trước hoặc cùng lúc với test, không có bước Red. Để bù lại, cố ý làm hỏng 83 kiểu: lần đầu 37 kiểu không bị bắt. Đã thêm test, không phải sửa code của app, giờ bắt được 82. Kiểu còn lại là bỏ `locale` cố định của ngày giờ, không thấy khác biệt tại đây vì máy Linux dùng sẵn kiểu giờ đó. Cửa sổ SwiftUI không nằm trong phép thử này |
 | 2027-01-02 | Theo yêu cầu của bạn, tách `AppModel.swift` (690 dòng) thành 9 file theo từng bước của app, file chính còn 97 dòng. Code chuyển nguyên văn, không đổi hành vi và không sửa test nào. Đổi lại, một số biến và hàm trước đây chỉ dùng trong một file giờ cả tầng Presentation thấy được. Các tầng khác vẫn không sửa được trạng thái của app |
 | 2027-01-02 | Bạn duyệt phác thảo nâng cấp OpenCore. Chia thành giai đoạn 9 (6 task) và 10 (23 task), chưa viết code. Khi chia đã đối chiếu với gói chính thức và mã nguồn 1.0.0 đến 1.0.9, thấy thêm F60 đến F68 và sửa kế hoạch theo đó |
+| 2027-01-02 | Đối chiếu kế hoạch, tasks và code bằng `sourcekit-lsp`, thử trên bản sao. Sửa 15 chỗ không khớp hoặc còn thiếu, thêm F69 đến F73. Số task không đổi, chưa viết code |
