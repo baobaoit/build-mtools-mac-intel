@@ -14,6 +14,10 @@ public enum Problem: Hashable, Sendable {
     case openRuntimeMismatch(EFIPath, found: OpenCoreVersion?, needed: OpenCoreVersion)
     case vaultEnabled
     case ocvalidate(String)
+    case missingKeys([MissingConfigKey], needed: OpenCoreVersion)
+    /// Too much for one default value each.
+    case missingSections([ConfigSection], needed: OpenCoreVersion)
+    case unusedKeys([UnusedConfigKey], openCore: OpenCoreVersion)
 
     // The settings of the drive in config.plist.
     case sampleSerials([DriveKey])
@@ -36,7 +40,7 @@ public enum Problem: Hashable, Sendable {
         switch self {
         case .nameClash(let path), .copyMismatch(let path), .emptyFile(let path), .emptyKext(let path),
              .damagedFile(let path), .undeclaredKext(let path), .missingFile(let path), .openRuntimeMismatch(let path, _, _): path
-        case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized, .vaultEnabled, .ocvalidate, .sampleSerials, .noSerials,
+        case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized, .vaultEnabled, .ocvalidate, .missingKeys, .missingSections, .unusedKeys, .sampleSerials, .noSerials,
              .automaticIsOff, .noRealSerials, .otherModel, .unusableSerialsOnEFI, .unusedSerialsOnEFI, .unreadableOnEFI, .unclearSettings, .targetIsNot3,
              .ocvalidateOnKept: nil
         }
@@ -59,6 +63,10 @@ public enum Problem: Hashable, Sendable {
         case .openRuntimeMismatch(let path, nil, let needed): "\(path) is not from OpenCore \(needed)"
         case .vaultEnabled: "Vault is turned on in config.plist"
         case .ocvalidate(let message), .ocvalidateOnKept(let message, _): "ocvalidate: \(message)"
+        case .missingKeys(let keys, let needed): "config.plist lacks \(Self.some(keys.map(\.name), "key")) that OpenCore \(needed) expects" + Self.ifOnlyOne(keys.map(\.name))
+        case .missingSections(let sections, let needed):
+            "config.plist lacks \(Self.some(sections.map(\.description), "section")) that OpenCore \(needed) expects" + Self.ifOnlyOne(sections.map(\.description))
+        case .unusedKeys(let keys, let openCore): "config.plist has \(Self.some(keys.map(\.name), "key")) that OpenCore \(openCore) does not use" + Self.ifOnlyOne(keys.map(\.name))
         case .sampleSerials: "config.plist has sample serial numbers"
         case .noSerials: "config.plist has no serial numbers"
         case .automaticIsOff: "PlatformInfo → Automatic is off"
@@ -91,6 +99,19 @@ public enum Problem: Hashable, Sendable {
         case .openRuntimeMismatch(_, _, let needed): return "Use OpenRuntime.efi from the OpenCore \(needed) download. Otherwise the Mac may stop at boot."
         case .vaultEnabled: return "Set Misc > Security > Vault to Optional. With Vault on, the Mac may not start after files change."
         case .ocvalidate: return "Correct this setting in config.plist, then choose Reload."
+        case .missingKeys(let keys, let needed):
+            let unknown = keys.count { $0.defaultValue == nil }, isOne = keys.count == 1, download = "Configuration.pdf of the OpenCore \(needed) download"
+            if unknown == 0 { return "\(isOne ? "This is the default" : "These are the defaults") of OpenCore. Add \(isOne ? "it" : "them") \(Self.inFolder)" }
+            if unknown < keys.count { return "Add them \(Self.inFolder) Look up the ones without a value in \(download)." }
+            return isOne ? "BaoEFI does not know its default. Look it up in \(download), add it \(Self.inFolder)"
+                : "BaoEFI does not know their defaults. Look them up in \(download), add them \(Self.inFolder)"
+        case .missingSections(let sections, let needed):
+            let isOne = sections.count == 1
+            return "Copy \(isOne ? "it" : Self.list(sections.map(\.description))) from Sample.plist of the OpenCore \(needed) download, "
+                + "check every value in \(isOne ? "it" : "them"), then choose Reload."
+        case .unusedKeys(let keys, _):
+            let places = keys.count == 1 ? keys[0].places.text : Self.list(keys.map { "\($0.name) (\($0.places.text))" })
+            return "\(places). Remove the \(keys.count == 1 ? "key" : "keys") from config.plist in your folder, then choose Reload."
         case .sampleSerials(let keys): return "Still sample values: \(keys.map(\.rawValue).joined(separator: ", ")). \(Self.enterRealSerials)"
         case .noSerials(let keys):
             return "\(Self.list(keys.map(\.rawValue))) \(keys.count == 1 ? "is" : "are") empty or set to OEM, which only works on a real Mac. \(Self.enterRealSerials)"
@@ -113,10 +134,16 @@ public enum Problem: Hashable, Sendable {
 
     private static let enterRealSerials = "Enter the real ones in config.plist, then choose Reload."
 
+    private static let inFolder = "to config.plist in your folder, then choose Reload."
+
     /// Such as "A, B and C".
-    private static func list(_ names: [String]) -> String {
-        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+    static func list(_ names: [String], _ last: String = "and") -> String {
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " \(last) " + names[names.count - 1]
     }
+
+    /// Such as "a key" or "3 keys".
+    private static func some(_ names: [String], _ noun: String) -> String { names.count == 1 ? "a \(noun)" : "\(names.count) \(noun)s" }
+    private static func ifOnlyOne(_ names: [String]) -> String { names.count == 1 ? ": \(names[0])" : "" }
 
     private static let replaceInFolder = "Replace it in your folder with a new copy from its original download, then choose Reload."
 }

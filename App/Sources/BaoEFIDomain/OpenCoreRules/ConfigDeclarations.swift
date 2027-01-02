@@ -3,10 +3,13 @@ public struct ConfigDeclarations: Hashable, Sendable {
     public struct File: Hashable, Sendable {
         public let path: EFIPath
         public let isEnabled: Bool
+        /// Only for drivers. OpenCore expects this key in every one of them since 1.0.8.
+        public let lacksHideVerbose: Bool
 
-        public init(path: EFIPath, isEnabled: Bool) {
+        public init(path: EFIPath, isEnabled: Bool, lacksHideVerbose: Bool = false) {
             self.path = path
             self.isEnabled = isEnabled
+            self.lacksHideVerbose = lacksHideVerbose
         }
     }
 

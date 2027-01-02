@@ -8,6 +8,11 @@ public enum ConfigFinding: Hashable, Sendable {
     case other(String)
 }
 
+extension [ConfigSection] {
+    /// Such as `ACPI → Quirks or UEFI → Quirks`.
+    public var text: String { Problem.list(map(\.description), "or") }
+}
+
 /// A place in `config.plist`, such as `PlatformInfo → Generic`.
 public struct ConfigSection: Hashable, Sendable, CustomStringConvertible {
     /// Empty for the top level.
