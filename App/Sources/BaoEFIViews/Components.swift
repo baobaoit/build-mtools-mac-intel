@@ -146,11 +146,12 @@ struct Callout: View {
     }
 }
 
-/// A callout with a title, and maybe a button for what can be done about it.
+/// A callout that may have a title and a button for what can be done about it.
 struct NoteBox<Action: View>: View {
     let symbol: String
     let color: Color
-    let note: Note
+    let title: String?
+    let text: String
     @ViewBuilder let action: Action
 
     var body: some View {
@@ -158,8 +159,12 @@ struct NoteBox<Action: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(note.title).fontWeight(.semibold)
-                    Text(note.details).font(.callout).foregroundStyle(.secondary)
+                    if let title {
+                        Text(title).fontWeight(.semibold)
+                        Text(text).font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        Text(text)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -168,6 +173,12 @@ struct NoteBox<Action: View>: View {
         }
         .padding(12)
         .background(color.opacity(0.1), in: .rect(cornerRadius: 10))
+    }
+}
+
+extension NoteBox {
+    init(symbol: String, color: Color, note: Note, @ViewBuilder action: () -> Action) {
+        self.init(symbol: symbol, color: color, title: note.title, text: note.details, action: action)
     }
 }
 
@@ -217,6 +228,8 @@ extension NSPasteboard {
 
 struct ProblemBox: View {
     let problems: [Problem]
+    /// Whether choosing the OpenCore.efi of the folder could be the better way.
+    var canUpgrade = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -226,7 +239,7 @@ struct ProblemBox: View {
                     VStack(alignment: .leading, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(problem.title).fontWeight(.semibold)
-                            Text(problem.fix).font(.callout).foregroundStyle(.secondary)
+                            Text(problem.fix(canUpgrade: canUpgrade)).font(.callout).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
                         ForEach(problem.keysToAdd) { KeyBox(key: $0) }

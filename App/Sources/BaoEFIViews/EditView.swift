@@ -60,7 +60,7 @@ private struct ChooseFolder: View {
         .frame(maxWidth: .infinity)
         .padding(32)
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.separator) }
-        Callout(symbol: "checkmark.shield", color: .green, text: "Your folder is only read, never changed. OpenCore.efi, Tools and Resources in the folder are ignored.")
+        Callout(symbol: "checkmark.shield", color: .green, text: "Your folder is only read, never changed. OpenCore.efi and Resources are copied only if you choose to. Tools are ignored.")
     }
 }
 
@@ -98,8 +98,11 @@ private struct Comparison: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 14) {
                 ChangeTable(model: model, list: list)
+                if let note = OpenCoreNote(edit.openCore) { OpenCoreNoteBox(model: model, note: note) }
+                if let note = list.resourcesNote { Callout(symbol: "info.circle", text: note) }
                 if let note = Note(list: list) { NoteBox(symbol: "info.circle", color: .blue, note: note) }
-                if !edit.report.problems.isEmpty { ProblemBox(problems: edit.report.problems) }
+                if !edit.report.problems.isEmpty { ProblemBox(problems: edit.report.problems, canUpgrade: edit.openCore.canUpgrade) }
+                ForEach(edit.warnings, id: \.self) { Callout(symbol: "exclamationmark.triangle", color: .orange, text: $0.text) }
                 if !edit.unusedBrokenFiles.isEmpty {
                     Callout(symbol: "exclamationmark.triangle", color: .orange, text: "Empty or damaged, but not used by config.plist, so they are not copied: \(names(edit.unusedBrokenFiles))")
                 }
@@ -121,6 +124,39 @@ private struct Comparison: View {
     }
 }
 
+private struct OpenCoreNoteBox: View {
+    let model: AppModel
+    let note: OpenCoreNote
+
+    var body: some View {
+        NoteBox(symbol: symbol, color: color, title: note.title, text: note.text) {
+            switch note.action {
+            case .upgrade(let version): Button("Upgrade to \(version)") { Task { await model.chooseOpenCore(from: .folder) } }
+            case .lookForReleases: Button("Check for New Releases", systemImage: "arrow.clockwise") { Task { await model.lookForReleases() } }
+            case .tryAgain: Button("Try Again", systemImage: "arrow.clockwise") { Task { await model.reload() } }
+            case nil: EmptyView()
+            }
+        }
+    }
+
+    private var symbol: String {
+        switch note.kind {
+        case .info, .suggestion: "info.circle"
+        case .warning: "exclamationmark.triangle"
+        case .problem: "xmark.circle"
+        }
+    }
+
+    private var color: Color {
+        switch note.kind {
+        case .info: .secondary
+        case .suggestion: .blue
+        case .warning: .orange
+        case .problem: .red
+        }
+    }
+}
+
 private struct ChangeTable: View {
     let model: AppModel
     let list: ChangeList
@@ -133,6 +169,8 @@ private struct ChangeTable: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
+            Divider()
+            OpenCoreRowView(model: model, row: list.openCore)
             if let config = list.config {
                 let isOpen = list.startsWithSettingsOpen != toggled.contains(config.name)
                 Divider()
@@ -193,49 +231,69 @@ private struct ChangeRow: View {
 
     var body: some View {
         Columns {
-            Label(row.name, systemImage: symbol).truncationMode(.middle).help(row.name)
+            NameAndPlace(name: row.name, place: row.subfolder, symbol: symbol).help(row.subfolder.map { "\($0)/\(row.name)" } ?? row.name)
         } onEFI: {
             Text(row.onEFI).foregroundStyle(.secondary)
         } inFolder: {
             Text(row.inFolder)
         } result: {
-            Text(row.result).fontWeight(row.tone == .neutral ? .regular : .semibold).foregroundStyle(row.tone.color)
+            Text(row.result).fontWeight(row.tone.weight).foregroundStyle(row.tone.color)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), on EFI: \(row.onEFI), in folder: \(row.inFolder), \(row.result)")
     }
 }
 
-/// A setting in config.plist that belongs to the drive.
-private struct SettingRow: View {
+/// The name is worth more than the place, which gives way if there is no room for both.
+private struct NameAndPlace: View {
+    let name: String
+    let place: String?
+    let symbol: String
+    var weight = Font.Weight.regular
+
+    var body: some View {
+        Label {
+            if let place {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(name).fontWeight(weight)
+                        Text(place).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(name).fontWeight(weight)
+                }
+            } else {
+                Text(name).fontWeight(weight)
+            }
+        } icon: {
+            Image(systemName: symbol)
+        }
+        .truncationMode(.middle)
+    }
+}
+
+/// OpenCore.efi, which stands out when it could be upgraded.
+private struct OpenCoreRowView: View {
     @Bindable var model: AppModel
-    let row: ChangeList.Setting
+    let row: ChangeList.OpenCoreRow
 
     var body: some View {
         if row.options.isEmpty {
-            columns { Text(row.result).fontWeight(weight).foregroundStyle(row.tone.color) }
+            columns { Text(row.result).fontWeight(row.tone.weight).foregroundStyle(row.tone.color) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
         } else {
-            columns { menu }
+            columns {
+                ResultMenu(result: row.result, tone: row.tone, label: label) {
+                    ForEach(row.options) { Toggle($0.title, isOn: $model[usesOpenCoreFrom: $0.source]) }
+                }
+            }
+            .background(Color.accentColor.opacity(0.05))
         }
     }
 
     private func columns<Result: View>(@ViewBuilder result: () -> Result) -> some View {
         Columns {
-            Label {
-                // The name is worth more than where the setting is.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(row.name)
-                        Text(row.details).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(row.name)
-                }
-            } icon: {
-                Image(systemName: "slider.horizontal.3")
-            }
-            .accessibilityHidden(true)
+            NameAndPlace(name: row.name, place: row.details, symbol: "cpu", weight: .semibold).accessibilityHidden(true)
         } onEFI: {
             Text(row.onEFI).foregroundStyle(.secondary).accessibilityHidden(true)
         } inFolder: {
@@ -245,22 +303,29 @@ private struct SettingRow: View {
         }
     }
 
-    private var menu: some View {
+    private var label: String { "\(row.name), \(row.details), on EFI: \(row.onEFI), in folder: \(row.inFolder), \(row.result)" }
+}
+
+/// The result of a row that can be changed right there.
+private struct ResultMenu<Options: View>: View {
+    let result: String
+    let tone: Tone
+    let label: String
+    @ViewBuilder let options: Options
+
+    var body: some View {
         Menu {
-            ForEach(row.options) { option in
-                // Shows a checkmark at the current one.
-                Toggle(option.title, isOn: $model[uses: option.source, for: row.setting]).disabled(!option.isUsable)
-            }
+            options
         } label: {
             // With its own colors and the plain style, like the menu of a backup.
             HStack(spacing: 4) {
-                Text(row.result).fontWeight(weight)
+                Text(result).fontWeight(tone.weight)
                 Image(systemName: "chevron.up.chevron.down").font(.caption)
             }
-            .foregroundStyle(row.tone.color)
+            .foregroundStyle(tone.color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(row.tone.color.opacity(0.12), in: .rect(cornerRadius: 6))
+            .background(tone.color.opacity(0.12), in: .rect(cornerRadius: 6))
             .contentShape(.rect)
         }
         .menuStyle(.button)
@@ -271,8 +336,46 @@ private struct SettingRow: View {
         .padding(.vertical, -2)
         .accessibilityLabel(label)
     }
+}
 
-    private var weight: Font.Weight { row.tone == .neutral ? .regular : .semibold }
+private extension Tone {
+    var weight: Font.Weight { self == .neutral ? .regular : .semibold }
+}
+
+/// A setting in config.plist that belongs to the drive.
+private struct SettingRow: View {
+    @Bindable var model: AppModel
+    let row: ChangeList.Setting
+
+    var body: some View {
+        if row.options.isEmpty {
+            columns { Text(row.result).fontWeight(row.tone.weight).foregroundStyle(row.tone.color) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+        } else {
+            columns {
+                ResultMenu(result: row.result, tone: row.tone, label: label) {
+                    ForEach(row.options) { option in
+                        // Shows a checkmark at the current one.
+                        Toggle(option.title, isOn: $model[uses: option.source, for: row.setting]).disabled(!option.isUsable)
+                    }
+                }
+            }
+        }
+    }
+
+    private func columns<Result: View>(@ViewBuilder result: () -> Result) -> some View {
+        Columns {
+            NameAndPlace(name: row.name, place: row.details, symbol: "slider.horizontal.3").accessibilityHidden(true)
+        } onEFI: {
+            Text(row.onEFI).foregroundStyle(.secondary).accessibilityHidden(true)
+        } inFolder: {
+            Text(row.inFolder).accessibilityHidden(true)
+        } result: {
+            result()
+        }
+    }
+
     private var label: String { "\(row.name), on EFI: \(row.onEFI), in folder: \(row.inFolder), \(row.result)" }
 }
 
@@ -291,7 +394,7 @@ private struct GroupHeader: View {
                 Text(title).fontWeight(.semibold)
                 Text(details).foregroundStyle(.secondary)
                 Spacer()
-                Text(result).fontWeight(tone == .neutral ? .regular : .semibold).foregroundStyle(tone.color)
+                Text(result).fontWeight(tone.weight).foregroundStyle(tone.color)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
