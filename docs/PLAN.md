@@ -196,7 +196,7 @@ Driver đi kèm OpenCore được nhận theo tên file có trong gói chính th
 
 Nhiều driver giống hệt nhau ở hai bản liền nhau, ví dụ `OpenRuntime.efi` của 1.0.8 và 1.0.9. Vì vậy một file có thể thuộc nhiều phiên bản, và đạt khi bản cần dùng nằm trong số đó. App chỉ có mã băm driver từ 1.0.0. Ổ dùng bản cũ hơn thì chỉ xét `OpenRuntime.efi`, như trước.
 
-Bảng ở bước Edit hiện phiên bản của driver đi kèm. File thuộc nhiều bản thì hiện bản của OpenCore ở cùng phía nếu có, không thì hiện bản mới nhất.
+Bảng ở bước Edit hiện phiên bản của driver đi kèm. File thuộc nhiều bản thì hiện bản của OpenCore ở cùng phía nếu có, không thì hiện bản mới nhất. Thư mục không có `OpenCore.efi` nhận ra được thì lấy theo bản trên ổ, để một file giống nhau không hiện hai phiên bản khác nhau.
 
 | Driver đi kèm đang bật | Khi nâng cấp | Khi không nâng cấp |
 |---|---|---|
