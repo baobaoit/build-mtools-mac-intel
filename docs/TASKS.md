@@ -481,7 +481,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 
 #### T10.3 Luật driver đi kèm
 
-- **File:** `ReleaseCatalog.swift` (`Release.drivers`, không có thì là `nil`), `ContentRules.swift` (thay `openRuntimeProblems`), `CheckReport.swift` (đổi `.openRuntime` thành `.bundledDrivers`), `Problem.swift`, `Warning.swift` (mới, cùng thư mục).
+- **File:** `ReleaseCatalog.swift` (`Release.drivers`, không có thì là `nil`), `BundledDrivers.swift` (mới, thay `openRuntimeProblems` trong `ContentRules.swift`), `CheckReport.swift` (đổi `.openRuntime` thành `.bundledDrivers`), `Problem.swift`, `Warning.swift` (mới, cùng thư mục).
 - **Cùng commit, vì đang dùng tên cũ:** `PrepareEdit.swift`, `Texts.swift` (tên mục thành `Drivers match OpenCore`), `CheckReportTests`, `PrepareEditTests`. `PrepareEdit` lúc này luôn truyền "không nâng cấp".
 - **Loại lỗi mới:** `bundledDriverMismatch`, có đường dẫn của driver để dòng đó được đánh dấu. Tiêu đề: `Drivers/OpenCanopy.efi is from 1.0.7, but this EFI will use OpenCore 1.0.9`.
 - **Lưu ý:** cảnh báo là kiểu riêng, **không** nằm trong `CheckReport`, nên không thể vô tình chặn hay mở khoá việc ghi.
@@ -802,3 +802,4 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | 2027-01-02 | Bạn duyệt phác thảo nâng cấp OpenCore. Chia thành giai đoạn 9 (6 task) và 10 (23 task), chưa viết code. Khi chia đã đối chiếu với gói chính thức và mã nguồn 1.0.0 đến 1.0.9, thấy thêm F60 đến F68 và sửa kế hoạch theo đó |
 | 2027-01-02 | Đối chiếu kế hoạch, tasks và code bằng `sourcekit-lsp`, thử trên bản sao. Sửa 15 chỗ không khớp hoặc còn thiếu, thêm F69 đến F73. Số task không đổi, chưa viết code |
 | 2027-01-02 | Xong giai đoạn 9 (T9.1 đến T9.6), theo TDD. Với `ocvalidate` thật: `Sample.plist` 1.0.7 kiểm bằng 1.0.8 cho 50 key thiếu, chèn đoạn XML của app vào thì hết lỗi. Xem ảnh thấy dòng cuối của đoạn XML bị cắt ở ô `HideVerbose`, đã sửa và xem lại (lượt `screens` 53301654362). Các ảnh cũ không đổi. Thêm F74 |
+| 2027-01-02 | Xong nhóm 10A (T10.1 đến T10.6), theo TDD. Luật đã có và có test, nhưng app **chưa** cho chọn nâng cấp: `PrepareEdit` vẫn luôn để Keep. So 62 ảnh với lượt trước (lượt `screens` 53304406073): chỉ dòng `OpenRuntime matches OpenCore` ở bước Edit đổi thành `Drivers match OpenCore`. Khi làm T10.2 thấy thêm một chỗ hở và đã sửa: chọn nâng cấp mà thư mục không còn `OpenCore.efi`, bản sắp ghi cũng không có, thì `mismatches` không báo gì. Giờ báo `copyMismatch` |
