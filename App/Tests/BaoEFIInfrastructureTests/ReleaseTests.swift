@@ -16,7 +16,7 @@ private func serveDownloads(_ mac: StandIns) throws {
         """)
 }
 
-private let v108 = OpenCoreVersion("1.0.8")!, v109 = OpenCoreVersion("1.0.9")!
+private let v108 = OpenCoreVersion("1.0.8")!, v109 = OpenCoreVersion("1.0.9")!, v110 = OpenCoreVersion("1.1.0")!
 
 /// Puts a release into `downloads/` with an ocvalidate that finds as many problems as config.plist has lines with "wrong".
 /// It repeats what comes after the line "say" in config.plist.
@@ -90,19 +90,66 @@ struct KnownReleasesTests {
 
     @Test("Every release since 0.6.7, as RELEASE and DEBUG")
     func complete() {
-        #expect(releases.count == 84)
-        #expect(Set(releases.map(\.build)).count == 84)
+        #expect(releases.count == 86)
+        #expect(Set(releases.map(\.build)).count == 86)
         #expect(releases.map(\.build.version).min()?.description == "0.6.7")
-        #expect(ReleaseCatalog.known.newestVersion == v108)
+        #expect(ReleaseCatalog.known.newestVersion == v109)
     }
 
     @Test("Every digest is a real one, and OpenCore.efi differs in each release")
     func digests() {
-        #expect(Set(releases.map(\.openCore)).count == 84)
+        #expect(Set(releases.map(\.openCore)).count == 86)
         for digest in releases.flatMap({ [$0.openCore, $0.openRuntime] }) {
             #expect(digest.description.count == 64)
             #expect(digest.description.allSatisfy { $0.isHexDigit })
             #expect(digest != .emptyFile)
+        }
+    }
+
+    @Test("T10.7 OpenCore.efi of 1.0.9", arguments: [
+        (OpenCoreBuild.BuildType.release, "504ebfd4052cbfa7c9737dfabb4a6b89dbc70331c0322b1adda6c4bd61bcb44d"), (.debug, "5d46d70b99da495ea8caee2aad7546ea60516ad6d3fa29d5d9007e58f15abb5d"),
+    ])
+    func newest(type: OpenCoreBuild.BuildType, digest: String) {
+        #expect(ReleaseCatalog.known.identify(FileDigest(digest)) == .identified(OpenCoreBuild(version: v109, type: type)))
+    }
+
+    @Test("T10.7 Every driver is known since 1.0.0, and none before")
+    func drivers() throws {
+        let v100 = try #require(OpenCoreVersion("1.0.0"))
+        let counts = ["1.0.0": 34, "1.0.1": 34, "1.0.2": 34, "1.0.3": 45, "1.0.4": 45, "1.0.5": 52, "1.0.6": 52, "1.0.7": 52, "1.0.8": 52, "1.0.9": 52]
+        for release in releases {
+            #expect(release.drivers?.count == (release.build.version < v100 ? nil : counts["\(release.build.version)"]), "\(release.build)")
+        }
+        let all = releases.compactMap(\.drivers)
+        #expect(all.map(\.count).reduce(0, +) == 904)
+        for (name, digest) in all.joined() {
+            #expect(name.components.count == 1 && name.name.hasSuffix(".efi"))
+            #expect(digest.description.count == 64 && digest.description.allSatisfy(\.isHexDigit) && digest != .emptyFile)
+        }
+    }
+
+    @Test("T10.7 OpenRuntime.efi is the same in both tables")
+    func sameRuntime() {
+        let both = releases.filter { $0.drivers != nil }
+        #expect(both.count == 20)
+        for release in both { #expect(release.drivers?[EFIPath("OpenRuntime.efi")] == release.openRuntime, "\(release.build)") }
+    }
+}
+
+/// Downloads a release with the script that made the tables.
+@Suite("T10.7 The tables of known releases", .enabled(if: ProcessInfo.processInfo.environment["BAOEFI_LIVE_TESTS"] == "1"))
+struct LiveKnownReleasesTests {
+    @Test("Each line for 1.0.9 is in them")
+    func newest() throws {
+        let lines = try StandIns.shell("'\(StandIns.repository.path)/scripts/known-releases.sh' 1.0.9").split(separator: "\n").map { $0.split(separator: " ").map(String.init) }.filter { $0.count == 4 }
+        #expect(lines.count == 2 + 2 * 52)
+        for line in lines {
+            let release = try #require(ReleaseCatalog.known.releases.first { "\($0.build.version)" == line[0] && $0.build.type.rawValue.uppercased() == line[1] })
+            if line[2].hasSuffix(".efi") {
+                #expect(release.drivers?[EFIPath(line[2])] == FileDigest(line[3]), "\(line[2])")
+            } else {
+                #expect([release.openCore, release.openRuntime] == [FileDigest(line[2]), FileDigest(line[3])])
+            }
         }
     }
 }
@@ -115,25 +162,25 @@ struct ReleaseUpdateTests {
     init() throws {
         mac = try StandIns()
         try serveDownloads(mac)
-        for type in ["RELEASE", "DEBUG"] { try release(mac, "1.0.9", type: type) }
-        try mac.put(#"[{"tag_name":"1.0.9"},{"tag_name":"1.0.8"},{"tag_name":"beta"},{"tag_name":"0.5.0"}]"#, at: "downloads/releases")
+        for type in ["RELEASE", "DEBUG"] { try release(mac, "1.1.0", type: type) }
+        try mac.put(#"[{"tag_name":"1.1.0"},{"tag_name":"1.0.9"},{"tag_name":"beta"},{"tag_name":"0.5.0"}]"#, at: "downloads/releases")
     }
 
     @Test("Learns a new release and remembers it")
     func learns() async throws {
         #expect(try await source.catalog() == .known)
         let updated = try await source.update()
-        #expect(updated.releases.count == 86)
-        #expect(updated.newestVersion == v109)
-        let core = FileDigest(try mac.sh("printf 'core 1.0.9 DEBUG' | sha256sum").prefix(64).description)
-        #expect(updated.identify(core) == .identified(OpenCoreBuild(version: v109, type: .debug)))
+        #expect(updated.releases.count == 88)
+        #expect(updated.newestVersion == v110)
+        let core = FileDigest(try mac.sh("printf 'core 1.1.0 DEBUG' | sha256sum").prefix(64).description)
+        #expect(updated.identify(core) == .identified(OpenCoreBuild(version: v110, type: .debug)))
         #expect(try await source.catalog() == updated)
         try mac.sh("rm requests")
         #expect(try await source.update() == updated)
         #expect(try mac.sh("cat requests").split(separator: "\n").count == 1, "nothing is downloaded twice")
     }
 
-    @Test("When offline, or when a release is incomplete, nothing is learned", arguments: ["touch offline", "rm downloads/OpenCore-1.0.9-DEBUG.zip", "echo x > downloads/OpenCore-1.0.9-RELEASE.zip", "echo x > downloads/releases"])
+    @Test("When offline, or when a release is incomplete, nothing is learned", arguments: ["touch offline", "rm downloads/OpenCore-1.1.0-DEBUG.zip", "echo x > downloads/OpenCore-1.1.0-RELEASE.zip", "echo x > downloads/releases"])
     func fails(problem: String) async throws {
         try mac.sh(problem)
         do {

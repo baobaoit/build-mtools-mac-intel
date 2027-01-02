@@ -6,10 +6,12 @@ extension ReleaseCatalog {
     public static let known = ReleaseCatalog(knownReleases.split(separator: "\n").compactMap { line in
         let fields = line.split(separator: " ").map(String.init)
         guard fields.count == 4, let version = OpenCoreVersion(fields[0]), let type = OpenCoreBuild.BuildType(rawValue: fields[1].lowercased()) else { return nil }
-        return Release(version: version, type: type, openCore: FileDigest(fields[2]), openRuntime: FileDigest(fields[3]))
+        let drivers = knownDrivers[OpenCoreBuild(version: version, type: type)]
+        return Release(version: version, type: type, openCore: FileDigest(fields[2]), openRuntime: FileDigest(fields[3]), drivers: drivers)
     })
 
     /// Version, type, SHA-256 of OpenCore.efi and SHA-256 of OpenRuntime.efi.
+    /// For a new release, run scripts/known-releases.sh and add its lines here and to `knownDrivers`.
     private static let knownReleases = """
         0.6.7 DEBUG 4a3bd9b8c7ef4c99cb98a0801fb560a694e362e518b0b93a9e6542d955e57bdc b859a1fa39e458b6937b19282f8c48fc56da18fb86c8aeb9a25b9e7ab19dd567
         0.6.7 RELEASE e9bb917abdfb8d33ae11c07527e7ce53449eb71c418163bf1f375434b4f1aa07 fe41a81a9a17710ca5ef75145d4cbe6e659e0ef07a65e9f4b721878e045464be
@@ -95,5 +97,7 @@ extension ReleaseCatalog {
         1.0.7 RELEASE 8e83a3dd984a4196c1fd9e40d75a6550111a959e44c0668bd9e08098bf0a1ae6 c88586f482e8948bfe69208ae77c0f6defbc7841852ded078c5ad2d0adee7ad0
         1.0.8 DEBUG 11ba0b763d765fb82187214d1fa2ee5a9330f851461c12e34d532b7b91097875 cf2df818f7510ca1be321f1ff6481fcbe246c92b16a905ffc5ff654158e05b66
         1.0.8 RELEASE 9ef21f9d846a992c030fa5858736a6d9efa70a3b4ad88b8d747338bb457b14d4 c67be56660047237360df5eb7f080a2b13129d68e829bee9ad0230e45d516be8
+        1.0.9 DEBUG 5d46d70b99da495ea8caee2aad7546ea60516ad6d3fa29d5d9007e58f15abb5d cf2df818f7510ca1be321f1ff6481fcbe246c92b16a905ffc5ff654158e05b66
+        1.0.9 RELEASE 504ebfd4052cbfa7c9737dfabb4a6b89dbc70331c0322b1adda6c4bd61bcb44d c67be56660047237360df5eb7f080a2b13129d68e829bee9ad0230e45d516be8
         """
 }
