@@ -84,3 +84,42 @@ struct OpenCoreChoiceTests {
         #expect(now(.useFolder(FileDigest("a8")), .file(FileDigest("a8"))) == .keep, "nothing to change")
     }
 }
+
+@Suite("T10.6 Advice when the folder has a newer OpenCore")
+struct UpgradeAdviceTests {
+    private static let v107 = OpenCoreVersion("1.0.7")!, v109 = OpenCoreVersion("1.0.9")!
+    private static let runtime = EFIPath("Drivers/OpenRuntime.efi")
+
+    @Test("Only a newer version that was not chosen", arguments: OpenCoreOfferTests.rows)
+    func canUpgrade(row: OpenCoreOfferTests.Row) {
+        let isNewer = if case .upgrade = row.result { true } else { false }
+        #expect(row.result.canUpgrade(from: .keep) == isNewer)
+        #expect(!row.result.canUpgrade(from: .useFolder(FileDigest("a9"))))
+    }
+
+    @Test("Upgrading comes first if it can solve the problem", arguments: [
+        (Problem.unusedKeys([.init(name: "HideVerbose", places: [ConfigSection("UEFI", "Drivers")])], openCore: v107),
+         "UEFI → Drivers. Choose Use folder for OpenCore.efi to upgrade, or remove the key."),
+        (.unusedKeys([.init(name: "A", places: [ConfigSection("UEFI")]), .init(name: "B", places: [ConfigSection("Misc")])], openCore: v107),
+         "A (UEFI) and B (Misc). Choose Use folder for OpenCore.efi to upgrade, or remove the keys."),
+        (.openRuntimeMismatch(runtime, found: v109, needed: v107), "Choose Use folder for OpenCore.efi to upgrade, or use OpenRuntime.efi from the 1.0.7 download."),
+        (.ocvalidate("X"), "Choose Use folder for OpenCore.efi to upgrade, or correct this setting in config.plist, then choose Reload."),
+    ])
+    func upgradeFirst(problem: Problem, fix: String) {
+        #expect(problem.fix(canUpgrade: true) == fix)
+        #expect(!problem.fix(canUpgrade: false).contains("upgrade"))
+        #expect(problem.fix == problem.fix(canUpgrade: false))
+    }
+
+    @Test("An upgrade does not help with anything else", arguments: CheckReportTests.problems.filter {
+        switch $0 { case .unusedKeys, .openRuntimeMismatch, .ocvalidate: false; default: true }
+    })
+    func sameAdvice(problem: Problem) {
+        #expect(problem.fix(canUpgrade: true) == problem.fix)
+    }
+
+    @Test("The app no longer says that it does not replace OpenCore.efi", arguments: [Problem.emptyFile(file), .damagedFile(file), .missingFile(file)])
+    func damagedOpenCore(problem: Problem) {
+        #expect(problem.fix == "Restore a backup in which OpenCore works.")
+    }
+}

@@ -420,7 +420,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | ✅ | T10.3 | Domain | Luật driver đi kèm, và cảnh báo không chặn | Tại đây | T10.2 |
 | ✅ | T10.4 | Domain | `BootMenuNeeds`: OpenCanopy cần file nào | Tại đây | T10.3 |
 | ✅ | T10.5 | Domain | Thêm file `Resources` còn thiếu | Tại đây | T10.4 |
-| ⬜ | T10.6 | Domain | Lời khuyên khi có thể nâng cấp | Tại đây | T10.3 |
+| ✅ | T10.6 | Domain | Lời khuyên khi có thể nâng cấp | Tại đây | T10.3 |
 | ⬜ | T10.7 | Infrastructure | Mã băm driver từ 1.0.0, thêm bản 1.0.9 | Tại đây | T10.3 |
 | ⬜ | T10.8 | Infrastructure | Bản mới học được có cả driver | Tại đây | T10.7 |
 | ⬜ | T10.9 | Infrastructure | Đọc `OpenCore.efi`, `Resources` và cách hiện menu | Tại đây | T10.1, T10.4 |

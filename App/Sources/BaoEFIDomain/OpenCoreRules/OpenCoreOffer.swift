@@ -41,6 +41,11 @@ public enum OpenCoreOffer: Hashable, Sendable {
         case .notInFolder, .same, .older, .notRecognized, .unusable, .tooOldOnEFI: false
         }
     }
+
+    /// Whether the EFI stays on an older version than the folder has.
+    public func canUpgrade(from choice: OpenCoreChoice) -> Bool {
+        if case .upgrade = self { choice == .keep } else { false }
+    }
 }
 
 /// Whether OpenCore.efi stays as it is on the EFI or comes from the folder.
