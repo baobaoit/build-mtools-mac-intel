@@ -57,6 +57,19 @@ extension LogEvent {
 
     /// ocvalidate decides itself what it says, so its words about the serial numbers stay out.
     private static func title(of problem: Problem) -> String {
+        func naming(_ names: [String], _ problem: Problem) -> String { problem.title + (names.count > 1 ? ": \(names.joined(separator: ", "))" : "") }
+        switch problem {
+        case .missingKeys(let keys, _): return naming(keys.map(\.name), problem)
+        case .missingSections(let sections, _): return naming(sections.map(\.description), problem)
+        case .unusedKeys(let keys, let openCore):
+            // In a damaged file, a serial number can stand where the name of a key should be.
+            let keys = keys.map { key in
+                let isSafe = key.isKnown || !key.places.contains { $0.path.first == "PlatformInfo" }
+                return isSafe ? key : UnusedConfigKey(name: "one in PlatformInfo", places: key.places)
+            }
+            return naming(keys.map(\.name), .unusedKeys(keys, openCore: openCore))
+        default: break
+        }
         guard case .ocvalidate(let message) = problem.withoutSource else { return problem.title }
         let words = Set(message.split { !$0.isLetter }.map(String.init))
         let isAboutSerials = words.contains("PlatformInfo") || DriveKey.allCases.contains { $0.setting == .serials && words.contains($0.rawValue) }

@@ -66,8 +66,14 @@ extension ProgressStep {
             let title = Texts.title(of: check, openCore: openCore)
             if report.notRun.contains(check) { return ProgressStep(title, detail: "Could not run", .failed) }
             let detail = check == .matchesFolder && isAdapted ? "Except the drive-specific settings" : nil
-            return problems == 0 ? ProgressStep(title, detail: detail, .done) : ProgressStep(title, detail: ChangeList.count(problems, "problem"), .failed)
+            return problems == 0 ? ProgressStep(title, detail: detail, .done) : ProgressStep(title, detail: summary(of: report.problems(of: check)), .failed)
         }
+    }
+
+    /// Keys that are missing are one problem, however many they are.
+    private static func summary(of problems: [Problem]) -> String {
+        if problems.count == 1, case .missingKeys(let keys, _) = problems[0] { return ChangeList.count(keys.count, "missing key") }
+        return ChangeList.count(problems.count, "problem")
     }
 }
 

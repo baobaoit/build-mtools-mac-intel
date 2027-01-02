@@ -118,6 +118,39 @@ struct ChangeListTests {
         #expect(checks.last?.detail == "Could not run")
         #expect(checks.dropLast().allSatisfy { $0.state == .done })
     }
+
+    @Test("When only keys are missing, they are counted", arguments: [
+        ([ConfigFinding.missingKey("HideVerbose", in: "Drivers")], "1 missing key"),
+        ([.missingKey("HideVerbose", in: "Drivers"), .missingKey("HideVerbose", in: "Drivers"), .missingKey("DeviceColors", in: "Generic"), .missingKey("Foo", in: "Output")], "3 missing keys"),
+        ([.missingKey("HideVerbose", in: "Drivers"), .other("Bad key")], "2 problems"),
+        ([.missingKey("NVRAM", in: "root")], "1 problem"),
+        ([.unusedKey("A", in: "Output"), .unusedKey("B", in: "Output")], "1 problem"),
+    ])
+    func missingKeys(findings: [ConfigFinding], detail: String) async throws {
+        await app.mac.set { $0.findings = findings }
+        await app.go(to: .edited)
+        guard case .editing(let editing) = app.model.screen, let edit = editing.edit else { Issue.record("\(app.model.screen)"); return }
+        let check = try #require(ProgressStep.checks(edit, openCore: OpenCoreVersion("1.0.8")!).last)
+        #expect(check.detail == detail)
+        #expect(check.state == .failed)
+        #expect(ChangeList(edit).config?.tone == .problem)
+    }
+
+    @Test("A missing key says where it belongs and what to add")
+    func keysToAdd() {
+        let drivers = ["OpenRuntime.efi", "HfsPlus.efi"].map { EFIPath($0) }, version = OpenCoreVersion("1.0.9")!
+        func key(_ drivers: [EFIPath]) -> MissingConfigKey {
+            .init(name: "HideVerbose", places: [ConfigSection("UEFI", "Drivers")], defaultValue: "<false/>", drivers: drivers)
+        }
+        let keys = Problem.missingKeys([key(drivers), .init(name: "Foo", places: ConfigSection.places(named: "Patch"))], needed: version).keysToAdd
+        #expect(keys == [
+            KeyToAdd(name: "HideVerbose", place: "UEFI → Drivers", note: "Missing for 2 drivers: OpenRuntime.efi, HfsPlus.efi", xml: "<key>HideVerbose</key>\n<false/>"),
+            KeyToAdd(name: "Foo", place: "ACPI → Patch, Booter → Patch or Kernel → Patch", note: "Its default is not known", xml: nil),
+        ])
+        #expect(Problem.missingKeys([key([drivers[0]])], needed: version).keysToAdd.first?.note == "Missing for OpenRuntime.efi")
+        #expect(Problem.missingKeys([key([])], needed: version).keysToAdd.map(\.note) == [nil])
+        #expect(Problem.ocvalidate("Bad key").keysToAdd.isEmpty)
+    }
 }
 
 @MainActor

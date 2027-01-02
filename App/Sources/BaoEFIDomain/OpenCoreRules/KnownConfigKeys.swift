@@ -29,6 +29,9 @@ public struct UnusedConfigKey: Hashable, Sendable {
         self.name = name
         self.places = places
     }
+
+    /// Whether newer versions of OpenCore have this key. Otherwise the name can be any text from the file.
+    public var isKnown: Bool { KnownConfigKey.all.contains { $0.name == name && places.contains($0.place) } }
 }
 
 extension [ConfigFinding] {

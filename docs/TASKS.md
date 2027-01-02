@@ -326,7 +326,7 @@ tests/all.sh                                                      # trước m�
 | ✅ | T9.2 | Domain | Bảng key đã biết và gộp lỗi cùng key | Tại đây | T9.1 |
 | ✅ | T9.3 | Infrastructure | Dịch câu của `ocvalidate`, đọc driver thiếu `HideVerbose` | Tại đây | T9.1 |
 | ✅ | T9.4 | Application | Đổi port `Validator`, `PrepareEdit` dùng kết quả đã dịch | Tại đây | T9.2, T9.3 |
-| ⬜ | T9.5 | Presentation | Nội dung ô lỗi, số đếm, log | Tại đây | T9.4 |
+| ✅ | T9.5 | Presentation | Nội dung ô lỗi, số đếm, log | Tại đây | T9.4 |
 | ⬜ | T9.6 | Views | Đoạn XML và nút **Copy**, 2 màn hình mẫu | Tại đây, **CI** (`screens`) | T9.5 |
 
 #### T9.1 Vị trí của từng mục

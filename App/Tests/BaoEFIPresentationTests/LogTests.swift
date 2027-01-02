@@ -277,6 +277,34 @@ struct EventTests {
         #expect(app.lines.last == "ERROR Write: Looking up the last write: failed")
     }
 
+    @Test("The log names every missing and unused key")
+    func keys() async throws {
+        let app = await TestApp()
+        await app.mac.set {
+            $0.findings = [
+                .missingKey("DeviceColors", in: "Generic"), .missingKey("Foo", in: "Output"), .missingKey("NVRAM", in: "root"),
+                .unusedKey("DeviceColors", in: "Generic"), .unusedKey("Bar", in: "Quirks"),
+            ]
+        }
+        await app.go(to: .edited)
+        #expect(try #require(app.log.last { $0.area == .checks }).details == [
+            "config.plist lacks 2 keys that OpenCore 1.0.8 expects: DeviceColors, Foo", "config.plist lacks a section that OpenCore 1.0.8 expects: NVRAM",
+            "config.plist has 2 keys that OpenCore 1.0.8 does not use: DeviceColors, Bar",
+        ])
+    }
+
+    /// In a damaged file, a serial number can stand where the name of a key should be.
+    @Test("The name of an unused key in PlatformInfo is logged only if the app knows that key")
+    func unusedKeyInPlatformInfo() async throws {
+        for section in ["Generic", "PlatformInfo", "Memory", "SMBIOS"] {
+            let app = await TestApp()
+            await app.mac.set { $0.findings = [.unusedKey("C02TESTTEST1", in: section)] }
+            await app.go(to: .edited)
+            #expect(!app.everything.contains("C02TESTTEST1"), "\(section)")
+            #expect(app.log.contains { $0.details == ["config.plist has a key that OpenCore 1.0.8 does not use: one in PlatformInfo"] })
+        }
+    }
+
     /// US-14. ocvalidate is the only one whose words the app does not choose.
     @Test("No serial number ever gets into the log")
     func serials() async {
@@ -295,6 +323,7 @@ struct EventTests {
                         "PlatformInfo is wrong: C02TESTTEST1",
                         "SystemUUID 11111111-2222-4333-8444-555555555555 is wrong",
                     ]
+                    $0.findings = [.missingKey("MLB", in: "Generic")]
                 }
                 await app.go(to: .written)
                 #expect(app.log.contains { $0.area == .checks && $0.level == .error })
