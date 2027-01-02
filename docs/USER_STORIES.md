@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Trạng thái | **Đã duyệt** ngày 2026-12-24 |
-| Cập nhật | 2026-12-25 |
+| Cập nhật | 2027-01-02. US-16 và US-17 đã duyệt phác thảo, **chưa có trong app** |
 | Tài liệu liên quan | [PLAN.md](PLAN.md), [TASKS.md](TASKS.md) |
 
 Người dùng duy nhất là **bạn**: dùng Hackintosh, macOS 26, OpenCore 1.0.8, hay sửa `config.plist` và kext, từng bị kext rỗng sau khi unmount EFI.
@@ -78,6 +78,25 @@ Tôi muốn dùng chung một thư mục cho SSD và USB mà không làm mất t
 - Khôi phục `EFI/OC` lên SSD thì `Target` về 3 nếu làm được. Không làm được thì cảnh báo trước khi ghi.
 - Không bao giờ sửa thư mục của tôi.
 
+### US-16 Nâng cấp OpenCore từ thư mục (màn hình 5 đến 7)
+Tôi muốn đưa OpenCore mới trong thư mục của tôi lên ổ, và được chặn nếu còn thiếu thứ gì.
+- `OpenCore.efi` hai bên khác nhau thì tôi chọn **Keep from EFI** hoặc **Use folder**. Tôi chưa chọn thì app không bao giờ thay file này.
+- Chỉ nhận bản chính thức, mới hơn, hoặc cùng bản khác RELEASE/DEBUG. Không được chọn thì có lý do.
+- Mọi kiểm tra theo bản sẽ nằm trên ổ sau khi ghi.
+- Driver đi kèm còn là bản cũ, hoặc menu boot thiếu file bắt buộc, thì bị chặn và nêu đúng tên file.
+- Hình và font tôi đã có trên ổ không bao giờ bị ghi đè.
+- Sửa thư mục rồi bấm Reload thì không phải chọn lại.
+- Trước khi ghi, app nói rõ nó không biết máy có boot được hay không, và nhắc thử USB trước.
+- Muốn lùi lại thì khôi phục Backup.
+- Tôi không nâng cấp thì mọi thứ được ghi như trước.
+
+### US-17 Biết key nào thiếu hoặc thừa (màn hình 6)
+Tôi muốn biết chính xác phải sửa gì trong `config.plist`, và tự tay sửa.
+- Mỗi key thiếu hiện một lần, kèm vị trí, giá trị mặc định và nút **Copy**.
+- Thiếu `HideVerbose` thì nêu tên từng driver.
+- Key mà app chưa biết thì nói là chưa biết, không đoán giá trị.
+- App không bao giờ tự thêm key, và không sửa thư mục của tôi.
+
 ## C. Ghi
 
 ### US-08 Xem lại trước khi ghi (màn hình 7)
@@ -149,7 +168,9 @@ Tôi muốn biết app đã làm gì và lỗi gì đã xảy ra, kể cả nh�
 | Chép cả ACPI và Drivers | US-06 | Có |
 | Chặn khi kext không khớp hoặc `ocvalidate` lỗi | US-07 | Có |
 | Tự nhận diện OpenCore cho SSD và USB | US-03, US-04 | Có |
-| Không nâng cấp OpenCore | US-05 | Có |
+| Không nâng cấp OpenCore khi chưa được tôi chọn | US-05, US-16 | Có |
+| Nâng cấp OpenCore bằng file trong thư mục | US-16 | Chưa làm |
+| Báo key thiếu để tôi tự sửa | US-17 | Chưa làm |
 | SSD không ghi log khi boot, USB và thư mục thì có, không mất serial | US-14 | Có, trừ khi khôi phục một Backup mà `Target` không sửa được an toàn: app cảnh báo trước |
 | Hỏi mật khẩu một lần, không hỏng khi tắt cửa sổ | US-02, US-11 | Có |
 | Chỉ tập trung vào `EFI/OC`, không đụng bên ngoài | US-06, US-12 | Có, trừ khi cả phân vùng hỏng và bạn đồng ý khôi phục hết |

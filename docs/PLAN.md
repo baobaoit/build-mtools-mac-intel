@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Trạng thái | **Đã duyệt** ngày 2026-12-24 |
-| Cập nhật | 2027-01-02. Phần nâng cấp OpenCore (D29 đến D34) đã chốt, **chưa có trong app** |
+| Cập nhật | 2027-01-02. Phần nâng cấp OpenCore (D29 đến D35) đã chốt, phác thảo đã duyệt, **chưa có trong app**. Việc cần làm nằm ở giai đoạn 9 và 10 của `TASKS.md` |
 | Tài liệu liên quan | [USER_STORIES.md](USER_STORIES.md), [TASKS.md](TASKS.md) |
 
 ## 1. Mục tiêu
@@ -52,6 +52,7 @@ Cập nhật `config.plist`, kext, ACPI và driver của OpenCore trên phân v�
 | D32 | Khi nâng cấp và có dùng OpenCanopy, app thêm file `Resources` còn **thiếu** trên ổ. File đã có thì giữ nguyên, kể cả khi khác thư mục |
 | D33 | `config.plist` thiếu key thì app báo rõ để bạn tự sửa. App không tự thêm key |
 | D34 | Trước khi ghi bản nâng cấp, app nhắc thử USB trước và nói rõ nó không kiểm tra được máy có boot hay kext có hợp không. Không bắt buộc, vì app không biết USB đã boot được hay chưa |
+| D35 | Phác thảo 5 màn hình của phần nâng cấp đã duyệt ngày 2027-01-02, gồm ba chi tiết: nút **Upgrade to …** trong ô xanh ở bước Edit, làm đúng việc như chọn **Use folder**; dòng kiểm tra **Boot menu files**, tách khỏi kiểm tra driver; ghi chú nêu tên các file `Resources` khác với thư mục và được giữ lại |
 
 ## 3. Kiến trúc (Domain-Driven Design)
 
@@ -168,7 +169,8 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 
 | `OpenCore.efi` trong thư mục | Kết quả |
 |---|---|
-| Không có, hoặc giống trên ổ | Không có gì để chọn |
+| Không có | Không có gì để chọn, dòng đó ghi **Keep from EFI** |
+| Giống trên ổ | Không có gì để chọn, dòng đó ghi **Unchanged** |
 | Bản chính thức, mới hơn | Cho chọn, mặc định Keep |
 | Cùng phiên bản, khác RELEASE/DEBUG | Cho chọn, mặc định Keep |
 | Cũ hơn | Không cho chọn, nhắc dùng Backup |
@@ -176,13 +178,16 @@ Chỉ xét file trong `EFI/OC`. File rỗng ở nơi khác, ví dụ `EFI/BOOT` 
 | Rỗng, hỏng, là symlink, hoặc không đọc được | Không cho chọn, nêu lý do. Phần còn lại của thư mục vẫn dùng được |
 | Ổ đang dùng bản trước 1.0.0 | Không cho chọn. Nhiều key đã bị đổi hoặc bỏ |
 
-- Bấm Reload thì vẫn giữ lựa chọn nâng cấp nếu `OpenCore.efi` trong thư mục không đổi. File đó đổi thì trở về Keep. Các thiết lập riêng của ổ vẫn trở về mặc định như trước.
+- Để Keep mà thư mục có bản mới hơn thì có ô xanh giải thích, kèm nút **Upgrade to …**.
+- Bấm Reload thì vẫn giữ lựa chọn nâng cấp nếu `OpenCore.efi` trong thư mục không đổi. File đó đổi, hoặc bạn chọn thư mục khác, thì trở về Keep. Các thiết lập riêng của ổ vẫn trở về mặc định như trước.
 - Để Keep mà thư mục có bản mới hơn, và `ocvalidate` hoặc `OpenRuntime.efi` báo lỗi: lời khuyên đầu tiên là chọn **Use folder**, không phải bỏ key mới hay tìm driver cũ.
 - Chọn nâng cấp thì app tải `ocvalidate` của bản mới nếu chưa có. Không tải được thì chặn ghi và cho thử lại.
 - `OpenCore.efi` được ghi cùng lúc với driver, kext và `config.plist`. Ghi xong thì phiên bản hiện cạnh tên ổ được cập nhật.
 - App vẫn không đụng tới `Tools` và `EFI/BOOT/BOOTx64.efi`.
 
 Driver đi kèm OpenCore được nhận theo tên file trong gói chính thức. `HfsPlus.efi` và driver khác không có trong gói thì không xét. App so driver trên bản sắp ghi, nên driver được giữ lại từ ổ cũng bị xét.
+
+Nhiều driver giống hệt nhau ở hai bản liền nhau, ví dụ `OpenRuntime.efi` của 1.0.8 và 1.0.9. Vì vậy một file có thể thuộc nhiều phiên bản, và đạt khi bản cần dùng nằm trong số đó. App chỉ có mã băm driver từ 1.0.0. Ổ dùng bản cũ hơn thì chỉ xét `OpenRuntime.efi`, như trước.
 
 | Driver đi kèm đang bật | Khi nâng cấp | Khi không nâng cấp |
 |---|---|---|
@@ -197,9 +202,22 @@ Phải chặn vì OpenCore không tự phát hiện hết. Ví dụ 1.0.8 thêm 
 | File trong `Resources` | Kết quả |
 |---|---|
 | Ổ không có, thư mục có | Add |
+| Ổ có nhưng rỗng, thư mục có bản tốt | Update. File rỗng được coi như không có |
 | Hai bên khác nhau | Giữ bản trên ổ, có ghi chú |
 | Thiếu file bắt buộc ở cả hai bên, và app biết bản này cần gì | **Blocked**, nêu tên file. Ví dụ từ 1.0.9 OpenCanopy cần `CapsLock.icns` |
+| Chỉ thiếu ở một trong các bộ mà OpenCanopy có thể dùng (xem dưới) | Cảnh báo, vì app không biết máy bạn dùng bộ nào |
 | Bản OpenCore mới hơn danh sách mà app biết | Cảnh báo là chưa kiểm tra được |
+
+OpenCanopy không mở được menu nếu thiếu một trong các file sau. Danh sách lấy từ mã nguồn `Platform/OpenCanopy/GuiApp.c` và `GuiApp.h` của từng bản từ 1.0.0 đến 1.0.9.
+
+| Nơi | File bắt buộc |
+|---|---|
+| `Image/<bộ hình>`, đuôi `.icns` | `Cursor`, `Selected`, `Selector`, `SetDefault`, `Left`, `Right`, `ShutDown`, `Restart`, `BtnFocus`, `Password`, `Dot`, `Enter`, `Lock`, `HardDrive`, `ExtHardDrive`. Từ 1.0.9 thêm `CapsLock` |
+| `Font` | `Font_1x.png` và `Font_1x.bin`, hoặc `Font_2x.png` và `Font_2x.bin` |
+| `Label`, chỉ khi `PickerAttributes` có số 4 | `EFIBoot`, `Apple`, `AppleRecv`, `AppleTM`, `Windows`, `Other`, `Tool`, `ResetNVRAM`, `Shell`, `SIPEnabled`, `SIPDisabled`, `FirmwareSettings`. Từ 1.0.3 thêm `NetworkBoot`. Đuôi `.lbl` cho màn hình 1x, `.l2x` cho 2x |
+
+- **Màn hình 1x hay 2x:** chỉ lúc boot mới biết. Đủ một bộ thì chỉ cảnh báo phần thiếu của bộ kia. Không bộ nào đủ thì chặn.
+- **`PickerVariant`:** `Default` là `Acidanthera/GoldenGate`. `Auto` là `Acidanthera/GoldenGate` hoặc `Acidanthera/Chardonnay` tuỳ màu nền, nên cũng theo cách trên. Giá trị khác là đường dẫn trong `Image`.
 
 **Key thiếu hoặc thừa trong `config.plist`**
 
@@ -214,6 +232,7 @@ Phải chặn vì OpenCore không tự phát hiện hết. Ví dụ 1.0.8 thêm 
 | Lỗi khác | Nguyên văn như trước |
 
 - `ocvalidate` chỉ nêu tên mục trong cùng. Tên như `Quirks` có ở `ACPI`, `Booter`, `Kernel` và `UEFI`, nên với key chưa biết thì app liệt kê mọi vị trí có thể, không chọn bừa một chỗ.
+- Nhiều key thiếu được gộp thành một vấn đề, mỗi key một đoạn XML riêng.
 - Giá trị mặc định lấy từ mã nguồn OpenCore, không lấy từ `Sample.plist`. Hai nơi có thể khác nhau, ví dụ `HideVerbose` trong `Sample.plist` có driver là `true`.
 
 | Từ bản | Key | Mặc định |
