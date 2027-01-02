@@ -269,6 +269,29 @@ struct OCValidateTests {
     }
 }
 
+@Suite("T9.3 What ocvalidate means")
+struct ConfigFindingMessageTests {
+    @Test("Missing and unused keys are recognized", arguments: [
+        ("OCS: Missing key HideVerbose, context <Drivers>!", ConfigFinding.missingKey("HideVerbose", in: "Drivers")),
+        ("OCS: Missing key NVRAM, context <root>!", .missingKey("NVRAM", in: "root")),
+        ("OCS: No schema for DeviceColors at 1 index, context <Generic>!", .unusedKey("DeviceColors", in: "Generic")),
+        ("OCS: No schema for #My own key, old at 12 index, context <root>!", .unusedKey("#My own key, old", in: "root")),
+    ])
+    func recognized(message: String, finding: ConfigFinding) {
+        #expect(OCValidate.finding(in: message) == finding)
+    }
+
+    @Test("Anything else stays as it is", arguments: [
+        "OCS: Missing key Foo, context <Gen", "OCS: Missing key Foo, context <MLOCS: Missing key Bar, context <Generic>!",
+        "OCS: No type match for Target at 3 index, expected type integer got string, context <Debug>!", "OCS: No serialized key at 2 index, context <Generic>!",
+        "OCS: Failed to parse data field as value with type mdata and <hidden> contents, context <ROM>!",
+        "Kernel->Add[1]->BundlePath is wrong!", "",
+    ])
+    func other(message: String) {
+        #expect(OCValidate.finding(in: message) == .other(message))
+    }
+}
+
 /// These use the internet and the real ocvalidate.
 @Suite("T3.11 Real ocvalidate", .enabled(if: ProcessInfo.processInfo.environment["BAOEFI_LIVE_TESTS"] == "1"))
 struct LiveOCValidateTests {
@@ -296,5 +319,32 @@ struct LiveOCValidateTests {
         let config = try FolderReader.declarations(in: Data(contentsOf: folder.appending(path: "Sample.plist")))
         #expect(config.kexts.contains { $0.bundle == EFIPath("Lilu.kext") })
         #expect(config.drivers.contains { $0.path == EFIPath("OpenRuntime.efi") })
+    }
+
+    @Test("T9.3 The sample of another version: every key is named, and the XML of the app corrects it")
+    func otherVersion() async throws {
+        let v107 = try #require(OpenCoreVersion("1.0.7"))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "BaoEFI-live-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let validator = OCValidate(tools: Toolbox(efiSafe: "", path: ProcessInfo.processInfo.environment["PATH"] ?? ""), folders: AppFolders(root: folder))
+        for version in [v107, v108] {
+            try await validator.install(for: version)
+            try StandIns.shell("cd '\(folder.path)'; curl -sfLO https://github.com/acidanthera/OpenCorePkg/releases/download/\(version)/OpenCore-\(version)-RELEASE.zip; unzip -qp *-\(version)-*.zip Docs/Sample.plist > \(version).plist")
+        }
+        func findings(_ file: String, _ version: OpenCoreVersion) async throws -> [ConfigFinding] {
+            try await validator.validate(folder.appending(path: file), version: version).map(OCValidate.finding)
+        }
+        let missing = try await findings("1.0.7.plist", v108)
+        #expect(missing == Array(repeating: .missingKey("HideVerbose", in: "Drivers"), count: 50))
+        #expect(try await findings("1.0.8.plist", v107) == Array(repeating: .unusedKey("HideVerbose", in: "Drivers"), count: 50))
+
+        let old = try String(contentsOf: folder.appending(path: "1.0.7.plist"), encoding: .utf8)
+        let config = try FolderReader.declarations(in: Data(old.utf8))
+        guard case .missingKeys(let keys, _)? = missing.problems(openCore: v108, config: config).first else { Issue.record("no missing keys"); return }
+        #expect(keys.first?.drivers.count == 50)
+        let xml = try #require(keys.first?.xml), load = "<key>LoadEarly</key>", start = try #require(old.range(of: "<key>Drivers</key>"))
+        let corrected = old[..<start.lowerBound] + old[start.lowerBound...].replacing(load, with: xml + load)
+        try String(corrected).write(to: folder.appending(path: "New.plist"), atomically: true, encoding: .utf8)
+        #expect(try await findings("New.plist", v108) == [])
     }
 }

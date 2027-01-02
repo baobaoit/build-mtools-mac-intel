@@ -52,9 +52,20 @@ struct FolderReaderTests {
                 .init(bundle: EFIPath("Lilu.kext"), executable: EFIPath("Contents/MacOS/Lilu"), infoPlist: EFIPath("Contents/Info.plist"), isEnabled: true),
                 .init(bundle: EFIPath("A.kext/Contents/PlugIns/B.kext"), executable: nil, infoPlist: EFIPath("Contents/Info.plist"), isEnabled: false),
             ],
-            acpi: [.init(path: EFIPath("SSDT-1.aml"), isEnabled: true)], drivers: [.init(path: EFIPath("OpenRuntime.efi"), isEnabled: true)],
+            acpi: [.init(path: EFIPath("SSDT-1.aml"), isEnabled: true)], drivers: [.init(path: EFIPath("OpenRuntime.efi"), isEnabled: true, lacksHideVerbose: true)],
             tools: [.init(path: EFIPath("Shell.efi"), isEnabled: false)], usesVault: true
         ))
+    }
+
+    @Test("Names the drivers without HideVerbose, and never tools or ACPI files")
+    func hideVerbose() async throws {
+        let complete = entry("HfsPlus.efi").replacing("</dict>", with: "<key>HideVerbose</key><false/></dict>")
+        try mac.putInSource(["config.plist": configPlist(
+            acpi: [entry("A.aml")], drivers: [entry("OpenRuntime.efi"), complete, "<string>Old.efi</string>", entry("Off.efi", enabled: false)], tools: [entry("Shell.efi")]
+        )])
+        let config = try await read().config
+        #expect(config.drivers.filter(\.lacksHideVerbose).map(\.path) == [EFIPath("OpenRuntime.efi"), EFIPath("Off.efi")])
+        #expect((config.acpi + config.tools).filter(\.lacksHideVerbose).isEmpty)
     }
 
     @Test("Before OpenCore 0.7.3, drivers were plain texts and # turned them off")

@@ -74,6 +74,13 @@ public struct OCValidate: Validator {
         return messages
     }
 
+    /// What a message of `validate` means. One that was cut off stays as it is.
+    static func finding(in message: String) -> ConfigFinding {
+        if let missing = message.wholeMatch(of: /OCS: Missing key ([^<>]+), context <([^<>]+)>!/) { return .missingKey(String(missing.1), in: String(missing.2)) }
+        if let unused = message.wholeMatch(of: /OCS: No schema for ([^<>]+) at \d+ index, context <([^<>]+)>!/) { return .unusedKey(String(unused.1), in: String(unused.2)) }
+        return .other(message)
+    }
+
     /// ocvalidate repeats a value that it cannot read, such as `<…> contents, context <MLB>!`. Serial numbers must never be shown.
     private static func hidingSerials(in output: String) -> String {
         // The value can have line breaks. A message ends after 255 characters, so the name of the key may be missing or cut.

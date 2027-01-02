@@ -49,7 +49,7 @@ public struct FolderReader: PreparedFolderReader {
                 // Before OpenCore 0.7.3, drivers were plain texts and # turned them off.
                 if let text = entry as? String { return .init(path: EFIPath(text.hasPrefix("#") ? String(text.dropFirst()) : text), isEnabled: !text.hasPrefix("#")) }
                 guard let entry = entry as? [String: Any], let path = entry["Path"] as? String else { throw UnknownStructure() }
-                return .init(path: EFIPath(path), isEnabled: isEnabled(entry))
+                return .init(path: EFIPath(path), isEnabled: isEnabled(entry), lacksHideVerbose: list == "Drivers" && entry["HideVerbose"] == nil)
             }
         }
         func isEnabled(_ entry: [String: Any]) -> Bool { entry["Enabled"] as? Bool ?? false }
