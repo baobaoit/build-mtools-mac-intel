@@ -141,3 +141,67 @@ struct BootMenuNeedsTests {
         #expect(Warning.bootMenuNotChecked(openCore: v109).text == "BaoEFI does not know yet which files the graphical boot menu of OpenCore 1.0.9 needs, so they were not checked.")
     }
 }
+
+@Suite("T10.5 Files for Resources")
+struct ResourcesPlanTests {
+    private static let empty = FileDigest.emptyFile.description
+
+    private func plan(
+        folder: [String: String], efi: [String: String], _ config: ConfigDeclarations = config(), openCore: OpenCoreChoice = .useFolder(FileDigest("a9"))
+    ) throws -> ChangePlan {
+        func resources(_ files: [String: String]) -> [String: String] { Dictionary(uniqueKeysWithValues: files.map { ("Resources/\($0)", $1) }) }
+        return try ChangePlan(
+            folder: tree(resources(folder).merging(["OpenCore.efi": "a9", "Drivers/OpenCanopy.efi": "c9", "Kexts/A.kext/x": "1"]) { $1 }),
+            efi: tree(resources(efi).merging(["OpenCore.efi": "a8", "Drivers/OpenCanopy.efi": "c8"]) { $1 }),
+            config: ConfigDeclarations(kexts: [kext("A.kext")], drivers: config.drivers, picker: config.picker), openCore: openCore
+        )
+    }
+
+    private func changes(_ plan: ChangePlan) -> [ChangePlan.Change] { plan.changes.filter { $0.path.isInside(EFIPath("Resources")) } }
+
+    @Test("Each file, on the EFI and in the folder", arguments: [
+        (nil, "2", .add, false), (empty, "2", .update, false), ("1", "2", nil, true), ("1", "1", nil, false), ("1", nil, nil, false),
+        (nil, empty, nil, false), (empty, empty, nil, false), ("1", empty, nil, false),
+    ] as [(String?, String?, ChangePlan.Action?, Bool)])
+    func table(onEFI: String?, inFolder: String?, action: ChangePlan.Action?, isKept: Bool) throws {
+        let name = "\(goldenGate)/CapsLock.icns"
+        let plan = try plan(folder: inFolder.map { [name: $0] } ?? [:], efi: onEFI.map { [name: $0] } ?? [:])
+        #expect(changes(plan) == (action.map { [.init(path: path(name), action: $0)] } ?? []))
+        #expect(plan.resourcesKept == (isKept ? [path(name)] : []))
+    }
+
+    @Test("Only the font, the labels and the pictures in use, whether they are needed or not")
+    func scope() throws {
+        let used = ["Font/Font_1x.png", "Label/Apple.lbl", "\(goldenGate)/CapsLock.icns", "\(goldenGate)/SdCard.icns"]
+        let others = ["\(chardonnay)/CapsLock.icns", "Audio/OCEFIAudio_VoiceOver_Boot.mp3", "Image/Loose.icns", "\(goldenGate)/Old/Apple.icns", "Read.me"]
+        let folder = Dictionary(uniqueKeysWithValues: (used + others).map { ($0, "2") })
+        #expect(try changes(plan(folder: folder, efi: [:])).map(\.path) == used.map(path).sorted())
+        #expect(try changes(plan(folder: folder, efi: [:], config(variant: "Auto"))).map(\.path) == (used + [others[0]]).map(path).sorted())
+        #expect(try plan(folder: folder, efi: folder.mapValues { _ in "1" }).resourcesKept == used.map(path).sorted())
+    }
+
+    @Test("They come after the drivers and before the kexts")
+    func order() throws {
+        #expect(try plan(folder: ["Font/Font_1x.png": "1"], efi: [:]).changes.map(\.path.components.first) == ["OpenCore.efi", "Drivers", "Resources", "Kexts"])
+    }
+
+    @Test("Without an upgrade or without OpenCanopy, Resources is not touched")
+    func notUsed() throws {
+        let folder = ["Font/Font_1x.png": "2", "Font/Font_1x.bin": "2"], efi = ["Font/Font_1x.bin": "1"]
+        for plan in [try plan(folder: folder, efi: efi, openCore: .keep), try plan(folder: folder, efi: efi, config(mode: "Builtin"))] {
+            #expect(changes(plan).isEmpty)
+            #expect(plan.resourcesKept.isEmpty)
+        }
+    }
+
+    @Test("The edited image must have the new files and keep the old ones")
+    func mismatches() throws {
+        let folder = try tree(["OpenCore.efi": "a9", "Resources/Font/new": "2", "Resources/Font/own": "2"]), efi = try tree(["OpenCore.efi": "a8", "Resources/Font/own": "1"])
+        let plan = ChangePlan(folder: folder, efi: efi, config: ConfigDeclarations(drivers: [], picker: .init()), openCore: .useFolder(FileDigest("a9")))
+        #expect(try plan.mismatches(on: tree(["OpenCore.efi": "a9", "Resources/Font/own": "1"]), folder: folder, efi: efi).isEmpty)
+        let canopy = ChangePlan(folder: folder, efi: efi, config: config(drivers: [file("OpenCanopy.efi"), file("x", enabled: false)]), openCore: .useFolder(FileDigest("a9")))
+        #expect(try canopy.mismatches(on: tree(["OpenCore.efi": "a9", "Resources/Font/new": "2", "Resources/Font/own": "1"]), folder: folder, efi: efi).isEmpty)
+        #expect(try canopy.mismatches(on: tree(["OpenCore.efi": "a9", "Resources/Font/own": "2"]), folder: folder, efi: efi)
+            == [.copyMismatch(EFIPath("Resources/Font/new")), .copyMismatch(EFIPath("Resources/Font/own"))])
+    }
+}

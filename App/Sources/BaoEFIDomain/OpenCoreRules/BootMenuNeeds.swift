@@ -34,6 +34,11 @@ public struct BootMenuNeeds: Hashable, Sendable {
         usesLabels = (picker.attributes ?? 0) & 4 != 0
     }
 
+    /// Whether OpenCanopy can use this file, needed or not. It looks only directly in these folders.
+    func canUse(_ path: EFIPath) -> Bool {
+        ([EFIPath("Font"), EFIPath("Label")] + sets.map { EFIPath("Image") / $0 }).contains { path.folder == Self.resources / $0 }
+    }
+
     /// What is missing for this version of OpenCore.
     public func findings(on efi: FileTree, openCore: OpenCoreVersion) -> (problems: [Problem], warnings: [Warning]) {
         guard openCore <= Self.newestKnownVersion else { return ([], [.bootMenuNotChecked(openCore: openCore)]) }

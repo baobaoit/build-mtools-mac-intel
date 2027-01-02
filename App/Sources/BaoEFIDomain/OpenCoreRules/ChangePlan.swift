@@ -35,6 +35,8 @@ public struct ChangePlan: Hashable, Sendable {
     public let changes: [Change]
     /// Files of the folder that will not be copied because config.plist does not mention them.
     public let ignored: [EFIPath]
+    /// Files in `Resources` that differ from the folder and stay as they are on the EFI.
+    public let resourcesKept: [EFIPath]
 
     /// - Parameter openCore: must still be valid for the folder.
     public init(folder: FileTree, efi: FileTree, config: ConfigDeclarations, openCore: OpenCoreChoice = .keep) {
@@ -49,8 +51,20 @@ public struct ChangePlan: Hashable, Sendable {
         }
         changes += Self.fileChanges(in: acpi, declared: config.acpi, folder: folder, efi: efi)
         changes += Self.fileChanges(in: drivers, declared: config.drivers, folder: folder, efi: efi)
+        var resourcesKept: [EFIPath] = []
+        if openCore != .keep, let bootMenu = BootMenuNeeds(config) {
+            // Pictures on the EFI can be the person's own, so only what is missing is added.
+            for path in folder.paths.filter({ bootMenu.canUse($0) && folder.hasContents($0) }).sorted() {
+                if !efi.hasContents(path) {
+                    changes.append(Change(path: path, action: efi[path] == nil ? .add : .update))
+                } else if efi[path] != folder[path] {
+                    resourcesKept.append(path)
+                }
+            }
+        }
         changes += Self.kextChanges(in: kexts, config: config, folder: folder, efi: efi)
         self.changes = changes
+        self.resourcesKept = resourcesKept
 
         let declared = Set(config.acpi.map { acpi / $0.path } + config.drivers.map { drivers / $0.path })
         let copied = folder.kexts(in: kexts).map { kexts / $0 }
