@@ -26,6 +26,11 @@ public struct FileTree: Hashable, Sendable {
         FileTree(files: files[path] == nil ? files : files.merging([path: digest]) { $1 }, folders: folders)
     }
 
+    /// The same files and these. One that is in both has the new contents.
+    public func adding(_ more: [EFIPath: FileDigest]) -> FileTree {
+        FileTree(files: files.merging(more) { $1 }, folders: folders)
+    }
+
     private init(files: [EFIPath: FileDigest], folders: Set<EFIPath>) {
         self.files = files
         self.folders = folders

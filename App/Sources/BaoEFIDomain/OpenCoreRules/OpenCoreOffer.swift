@@ -35,10 +35,13 @@ public enum OpenCoreOffer: Hashable, Sendable {
     /// Too many settings have changed since then.
     case tooOldOnEFI
 
-    public var canBeChosen: Bool {
+    public var canBeChosen: Bool { build != nil }
+
+    /// The one in the folder, if it can be chosen.
+    public var build: OpenCoreBuild? {
         switch self {
-        case .upgrade, .otherBuild: true
-        case .notInFolder, .same, .older, .notRecognized, .unusable, .tooOldOnEFI: false
+        case .upgrade(let build), .otherBuild(let build): build
+        case .notInFolder, .same, .older, .notRecognized, .unusable, .tooOldOnEFI: nil
         }
     }
 

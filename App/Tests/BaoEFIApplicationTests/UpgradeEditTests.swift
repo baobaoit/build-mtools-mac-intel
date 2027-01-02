@@ -31,9 +31,9 @@ struct UpgradeSetup {
         }
     }
 
-    func run() async throws -> (EditSession, PreparedEdit) {
+    func run(_ choice: OpenCoreChoice = .keep) async throws -> (EditSession, PreparedEdit) {
         let (session, edit) = try await PrepareEdit(folders: mac, images: mac, configs: mac, releases: mac, validator: mac)(
-            EditSession(partition: .ssd, backup: .sample()), folder: FolderPath("/f"), openCore: build
+            EditSession(partition: .ssd, backup: .sample()), folder: FolderPath("/f"), openCore: build, openCoreChoice: choice
         )
         return (session, try edit.get())
     }
@@ -123,5 +123,146 @@ struct KeepOpenCoreTests {
         #expect(edit.warnings == [.bundledDriverMismatch(canopy, found: v107, openCore: v108)])
         #expect(edit.report.passed)
         #expect(throws: Never.self) { try session.writeRequest(connected: setup.connected) }
+    }
+}
+
+@Suite("T10.12 Preparing an upgrade")
+struct UpgradeEditTests {
+    private static let font = "Resources/Font/Font_1x.png"
+    private let upgrade = OpenCoreChoice.useFolder(FileDigest("a9")), new = OpenCoreBuild(version: v109, type: .release)
+    let setup: UpgradeSetup
+    var mac: FakeMac { setup.mac }
+
+    /// A folder with everything that OpenCore 1.0.9 needs.
+    init() async {
+        setup = await UpgradeSetup()
+        await mac.set { $0.folderFiles.merge(["OpenCore.efi": "a9", "Drivers/OpenCanopy.efi": "c9"]) { $1 } }
+    }
+
+    private func isBlocked(_ session: EditSession) -> Bool {
+        do { _ = try session.writeRequest(connected: setup.connected); return false } catch { return error == .checksFailed }
+    }
+
+    @Test("When everything fits, it can be written")
+    func success() async throws {
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.report.problems.isEmpty && edit.report.notRun.isEmpty)
+        #expect(edit.warnings.isEmpty)
+        #expect(edit.plan.toWrite.map(\.path) == [openCoreFile, EFIPath("config.plist"), canopy, EFIPath("Kexts/Lilu.kext")])
+        #expect(edit.openCore.choice == upgrade)
+        #expect([edit.openCore.onEFI, edit.openCore.afterWrite] == [setup.build, new])
+        #expect(!edit.openCore.canUpgrade)
+        #expect(edit.openCore.validatorFailure == nil)
+        #expect(try session.writeRequest(connected: setup.connected).image == FileDigest("4567"))
+    }
+
+    @Test("ocvalidate of the new version is downloaded once, and checks the image that will be written")
+    func validator() async throws {
+        _ = try await setup.run(upgrade)
+        #expect(await mac.calls.filter { $0.contains("ocvalidate") } == ["download ocvalidate 1.0.9", "ocvalidate 1.0.9 on working copy"])
+        await mac.clearCalls()
+        _ = try await setup.run(upgrade)
+        #expect(await mac.calls.filter { $0.contains("ocvalidate") } == ["ocvalidate 1.0.9 on working copy"])
+    }
+
+    @Test("Without the new ocvalidate nothing can be written, and the old one does not stand in for it", arguments: [DownloadFailure.offline, .tooSlow, .wrongVersion])
+    func offline(failure: DownloadFailure) async throws {
+        await mac.set { $0.downloadFailure = failure; $0.fileSystemMessage = "Bad FAT" }
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.report.notRun == [.ocvalidate])
+        #expect(edit.report.problems == [.fileSystemDamaged(details: "Bad FAT")], "the other checks still run")
+        #expect(edit.openCore.validatorFailure == failure)
+        #expect(await !mac.calls.contains { $0.hasPrefix("ocvalidate") })
+        #expect(isBlocked(session))
+
+        await mac.set { $0.downloadFailure = nil; $0.fileSystemMessage = nil }
+        let (again, second) = try await setup.run(upgrade)
+        #expect(second.report.passed)
+        #expect(second.openCore.validatorFailure == nil)
+        #expect(throws: Never.self) { try again.writeRequest(connected: setup.connected) }
+    }
+
+    @Test("What ocvalidate finds is about the new version")
+    func findings() async throws {
+        await mac.set { $0.findings = [.missingKey("NVRAM", in: "root")] }
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.report.problems == [.missingSections([ConfigSection("NVRAM")], needed: v109)])
+        #expect(isBlocked(session))
+    }
+
+    @Test("An old driver that stays on the EFI blocks, also if the folder does not have one")
+    func oldDriver() async throws {
+        await mac.set { $0.folderFiles["Drivers/OpenCanopy.efi"] = nil; $0.efi["Drivers/OpenCanopy.efi"] = "c7" }
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.report.problems == [.bundledDriverMismatch(canopy, found: v107, needed: v109)])
+        #expect(isBlocked(session))
+    }
+
+    @Test("OpenCore.efi that changed after the folder was read is not accepted", arguments: ["a8", "ff", nil])
+    func changedMeanwhile(digest: String?) async throws {
+        await mac.set {
+            var files = $0.efi.merging($0.folderFiles) { $1 }
+            files["OpenCore.efi"] = digest
+            $0.sabotage = files
+        }
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.report.problems(of: .matchesFolder) == [.copyMismatch(openCoreFile)])
+        #expect(isBlocked(session))
+    }
+
+    @Test("The boot menu gets what it lacks from the folder, and blocks if that is not enough")
+    func bootMenu() async throws {
+        let icons = ["Cursor", "Selected", "Selector", "SetDefault", "Left", "Right", "ShutDown", "Restart", "BtnFocus", "Password", "Dot", "Enter", "Lock", "HardDrive", "ExtHardDrive"]
+        let set = "Resources/Image/Acidanthera/GoldenGate/", capsLock = EFIPath(set + "CapsLock.icns")
+        await mac.set {
+            $0.config = ConfigDeclarations(kexts: [lilu], drivers: [driver("OpenRuntime.efi"), driver("OpenCanopy.efi")], picker: .init(mode: "External", variant: "Default", uiScale: 1))
+            for name in icons { $0.efi["\(set)\(name).icns"] = "1" }
+            $0.efi["Resources/Font/Font_1x.bin"] = "1"
+            $0.folderFiles[Self.font] = "2"
+        }
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.plan.changes.contains(.init(path: EFIPath(Self.font), action: .add)))
+        #expect(edit.report.problems == [.missingBootMenuFile(capsLock, needed: v109)])
+        #expect(edit.report.problems(of: .bootMenuFiles).count == 1)
+        #expect(isBlocked(session))
+        #expect(try await setup.run().1.report.passed, "without an upgrade it does not matter")
+
+        await mac.set { $0.folderFiles["\(set)CapsLock.icns"] = "2"; $0.config = ConfigDeclarations(kexts: [lilu], drivers: $0.config.drivers, picker: .init(mode: "External", variant: "Default")) }
+        let (second, better) = try await setup.run(upgrade)
+        #expect(better.report.passed)
+        #expect(better.warnings == [.mayNeedBootMenuFiles(["bin", "png"].map { EFIPath("Resources/Font/Font_2x.\($0)") }, openCore: v109)])
+        #expect(throws: Never.self) { try second.writeRequest(connected: setup.connected) }
+    }
+
+    @Test("DEBUG instead of RELEASE: no download, and drivers of the other kind are a warning")
+    func otherBuild() async throws {
+        await mac.set { $0.folderFiles["OpenCore.efi"] = "d8"; $0.folderFiles["Drivers/OpenCanopy.efi"] = "c8" }
+        let (_, edit) = try await setup.run(.useFolder(FileDigest("d8")))
+        let debug = OpenCoreBuild(version: v108, type: .debug)
+        #expect(edit.openCore.afterWrite == debug)
+        #expect(edit.report.passed)
+        #expect(edit.warnings.contains(.bundledDriverOfOtherBuild(canopy, openCore: debug)))
+        #expect(await mac.calls.filter { $0.contains("ocvalidate") } == ["ocvalidate 1.0.8 on working copy"])
+    }
+
+    @Test("A choice that no longer fits counts as Keep", arguments: ["a8", "a7", "ff", "d8", nil])
+    func noLongerValid(digest: String?) async throws {
+        await mac.set { $0.folderFiles["OpenCore.efi"] = digest; $0.folderFiles["Drivers/OpenCanopy.efi"] = nil }
+        let (_, edit) = try await setup.run(upgrade)
+        #expect(edit.openCore.choice == .keep)
+        #expect(edit.openCore.afterWrite == setup.build)
+        #expect(!edit.plan.changes.contains { $0.path == openCoreFile })
+        #expect(edit.report.passed)
+        #expect(await mac.calls.filter { $0.contains("ocvalidate") } == ["ocvalidate 1.0.8 on working copy"])
+    }
+
+    @Test("When the EFI is full, nothing is downloaded")
+    func full() async throws {
+        await mac.set { $0.applyFailure = .full(needed: 3, available: 1) }
+        let (session, edit) = try await setup.run(upgrade)
+        #expect(edit.report.problems == [.notEnoughSpace(needed: 3, available: 1)])
+        #expect(edit.openCore.validatorFailure == nil)
+        #expect(await !mac.calls.contains("download ocvalidate 1.0.9"))
+        #expect(isBlocked(session))
     }
 }

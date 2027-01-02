@@ -23,6 +23,8 @@ public struct OpenCoreInEdit: Hashable, Sendable {
     public let onEFI: OpenCoreBuild
     /// What the EFI will have after the write.
     public let afterWrite: OpenCoreBuild
+    /// Why there is no ocvalidate for the chosen OpenCore. Nil if there is one.
+    public let validatorFailure: DownloadFailure?
 
     /// Whether an upgrade could be better advice than changing the folder.
     public var canUpgrade: Bool { offer.canUpgrade(from: choice) }
@@ -48,14 +50,17 @@ public struct PrepareEdit: Sendable {
 
     /// The returned session replaces the old one even if the result is a failure,
     /// because an earlier result must not be written after the folder was read again.
-    /// - Parameter choices: settings of the drive that should not come from the usual place.
+    /// - Parameters:
+    ///   - openCore: the one on the EFI.
+    ///   - openCoreChoice: counts only if the folder still has the same OpenCore.efi and it can be used.
+    ///   - choices: settings of the drive that should not come from the usual place.
     public func callAsFunction(
-        _ session: EditSession, folder: FolderPath, openCore: OpenCoreBuild, choices: DriveChoices = DriveChoices()
+        _ session: EditSession, folder: FolderPath, openCore: OpenCoreBuild, openCoreChoice: OpenCoreChoice = .keep, choices: DriveChoices = DriveChoices()
     ) async throws(WriteRefusal) -> (EditSession, Result<PreparedEdit, any Error>) {
         var session = session
         let edit = try session.startEdit()
         do {
-            let (prepared, image) = try await prepare(session.backup, session.kind, folder: folder, openCore: openCore, choices: choices)
+            let (prepared, image) = try await prepare(session.backup, session.kind, folder: folder, openCore: openCore, openCoreChoice: openCoreChoice, choices: choices)
             session.finishEdit(edit, plan: prepared.plan.state, report: prepared.report, image: image)
             return (session, .success(prepared))
         } catch {
@@ -64,31 +69,40 @@ public struct PrepareEdit: Sendable {
     }
 
     private func prepare(
-        _ backup: Backup, _ kind: DriveKind, folder: FolderPath, openCore: OpenCoreBuild, choices: DriveChoices
+        _ backup: Backup, _ kind: DriveKind, folder: FolderPath, openCore: OpenCoreBuild, openCoreChoice: OpenCoreChoice, choices: DriveChoices
     ) async throws -> (PreparedEdit, FileDigest) {
         let prepared = try await folders.read(folder)
         let efi = try await images.contents(of: .original(backup))
         let configOnEFI = try await images.configFile(in: .original(backup))
         let settings = DriveSettings(kind, onEFI: await values(in: configOnEFI), inFolder: await configs.values(in: prepared.configFile), choices: choices)
         let config = try await adapt(prepared.configFile, to: settings, onEFI: configOnEFI)
-        let files = prepared.files.replacing(Self.configPath, with: config.digest)
-        let plan = ChangePlan(folder: files, efi: efi, config: prepared.config)
         let catalog = try await releases.catalog()
         let offer = catalog.offer(onEFI: efi[Self.openCorePath], inFolder: prepared.openCore, resources: prepared.resourcesProblem)
+        let choice = openCoreChoice.valid(for: offer, prepared.openCore), isUpgrade = choice != .keep
+        let newOpenCore = isUpgrade ? offer.build ?? openCore : openCore
+        // Only an upgrade may know about these files. The plan and the comparison with it must see the same ones.
+        let files = (isUpgrade ? prepared.files.adding(prepared.upgradeFiles) : prepared.files).replacing(Self.configPath, with: config.digest)
+        let plan = ChangePlan(folder: files, efi: efi, config: prepared.config, openCore: choice)
 
         let image = Image.workingCopy(backup)
         try await images.makeWorkingCopy(of: backup)
         var results: [Check: [Problem]] = [:]
-        var unusedBrokenFiles: [EFIPath] = [], warnings: [Warning] = []
+        var unusedBrokenFiles: [EFIPath] = [], warnings: [Warning] = [], validatorFailure: DownloadFailure?
         do {
             try await images.apply(plan.toWrite, from: folder, config: config, toWorkingCopyOf: backup)
             let result = try await images.contents(of: image)
             let damaged = try await images.damagedFiles(in: image)
             unusedBrokenFiles = (prepared.config.unusedEmptyFiles(on: result) + damaged.filter(prepared.config.isUnused)).sorted()
-            let drivers = catalog.bundledDriverFindings(on: result, config: prepared.config, openCore: openCore, isUpgrade: false)
-            warnings = drivers.warnings
-            results = try await check(image, contents: result, damaged: damaged, plan: plan, config: prepared.config, settings: settings, openCore: openCore)
+            let drivers = catalog.bundledDriverFindings(on: result, config: prepared.config, openCore: newOpenCore, isUpgrade: isUpgrade)
+            let bootMenu = isUpgrade ? BootMenuNeeds(prepared.config)?.findings(on: result, openCore: newOpenCore.version) : nil
+            warnings = drivers.warnings + (bootMenu?.warnings ?? [])
+            if isUpgrade { validatorFailure = await installValidator(for: newOpenCore.version) }
+            results = try await check(
+                image, contents: result, damaged: damaged, plan: plan, config: prepared.config, settings: settings,
+                validator: validatorFailure == nil ? newOpenCore.version : nil
+            )
             results[.bundledDrivers] = drivers.problems
+            results[.bootMenuFiles] = bootMenu?.problems ?? []
             let mismatches = plan.mismatches(on: result, folder: files, efi: efi) + (try await configProblems(on: image, folder: prepared.configFile, settings))
             results[.matchesFolder] = mismatches.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
             results[.freeSpace] = []
@@ -99,7 +113,7 @@ public struct PrepareEdit: Sendable {
         guard let digest = await images.digest(of: image) else { throw ApplyFailure.other("The working copy cannot be read.") }
         let edit = PreparedEdit(
             plan: plan, report: CheckReport(results), settings: settings, unusedBrokenFiles: unusedBrokenFiles,
-            openCore: OpenCoreInEdit(offer: offer, choice: .keep, onEFI: openCore, afterWrite: openCore), warnings: warnings,
+            openCore: OpenCoreInEdit(offer: offer, choice: choice, onEFI: openCore, afterWrite: newOpenCore, validatorFailure: validatorFailure), warnings: warnings,
             versionsOnEFI: try await images.kextVersions(in: .original(backup)).merging(catalog.driverVersions(in: efi, openCore: openCore.version)) { $1 },
             versionsInFolder: prepared.kextVersions.merging(catalog.driverVersions(in: prepared.files, openCore: prepared.version(from: catalog) ?? openCore.version)) { $1 }
         )
@@ -119,15 +133,24 @@ public struct PrepareEdit: Sendable {
         if let config { await configs.values(in: config) } else { .unreadable }
     }
 
+    /// The one for the OpenCore on the EFI is already there.
+    private func installValidator(for version: OpenCoreVersion) async -> DownloadFailure? {
+        do throws(DownloadFailure) {
+            if await !validator.isInstalled(for: version) { try await validator.install(for: version) }
+            return nil
+        } catch { return error }
+    }
+
     /// Everything is checked on the image that will be written, not on the folder.
+    /// - Parameter version: of the ocvalidate to use. Nil if there is none: another one would not find the same mistakes.
     private func check(
-        _ image: Image, contents result: FileTree, damaged: [EFIPath], plan: ChangePlan, config: ConfigDeclarations, settings: DriveSettings, openCore: OpenCoreBuild
+        _ image: Image, contents result: FileTree, damaged: [EFIPath], plan: ChangePlan, config: ConfigDeclarations, settings: DriveSettings,
+        validator version: OpenCoreVersion?
     ) async throws -> [Check: [Problem]] {
         let undeclaredOrMissing = plan.problems
         let values = await values(in: try await images.configFile(in: image))
         var results: [Check: [Problem]] = [
             .declaredFiles: undeclaredOrMissing + config.missingFiles(on: result).filter { !undeclaredOrMissing.contains($0) },
-            .bootMenuFiles: [],
             .vault: config.usesVault ? [.vaultEnabled] : [],
             .serials: settings.serialProblems(on: values),
             .logSetting: settings.logProblems(on: values),
@@ -135,8 +158,10 @@ public struct PrepareEdit: Sendable {
         results[.fileSystem] = try await images.fileSystemError(in: image).map { [.fileSystemDamaged(details: $0)] } ?? []
         results[.undamagedFiles] = config.emptyFiles(on: result) + damaged.filter { !config.isUnused($0) }.map { .damagedFile($0) }
         // If ocvalidate cannot run, this check is missing from the report, which blocks writing.
-        results[.ocvalidate] = try? await validator.validateConfig(in: image, version: openCore.version)
-            .problems(openCore: openCore.version, config: config, other: settings.problem(fromValidator:))
+        if let version {
+            results[.ocvalidate] = try? await validator.validateConfig(in: image, version: version)
+                .problems(openCore: version, config: config, other: settings.problem(fromValidator:))
+        }
         return results
     }
 
