@@ -7,9 +7,25 @@ public struct PreparedEdit: Hashable, Sendable {
     public let settings: DriveSettings
     /// Empty or damaged files on the EFI that config.plist does not mention. They are harmless and stay where they are.
     public let unusedBrokenFiles: [EFIPath]
-    /// Versions of the kexts, by path.
+    public let openCore: OpenCoreInEdit
+    /// What the person should know, although it does not block anything.
+    public let warnings: [Warning]
+    /// Versions of the kexts and of the drivers that come with OpenCore, by path.
     public let versionsOnEFI: [EFIPath: String]
     public let versionsInFolder: [EFIPath: String]
+}
+
+/// What happens to OpenCore.efi.
+public struct OpenCoreInEdit: Hashable, Sendable {
+    public let offer: OpenCoreOffer
+    /// The one that counts, which is not always the one that was asked for.
+    public let choice: OpenCoreChoice
+    public let onEFI: OpenCoreBuild
+    /// What the EFI will have after the write.
+    public let afterWrite: OpenCoreBuild
+
+    /// Whether an upgrade could be better advice than changing the folder.
+    public var canUpgrade: Bool { offer.canUpgrade(from: choice) }
 }
 
 /// Reads the prepared folder, applies it to a fresh working copy and checks the result.
@@ -57,17 +73,22 @@ public struct PrepareEdit: Sendable {
         let config = try await adapt(prepared.configFile, to: settings, onEFI: configOnEFI)
         let files = prepared.files.replacing(Self.configPath, with: config.digest)
         let plan = ChangePlan(folder: files, efi: efi, config: prepared.config)
+        let catalog = try await releases.catalog()
+        let offer = catalog.offer(onEFI: efi[Self.openCorePath], inFolder: prepared.openCore, resources: prepared.resourcesProblem)
 
         let image = Image.workingCopy(backup)
         try await images.makeWorkingCopy(of: backup)
         var results: [Check: [Problem]] = [:]
-        var unusedBrokenFiles: [EFIPath] = []
+        var unusedBrokenFiles: [EFIPath] = [], warnings: [Warning] = []
         do {
             try await images.apply(plan.toWrite, from: folder, config: config, toWorkingCopyOf: backup)
             let result = try await images.contents(of: image)
             let damaged = try await images.damagedFiles(in: image)
             unusedBrokenFiles = (prepared.config.unusedEmptyFiles(on: result) + damaged.filter(prepared.config.isUnused)).sorted()
+            let drivers = catalog.bundledDriverFindings(on: result, config: prepared.config, openCore: openCore, isUpgrade: false)
+            warnings = drivers.warnings
             results = try await check(image, contents: result, damaged: damaged, plan: plan, config: prepared.config, settings: settings, openCore: openCore)
+            results[.bundledDrivers] = drivers.problems
             let mismatches = plan.mismatches(on: result, folder: files, efi: efi) + (try await configProblems(on: image, folder: prepared.configFile, settings))
             results[.matchesFolder] = mismatches.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
             results[.freeSpace] = []
@@ -78,7 +99,9 @@ public struct PrepareEdit: Sendable {
         guard let digest = await images.digest(of: image) else { throw ApplyFailure.other("The working copy cannot be read.") }
         let edit = PreparedEdit(
             plan: plan, report: CheckReport(results), settings: settings, unusedBrokenFiles: unusedBrokenFiles,
-            versionsOnEFI: try await images.kextVersions(in: .original(backup)), versionsInFolder: prepared.kextVersions
+            openCore: OpenCoreInEdit(offer: offer, choice: .keep, onEFI: openCore, afterWrite: openCore), warnings: warnings,
+            versionsOnEFI: try await images.kextVersions(in: .original(backup)).merging(catalog.driverVersions(in: efi, openCore: openCore.version)) { $1 },
+            versionsInFolder: prepared.kextVersions.merging(catalog.driverVersions(in: prepared.files, openCore: prepared.version(from: catalog) ?? openCore.version)) { $1 }
         )
         return (edit, digest)
     }
@@ -104,7 +127,6 @@ public struct PrepareEdit: Sendable {
         let values = await values(in: try await images.configFile(in: image))
         var results: [Check: [Problem]] = [
             .declaredFiles: undeclaredOrMissing + config.missingFiles(on: result).filter { !undeclaredOrMissing.contains($0) },
-            .bundledDrivers: try await releases.catalog().bundledDriverFindings(on: result, config: config, openCore: openCore, isUpgrade: false).problems,
             .bootMenuFiles: [],
             .vault: config.usesVault ? [.vaultEnabled] : [],
             .serials: settings.serialProblems(on: values),
@@ -126,5 +148,22 @@ public struct PrepareEdit: Sendable {
         return []
     }
 
-    private static let configPath = EFIPath("config.plist")
+    private static let configPath = EFIPath("config.plist"), openCorePath = EFIPath("OpenCore.efi")
+}
+
+extension PreparedFolder {
+    /// Of OpenCore.efi, if it is an official one.
+    fileprivate func version(from catalog: ReleaseCatalog) -> OpenCoreVersion? {
+        if case .file(let digest) = openCore, case .identified(let build) = catalog.identify(digest) { build.version } else { nil }
+    }
+}
+
+extension ReleaseCatalog {
+    /// - Parameter openCore: what a file counts as that belongs to several versions.
+    fileprivate func driverVersions(in files: FileTree, openCore: OpenCoreVersion) -> [EFIPath: String] {
+        let drivers = files.paths.filter { $0.isInside(EFIPath("Drivers")) }.compactMap { path in
+            files[path].flatMap { version(ofDriver: path, $0, openCore: openCore) }.map { (path, "\($0)") }
+        }
+        return Dictionary(uniqueKeysWithValues: drivers)
+    }
 }
