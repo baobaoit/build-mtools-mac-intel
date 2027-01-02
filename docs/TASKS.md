@@ -322,7 +322,7 @@ tests/all.sh                                                      # trước m�
 
 | | ID | Tầng | Việc | Chạy ở | Cần trước |
 |---|---|---|---|---|---|
-| ⬜ | T9.1 | Domain | Vị trí của từng mục trong `config.plist` | Tại đây | |
+| ✅ | T9.1 | Domain | Vị trí của từng mục trong `config.plist` | Tại đây | |
 | ⬜ | T9.2 | Domain | Bảng key đã biết và gộp lỗi cùng key | Tại đây | T9.1 |
 | ⬜ | T9.3 | Infrastructure | Dịch câu của `ocvalidate`, đọc driver thiếu `HideVerbose` | Tại đây | T9.1 |
 | ⬜ | T9.4 | Application | Đổi port `Validator`, `PrepareEdit` dùng kết quả đã dịch | Tại đây | T9.2, T9.3 |
