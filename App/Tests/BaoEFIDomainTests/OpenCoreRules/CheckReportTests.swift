@@ -17,6 +17,7 @@ struct CheckReportTests {
         .openCoreNotFound,
         .openCoreNotRecognized,
         .openRuntimeMismatch(EFIPath("Drivers/OpenRuntime.efi"), found: OpenCoreVersion("1.0.5"), needed: OpenCoreVersion("1.0.8")!),
+        .bundledDriverMismatch(EFIPath("Drivers/OpenCanopy.efi"), found: OpenCoreVersion("1.0.7"), needed: OpenCoreVersion("1.0.9")!),
         .vaultEnabled,
         .ocvalidate("Kernel->Add[0] is wrong"),
         .missingKeys([.init(name: "Foo", places: [ConfigSection("UEFI", "Output")])], needed: OpenCoreVersion("1.0.9")!),
@@ -204,7 +205,7 @@ struct OpenRuntimeTests {
     let path = EFIPath("Drivers/OpenRuntime.efi")
 
     private func problems(_ files: [String: String], _ config: ConfigDeclarations) throws -> [Problem] {
-        try catalog.openRuntimeProblems(on: tree(files), config: config, openCore: Self.v108)
+        try catalog.bundledDriverFindings(on: tree(files), config: config, openCore: OpenCoreBuild(version: Self.v108, type: .release), isUpgrade: false).problems
     }
 
     @Test("The same version is accepted, even if older releases ship the same file", arguments: ["b2", "b3"])

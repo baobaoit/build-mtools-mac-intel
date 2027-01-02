@@ -417,7 +417,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 |---|---|---|---|---|---|
 | ✅ | T10.1 | Domain | `OpenCoreOffer`: được chọn hay không, vì sao | Tại đây | Cổng 9 |
 | ✅ | T10.2 | Domain | `OpenCoreChoice`, `ChangePlan` có `OpenCore.efi` | Tại đây | T10.1 |
-| ⬜ | T10.3 | Domain | Luật driver đi kèm, và cảnh báo không chặn | Tại đây | T10.2 |
+| ✅ | T10.3 | Domain | Luật driver đi kèm, và cảnh báo không chặn | Tại đây | T10.2 |
 | ⬜ | T10.4 | Domain | `BootMenuNeeds`: OpenCanopy cần file nào | Tại đây | T10.3 |
 | ⬜ | T10.5 | Domain | Thêm file `Resources` còn thiếu | Tại đây | T10.4 |
 | ⬜ | T10.6 | Domain | Lời khuyên khi có thể nâng cấp | Tại đây | T10.3 |

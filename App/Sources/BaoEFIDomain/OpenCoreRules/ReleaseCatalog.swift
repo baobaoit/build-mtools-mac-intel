@@ -26,11 +26,14 @@ public struct ReleaseCatalog: Hashable, Sendable {
         public let build: OpenCoreBuild
         public let openCore: FileDigest
         public let openRuntime: FileDigest
+        /// Every driver of the download, by file name. Nil if they are not known, which is the case before 1.0.0.
+        public let drivers: [EFIPath: FileDigest]?
 
-        public init(version: OpenCoreVersion, type: OpenCoreBuild.BuildType, openCore: FileDigest, openRuntime: FileDigest) {
+        public init(version: OpenCoreVersion, type: OpenCoreBuild.BuildType, openCore: FileDigest, openRuntime: FileDigest, drivers: [EFIPath: FileDigest]? = nil) {
             build = OpenCoreBuild(version: version, type: type)
             self.openCore = openCore
             self.openRuntime = openRuntime
+            self.drivers = drivers
         }
     }
 

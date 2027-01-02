@@ -72,16 +72,3 @@ extension ChangePlan {
         }
     }
 }
-
-extension ReleaseCatalog {
-    /// OpenCore stops at boot when OpenRuntime.efi comes from an incompatible version.
-    /// Several releases may share the same file.
-    public func openRuntimeProblems(on efi: FileTree, config: ConfigDeclarations, openCore: OpenCoreVersion) -> [Problem] {
-        config.drivers.filter { $0.isEnabled && $0.path.name.lowercased() == "openruntime.efi" }.compactMap { driver in
-            let path = EFIPath("Drivers") / driver.path
-            guard let digest = efi[path] else { return nil }
-            let versions = releases.filter { $0.openRuntime == digest }.map(\.build.version)
-            return versions.contains(openCore) ? nil : .openRuntimeMismatch(path, found: versions.max(), needed: openCore)
-        }
-    }
-}

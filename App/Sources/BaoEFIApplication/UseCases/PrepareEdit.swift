@@ -39,7 +39,7 @@ public struct PrepareEdit: Sendable {
         var session = session
         let edit = try session.startEdit()
         do {
-            let (prepared, image) = try await prepare(session.backup, session.kind, folder: folder, openCore: openCore.version, choices: choices)
+            let (prepared, image) = try await prepare(session.backup, session.kind, folder: folder, openCore: openCore, choices: choices)
             session.finishEdit(edit, plan: prepared.plan.state, report: prepared.report, image: image)
             return (session, .success(prepared))
         } catch {
@@ -48,7 +48,7 @@ public struct PrepareEdit: Sendable {
     }
 
     private func prepare(
-        _ backup: Backup, _ kind: DriveKind, folder: FolderPath, openCore: OpenCoreVersion, choices: DriveChoices
+        _ backup: Backup, _ kind: DriveKind, folder: FolderPath, openCore: OpenCoreBuild, choices: DriveChoices
     ) async throws -> (PreparedEdit, FileDigest) {
         let prepared = try await folders.read(folder)
         let efi = try await images.contents(of: .original(backup))
@@ -98,13 +98,13 @@ public struct PrepareEdit: Sendable {
 
     /// Everything is checked on the image that will be written, not on the folder.
     private func check(
-        _ image: Image, contents result: FileTree, damaged: [EFIPath], plan: ChangePlan, config: ConfigDeclarations, settings: DriveSettings, openCore: OpenCoreVersion
+        _ image: Image, contents result: FileTree, damaged: [EFIPath], plan: ChangePlan, config: ConfigDeclarations, settings: DriveSettings, openCore: OpenCoreBuild
     ) async throws -> [Check: [Problem]] {
         let undeclaredOrMissing = plan.problems
         let values = await values(in: try await images.configFile(in: image))
         var results: [Check: [Problem]] = [
             .declaredFiles: undeclaredOrMissing + config.missingFiles(on: result).filter { !undeclaredOrMissing.contains($0) },
-            .openRuntime: try await releases.catalog().openRuntimeProblems(on: result, config: config, openCore: openCore),
+            .bundledDrivers: try await releases.catalog().bundledDriverFindings(on: result, config: config, openCore: openCore, isUpgrade: false).problems,
             .vault: config.usesVault ? [.vaultEnabled] : [],
             .serials: settings.serialProblems(on: values),
             .logSetting: settings.logProblems(on: values),
@@ -112,8 +112,8 @@ public struct PrepareEdit: Sendable {
         results[.fileSystem] = try await images.fileSystemError(in: image).map { [.fileSystemDamaged(details: $0)] } ?? []
         results[.undamagedFiles] = config.emptyFiles(on: result) + damaged.filter { !config.isUnused($0) }.map { .damagedFile($0) }
         // If ocvalidate cannot run, this check is missing from the report, which blocks writing.
-        results[.ocvalidate] = try? await validator.validateConfig(in: image, version: openCore)
-            .problems(openCore: openCore, config: config, other: settings.problem(fromValidator:))
+        results[.ocvalidate] = try? await validator.validateConfig(in: image, version: openCore.version)
+            .problems(openCore: openCore.version, config: config, other: settings.problem(fromValidator:))
         return results
     }
 

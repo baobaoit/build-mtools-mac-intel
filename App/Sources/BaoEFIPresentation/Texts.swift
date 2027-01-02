@@ -133,7 +133,7 @@ public enum Texts {
         case .matchesFolder: "Copied files match your folder"
         case .undamagedFiles: "No empty or damaged files"
         case .declaredFiles: "Files match config.plist"
-        case .openRuntime: "OpenRuntime matches OpenCore"
+        case .bundledDrivers: "Drivers match OpenCore"
         case .vault: "Vault is off"
         case .serials: "No sample serial numbers"
         case .logSetting: "Log setting fits the drive"

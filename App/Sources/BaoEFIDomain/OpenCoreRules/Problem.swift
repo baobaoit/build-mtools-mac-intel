@@ -12,6 +12,8 @@ public enum Problem: Hashable, Sendable {
     case openCoreNotFound
     case openCoreNotRecognized
     case openRuntimeMismatch(EFIPath, found: OpenCoreVersion?, needed: OpenCoreVersion)
+    /// Any other driver that comes with OpenCore. Blocks only an upgrade.
+    case bundledDriverMismatch(EFIPath, found: OpenCoreVersion?, needed: OpenCoreVersion)
     case vaultEnabled
     case ocvalidate(String)
     case missingKeys([MissingConfigKey], needed: OpenCoreVersion)
@@ -39,7 +41,8 @@ public enum Problem: Hashable, Sendable {
     public var path: EFIPath? {
         switch self {
         case .nameClash(let path), .copyMismatch(let path), .emptyFile(let path), .emptyKext(let path),
-             .damagedFile(let path), .undeclaredKext(let path), .missingFile(let path), .openRuntimeMismatch(let path, _, _): path
+             .damagedFile(let path), .undeclaredKext(let path), .missingFile(let path), .openRuntimeMismatch(let path, _, _),
+             .bundledDriverMismatch(let path, _, _): path
         case .fileSystemDamaged, .notEnoughSpace, .openCoreNotFound, .openCoreNotRecognized, .vaultEnabled, .ocvalidate, .missingKeys, .missingSections, .unusedKeys, .sampleSerials, .noSerials,
              .automaticIsOff, .noRealSerials, .otherModel, .unusableSerialsOnEFI, .unusedSerialsOnEFI, .unreadableOnEFI, .unclearSettings, .targetIsNot3,
              .ocvalidateOnKept: nil
@@ -61,6 +64,8 @@ public enum Problem: Hashable, Sendable {
         case .openCoreNotRecognized: "This OpenCore.efi is not an official release"
         case .openRuntimeMismatch(let path, let found?, let needed): "\(path) is from \(found), but this EFI uses OpenCore \(needed)"
         case .openRuntimeMismatch(let path, nil, let needed): "\(path) is not from OpenCore \(needed)"
+        case .bundledDriverMismatch(let path, let found?, let needed): "\(path) is from \(found), but this EFI will use OpenCore \(needed)"
+        case .bundledDriverMismatch(let path, nil, let needed): "\(path) is not from OpenCore \(needed)"
         case .vaultEnabled: "Vault is turned on in config.plist"
         case .ocvalidate(let message), .ocvalidateOnKept(let message, _): "ocvalidate: \(message)"
         case .missingKeys(let keys, let needed): "config.plist lacks \(Self.some(keys.map(\.name), "key")) that OpenCore \(needed) expects" + Self.ifOnlyOne(keys.map(\.name))
@@ -97,6 +102,7 @@ public enum Problem: Hashable, Sendable {
         case .openCoreNotFound: return "Choose the EFI partition that starts your Mac."
         case .openCoreNotRecognized: return "Install an official OpenCore release, or check for new versions if this release is recent."
         case .openRuntimeMismatch(_, _, let needed): return "Use OpenRuntime.efi from the OpenCore \(needed) download. Otherwise the Mac may stop at boot."
+        case .bundledDriverMismatch(let path, _, let needed): return "Put \(path.name) from the OpenCore \(needed) download into Drivers, then choose Reload."
         case .vaultEnabled: return "Set Misc > Security > Vault to Optional. With Vault on, the Mac may not start after files change."
         case .ocvalidate: return "Correct this setting in config.plist, then choose Reload."
         case .missingKeys(let keys, let needed):

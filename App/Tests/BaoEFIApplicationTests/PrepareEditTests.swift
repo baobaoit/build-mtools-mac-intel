@@ -64,7 +64,7 @@ struct PrepareEditTests {
             $0.config = ConfigDeclarations(kexts: [lilu], tools: [.init(path: EFIPath("T.efi"), isEnabled: true)])
         },
         Case(check: .declaredFiles, problem: .undeclaredKext(EFIPath("Kexts/Lilu.kext"))) { $0.config = ConfigDeclarations() },
-        Case(check: .openRuntime, problem: .openRuntimeMismatch(EFIPath("Drivers/OpenRuntime.efi"), found: nil, needed: OpenCoreVersion("1.0.8")!)) {
+        Case(check: .bundledDrivers, problem: .openRuntimeMismatch(EFIPath("Drivers/OpenRuntime.efi"), found: nil, needed: OpenCoreVersion("1.0.8")!)) {
             $0.efi["Drivers/OpenRuntime.efi"] = "b9"
             $0.config = ConfigDeclarations(kexts: [lilu], drivers: [.init(path: EFIPath("OpenRuntime.efi"), isEnabled: true)])
         },
