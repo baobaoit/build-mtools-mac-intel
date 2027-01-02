@@ -38,6 +38,8 @@ extension AppModel {
         public enum Reading: Hashable, Sendable {
             case noFolder
             case reading
+            /// The folder is read again only if there is a new release.
+            case lookingForReleases
             case failed(String)
             case read(PreparedEdit)
         }
@@ -50,10 +52,12 @@ extension AppModel {
         public internal(set) var reading = Reading.noFolder
         /// Settings of the drive that should not come from the usual place. Another folder, or reading it again, starts over.
         var choices = DriveChoices()
+        /// Stays when the folder is read again, as long as it has the same OpenCore.efi.
+        var openCoreChoice = OpenCoreChoice.keep
 
         public var edit: PreparedEdit? { if case .read(let edit) = reading { edit } else { nil } }
         public var failure: String? { if case .failed(let message) = reading { message } else { nil } }
-        public var isReading: Bool { reading == .reading }
+        public var isReading: Bool { reading == .reading || reading == .lookingForReleases }
     }
 
     /// Changes that passed every check. Only `AppModel.review()` makes one.

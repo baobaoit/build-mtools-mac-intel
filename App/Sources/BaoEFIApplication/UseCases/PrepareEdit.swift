@@ -20,6 +20,8 @@ public struct OpenCoreInEdit: Hashable, Sendable {
     public let offer: OpenCoreOffer
     /// The one that counts, which is not always the one that was asked for.
     public let choice: OpenCoreChoice
+    /// What to choose for the one in the folder. Nil if it cannot be chosen.
+    public let useFolder: OpenCoreChoice?
     public let onEFI: OpenCoreBuild
     /// What the EFI will have after the write.
     public let afterWrite: OpenCoreBuild
@@ -79,6 +81,7 @@ public struct PrepareEdit: Sendable {
         let catalog = try await releases.catalog()
         let offer = catalog.offer(onEFI: efi[Self.openCorePath], inFolder: prepared.openCore, resources: prepared.resourcesProblem)
         let choice = openCoreChoice.valid(for: offer, prepared.openCore), isUpgrade = choice != .keep
+        let useFolder: OpenCoreChoice? = if offer.canBeChosen, case .file(let digest) = prepared.openCore { .useFolder(digest) } else { nil }
         let newOpenCore = isUpgrade ? offer.build ?? openCore : openCore
         // Only an upgrade may know about these files. The plan and the comparison with it must see the same ones.
         let files = (isUpgrade ? prepared.files.adding(prepared.upgradeFiles) : prepared.files).replacing(Self.configPath, with: config.digest)
@@ -113,7 +116,7 @@ public struct PrepareEdit: Sendable {
         guard let digest = await images.digest(of: image) else { throw ApplyFailure.other("The working copy cannot be read.") }
         let edit = PreparedEdit(
             plan: plan, report: CheckReport(results), settings: settings, unusedBrokenFiles: unusedBrokenFiles,
-            openCore: OpenCoreInEdit(offer: offer, choice: choice, onEFI: openCore, afterWrite: newOpenCore, validatorFailure: validatorFailure), warnings: warnings,
+            openCore: OpenCoreInEdit(offer: offer, choice: choice, useFolder: useFolder, onEFI: openCore, afterWrite: newOpenCore, validatorFailure: validatorFailure), warnings: warnings,
             versionsOnEFI: try await images.kextVersions(in: .original(backup)).merging(catalog.driverVersions(in: efi, openCore: openCore.version)) { $1 },
             versionsInFolder: prepared.kextVersions.merging(catalog.driverVersions(in: prepared.files, openCore: prepared.version(from: catalog) ?? openCore.version)) { $1 }
         )

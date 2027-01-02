@@ -7,6 +7,7 @@ extension AppModel {
         guard case .editing(var editing) = screen, !editing.isReading else { return }
         editing.folder = folder
         editing.choices = DriveChoices()
+        editing.openCoreChoice = .keep
         await read(editing, folder)
     }
 
@@ -30,17 +31,53 @@ extension AppModel {
         set { Task { await choose(source, for: setting) } }
     }
 
+    /// Keeps OpenCore.efi of the EFI or takes the one in the folder. Everything is read and checked again.
+    public func chooseOpenCore(from source: DriveSettingSource) async {
+        guard case .editing(var editing) = screen, let openCore = editing.edit?.openCore, let folder = editing.folder, let useFolder = openCore.useFolder else { return }
+        let choice = source == .folder ? useFolder : .keep
+        guard choice != openCore.choice else { return }
+        editing.openCoreChoice = choice
+        await read(editing, folder)
+    }
+
+    /// For the menu of OpenCore.efi, like the one of a setting.
+    public subscript(usesOpenCoreFrom source: DriveSettingSource) -> Bool {
+        get {
+            guard case .editing(let editing) = screen, let choice = editing.edit?.openCore.choice else { return false }
+            return (choice == .keep) == (source == .efi)
+        }
+        set { Task { await chooseOpenCore(from: source) } }
+    }
+
+    /// After OpenCore.efi in the folder was not recognized. It may belong to a release that is newer than this app.
+    public func lookForReleases() async {
+        guard case .editing(let previous) = screen, previous.edit?.openCore.offer == .notRecognized, let folder = previous.folder else { return }
+        var editing = previous
+        editing.reading = .lookingForReleases
+        let action = begin(.editing(editing)), outcome = await useCases.lookForReleases()
+        guard action == self.action else { return }
+        events.add(.looked(outcome))
+        guard case .found(let versions) = outcome else {
+            screen = .editing(previous)
+            message = Texts.text(for: outcome)
+            return
+        }
+        await read(previous, folder)
+        if case .editing(let now) = screen, now.edit?.openCore.offer == .notRecognized { message = Texts.text(for: .found(versions)) }
+    }
+
     private func read(_ editing: Editing, _ folder: FolderPath) async {
         var editing = editing
         editing.reading = .reading
         let action = begin(.editing(editing))
         var found: [LogEvent] = []
         do {
-            let (session, result) = try await useCases.prepareEdit(editing.session, folder: folder, openCore: editing.openCore, choices: editing.choices)
+            let (session, result) = try await useCases.prepareEdit(editing.session, folder: folder, openCore: editing.openCore, openCoreChoice: editing.openCoreChoice, choices: editing.choices)
             editing.session = session
             switch result {
             case .success(let edit):
                 editing.reading = .read(edit)
+                editing.openCoreChoice = edit.openCore.choice
                 found = [.read(edit, folder), .checked(edit.report, openCore: editing.openCore.version)]
                 await useCases.preferences.remember(folder)
             case .failure(let error):

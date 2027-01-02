@@ -255,6 +255,7 @@ actor FakeMac: PartitionSource, EFIDevice, BackupStore, ImageStore, ConfigEditor
     func catalog() async throws -> ReleaseCatalog { releases }
     func update() async throws(DownloadFailure) -> ReleaseCatalog {
         record("look for new releases")
+        await pause(at: "look for new releases")
         if let downloadFailure { throw downloadFailure }
         releases = releases.adding(newReleases)
         return releases

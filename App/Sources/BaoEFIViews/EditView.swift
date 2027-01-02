@@ -22,6 +22,7 @@ struct EditView: View {
                 switch editing.reading {
                 case .noFolder: ChooseFolder { isChoosingFolder = true }
                 case .reading: ProgressView("Reading and checking your folder").frame(maxWidth: .infinity).padding(60)
+                case .lookingForReleases: ProgressView("Looking for new OpenCore releases").frame(maxWidth: .infinity).padding(60)
                 case .failed(let message): Callout(symbol: "xmark.circle", color: .red, text: message)
                 case .read(let edit): Comparison(model: model, edit: edit, openCore: editing.openCore.version)
                 }

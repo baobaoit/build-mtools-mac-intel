@@ -38,6 +38,14 @@ extension LogEvent {
         }
     }
 
+    static func looked(_ outcome: LookForReleases.Outcome) -> LogEvent {
+        switch outcome {
+        case .found(let versions): LogEvent(.openCore, "Found new releases: \(Texts.list(versions))")
+        case .nothingNew: LogEvent(.openCore, "No new releases found")
+        case .failed(let failure): LogEvent(.error, .openCore, "Looking for new releases: failed", details: [Texts.text(for: failure)])
+        }
+    }
+
     static func read(_ edit: PreparedEdit, _ folder: FolderPath) -> LogEvent {
         let changes = edit.plan.toWrite
         return LogEvent(

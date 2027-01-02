@@ -5,7 +5,7 @@ import BaoEFIDomain
 import Testing
 
 @MainActor
-private extension TestApp {
+extension TestApp {
     /// Oldest first.
     var log: [LogEvent] { model.events.rows().reversed().map(\.entry.event) }
     var lines: [String] { log.map { "\($0.level.rawValue) \($0.area.rawValue): \($0.text)" } }

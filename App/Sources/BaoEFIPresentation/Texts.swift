@@ -62,6 +62,18 @@ public enum Texts {
         }
     }
 
+    /// Why looking for new releases did not help with the OpenCore.efi in the folder.
+    static func text(for outcome: LookForReleases.Outcome) -> String {
+        switch outcome {
+        case .found(let versions):
+            "Found OpenCore \(list(versions)), but OpenCore.efi in your folder is not from \(versions.count == 1 ? "it" : "them"). It may be a custom build or signed."
+        case .nothingNew: "There is no new OpenCore release. OpenCore.efi in your folder may be a custom build or signed."
+        case .failed(let failure): text(for: failure)
+        }
+    }
+
+    static func list(_ versions: [OpenCoreVersion]) -> String { versions.map { "\($0)" }.joined(separator: ", ") }
+
     private static func text(for folder: UnreadableFolder) -> String {
         switch folder.reason {
         case .noConfigPlist: "There is no config.plist in this folder. Choose the folder that contains it."

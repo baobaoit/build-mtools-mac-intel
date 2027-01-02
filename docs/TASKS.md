@@ -428,7 +428,7 @@ Bạn duyệt thiết kế và phác thảo ngày 2027-01-02 (D29 đến D35, US
 | ✅ | T10.11 | Application | `PrepareEdit` khi để Keep | Tại đây | T10.6, T10.7, T10.9 |
 | ✅ | T10.12 | Application | `PrepareEdit` khi nâng cấp | Tại đây | T10.10, T10.11 |
 | ✅ | T10.13 | Application | Tìm bản phát hành mới khi đang ở Edit | Tại đây | T10.8 |
-| ⬜ | T10.14 | Presentation | Nhớ lựa chọn qua Reload | Tại đây | T10.12, T10.13 |
+| ✅ | T10.14 | Presentation | Nhớ lựa chọn qua Reload | Tại đây | T10.12, T10.13 |
 | ⬜ | T10.15 | Presentation | Bảng, Checks, ghi chú, Review, log, tên ổ | Tại đây | T10.14 |
 | ⬜ | T10.16 | Views | Màn hình Edit | Tại đây | T10.15 |
 | ⬜ | T10.17 | Views | Màn hình Review, 10 màn hình mẫu | Tại đây, **CI** (`screens`) | T10.16 |
