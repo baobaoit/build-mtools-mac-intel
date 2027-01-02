@@ -190,6 +190,8 @@ private struct KeyBox: View {
                 if let note = key.note { Text(note).font(.callout).foregroundStyle(.secondary) }
                 if let xml = key.xml { Text(xml).font(.callout.monospaced()).padding(.top, 2) }
             }
+            // Otherwise a text can lose its last line.
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             if let xml = key.xml {
