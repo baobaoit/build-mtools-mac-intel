@@ -36,6 +36,7 @@ private func release(_ mac: StandIns, _ version: String, validatorVersion: Strin
         X
         cp z/Utilities/ocvalidate/ocvalidate z/Utilities/ocvalidate/ocvalidate.linux
         printf 'core \(version) \(type)' > z/X64/EFI/OC/OpenCore.efi; printf 'runtime \(version)' > z/X64/EFI/OC/Drivers/OpenRuntime.efi
+        printf 'canopy \(version) \(type)' > z/X64/EFI/OC/Drivers/OpenCanopy.efi; echo x > z/X64/EFI/OC/Drivers/Notes.txt
         cd z; rm -f ../downloads/OpenCore-\(version)-\(type).zip; zip -qr ../downloads/OpenCore-\(version)-\(type).zip .
         """)
 }
@@ -189,6 +190,36 @@ struct ReleaseUpdateTests {
         } catch {
             #expect((error == .offline) == problem.contains("offline"))
         }
+        #expect(try await source.catalog() == .known)
+    }
+
+    @Test("T10.8 Learns every driver, also for the next start")
+    func drivers() async throws {
+        let updated = try await source.update()
+        for type in [OpenCoreBuild.BuildType.release, .debug] {
+            func digest(_ text: String) throws -> FileDigest { FileDigest(try mac.sh("printf '\(text)' | sha256sum").prefix(64).description) }
+            let expected = [EFIPath("OpenRuntime.efi"): try digest("runtime 1.1.0"), EFIPath("OpenCanopy.efi"): try digest("canopy 1.1.0 \(type.rawValue.uppercased())")]
+            for catalog in [updated, try await source.catalog()] {
+                #expect(catalog.releases.first { $0.build == OpenCoreBuild(version: v110, type: type) }?.drivers == expected)
+            }
+        }
+    }
+
+    @Test("T10.8 A release that an older app has learned, without drivers, is learned again")
+    func oldFile() async throws {
+        let old = #"{"version":"1.1.0","type":"release","openCore":"a","openRuntime":"b"}"#
+        try mac.put("[\(old)]", at: "Application Support/releases.json")
+        #expect(try await source.catalog() == .known)
+        let updated = try await source.update()
+        #expect(updated.releases.count == 88)
+        #expect(updated.releases.filter { $0.build.version == v110 && $0.drivers?.count == 2 }.count == 2)
+        #expect(try await source.catalog() == updated)
+    }
+
+    @Test("T10.8 Without OpenRuntime.efi, nothing is learned")
+    func noRuntime() async throws {
+        try mac.sh("zip -qd downloads/OpenCore-1.1.0-RELEASE.zip X64/EFI/OC/Drivers/OpenRuntime.efi")
+        await #expect(throws: ReleaseDownload.damaged) { try await source.update() }
         #expect(try await source.catalog() == .known)
     }
 

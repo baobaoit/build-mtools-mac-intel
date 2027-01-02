@@ -64,6 +64,8 @@ public struct GitHubReleases: ReleaseCatalogSource {
         let type: String
         let openCore: String
         let openRuntime: String
+        /// By file name. Without them, as an older app has written it, the whole file is broken.
+        let drivers: [String: String]
     }
 
     private let tools: Toolbox
@@ -79,7 +81,10 @@ public struct GitHubReleases: ReleaseCatalogSource {
         guard let data = try? Data(contentsOf: folders.releases), let learned = try? JSONDecoder().decode([Learned].self, from: data) else { return .known }
         return ReleaseCatalog.known.adding(learned.compactMap { entry in
             guard let version = OpenCoreVersion(entry.version), let type = OpenCoreBuild.BuildType(rawValue: entry.type) else { return nil }
-            return .init(version: version, type: type, openCore: FileDigest(entry.openCore), openRuntime: FileDigest(entry.openRuntime))
+            return .init(
+                version: version, type: type, openCore: FileDigest(entry.openCore), openRuntime: FileDigest(entry.openRuntime),
+                drivers: Dictionary(entry.drivers.map { (EFIPath($0), FileDigest($1)) }) { $1 }
+            )
         })
     }
 
@@ -93,8 +98,11 @@ public struct GitHubReleases: ReleaseCatalogSource {
         guard !found.isEmpty else { return known }
 
         let updated = known.adding(found)
-        let learned = updated.releases.dropFirst(ReleaseCatalog.known.releases.count).map {
-            Learned(version: "\($0.build.version)", type: $0.build.type.rawValue, openCore: "\($0.openCore)", openRuntime: "\($0.openRuntime)")
+        let learned = updated.releases.dropFirst(ReleaseCatalog.known.releases.count).map { release in
+            Learned(
+                version: "\(release.build.version)", type: release.build.type.rawValue, openCore: "\(release.openCore)", openRuntime: "\(release.openRuntime)",
+                drivers: Dictionary(uniqueKeysWithValues: (release.drivers ?? [:]).map { ("\($0)", "\($1)") })
+            )
         }
         do {
             try FileManager.default.createDirectory(at: folders.root, withIntermediateDirectories: true)
@@ -114,11 +122,13 @@ public struct GitHubReleases: ReleaseCatalogSource {
     }
 
     private func inspect(_ version: OpenCoreVersion, _ type: OpenCoreBuild.BuildType) async throws(DownloadFailure) -> ReleaseCatalog.Release {
-        let core = "X64/EFI/OC/OpenCore.efi", runtime = "X64/EFI/OC/Drivers/OpenRuntime.efi"
-        let folder = try await ReleaseDownload(tools: tools).release(version, type, files: [core, runtime])
-        guard let openCore = await digest(ofFile: folder.url.appending(path: core)), let openRuntime = await digest(ofFile: folder.url.appending(path: runtime)) else {
-            throw ReleaseDownload.damaged
-        }
-        return .init(version: version, type: type, openCore: openCore, openRuntime: openRuntime)
+        let core = "X64/EFI/OC/OpenCore.efi", driverFolder = "X64/EFI/OC/Drivers"
+        let folder = try await ReleaseDownload(tools: tools).release(version, type, files: [core, "\(driverFolder)/*.efi"])
+        guard let openCore = await digest(ofFile: folder.url.appending(path: core)),
+              let drivers = try? await FileListing(of: folder.url.appending(path: driverFolder)).digests(),
+              let openRuntime = drivers.first(where: { $0.path == "OpenRuntime.efi" })?.digest else { throw ReleaseDownload.damaged }
+        return .init(
+            version: version, type: type, openCore: openCore, openRuntime: openRuntime, drivers: Dictionary(drivers.map { (EFIPath($0.path), $0.digest) }) { $1 }
+        )
     }
 }
